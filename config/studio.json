@@ -1,0 +1,66 @@
+{
+  "tools": {
+    "ffmpeg": "ffmpeg",
+    "ffprobe": "ffprobe"
+  },
+  "normalize": {
+    "fps": 30,
+    "crf": 16,
+    "preset": "fast",
+    "audioBitrateKbps": 256,
+    "keyframeIntervalSec": 1
+  },
+  "export": {
+    "crf": 18,
+    "preset": "medium",
+    "jpegQuality": 95,
+    "audioBitrateKbps": 256,
+    "concurrency": 3,
+    "gl": "angle",
+    "loudness": {
+      "enabled": true,
+      "targetLufs": -14,
+      "truePeakDb": -1,
+      "rangeLu": 11
+    },
+    "draft": {
+      "scale": 0.5,
+      "crf": 28,
+      "preset": "veryfast",
+      "jpegQuality": 70
+    }
+  },
+  "cutting": {
+    "silenceThresholdDb": -30,
+    "silenceMinSec": 0.3,
+    "keepPauseSec": 0.4,
+    "minCutSec": 0.4,
+    "fadeMs": 8,
+    "claude": {
+      "command": "claude",
+      "model": "",
+      "timeoutSec": 180
+    }
+  },
+  "qc": {
+    "enabled": true,
+    "loudnessToleranceLu": 1,
+    "controlFrames": 8,
+    "maxCaptionPages": 12,
+    "sync": {
+      "enabled": true,
+      "model": "base",
+      "toleranceSec": 0.25
+    }
+  },
+  "whisper": {
+    "model": "large-v3-turbo",
+    "language": "de",
+    "computeType": "int8",
+    "cpuThreads": 6,
+    "beamSize": 5,
+    "vadFilter": true,
+    "initialPrompt": "",
+    "hotwords": ""
+  }
+}

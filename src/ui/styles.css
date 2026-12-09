@@ -1,0 +1,2010 @@
+/*
+ * Die Oberfläche des Studios: ein heller Arbeitstisch, darauf das Transkript als Blatt und rechts der dunkle Monitor.
+ * Rot streicht, Grün behält. Alles andere bleibt ruhig.
+ */
+
+@font-face {
+  font-family: 'Studio Inter';
+  src: url('/fonts/Inter-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Studio Inter';
+  src: url('/fonts/Inter-latin-ext-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  --papier: #f4f6f8;
+  --blatt: #ffffff;
+  --tinte: #17212b;
+  --grau: #5b6875;
+  --linie: #d5dbe1;
+  --linie-zart: #e6eaee;
+  --rot: #c8273a;
+  --rot-zart: #fbe9eb;
+  --gruen: #1e7f58;
+  --gruen-zart: #e3f3ec;
+  --gelb: #8a5a00;
+  --gelb-zart: #fdf3d7;
+  --blau: #1f5fbf;
+  --monitor: #20262e;
+  --monitor-linie: #38414c;
+  --monitor-text: #e8ecf0;
+  --monitor-grau: #a3adb8;
+
+  --schrift: 'Studio Inter', 'Segoe UI', system-ui, sans-serif;
+  --blattschrift: 'Sitka Text', Cambria, Georgia, serif;
+
+  --kopf-hoehe: 112px;
+  --rund: 6px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: calc(var(--kopf-hoehe) + 16px);
+}
+
+body {
+  margin: 0;
+  background: var(--papier);
+  color: var(--tinte);
+  font-family: var(--schrift);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+}
+
+ul,
+ol {
+  padding: 0;
+  list-style: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--blau);
+  outline-offset: 2px;
+}
+
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'],
+progress {
+  accent-color: var(--tinte);
+}
+
+h2 {
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+h3 {
+  margin-top: 32px;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+h4 {
+  margin-top: 20px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.zeit,
+.zeitmarke,
+.notiz-zeit,
+.regler-wert,
+.kennzahlen dd,
+.tabelle td,
+.eingabe-zeit,
+.eingabe-zahl {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Kopf mit den fünf Schritten ---------- */
+
+.kopf {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--papier);
+  border-bottom: 1px solid var(--linie);
+}
+
+.kopf-innen {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 12px 24px 0;
+}
+
+.kopf-zeile {
+  display: flex;
+  align-items: baseline;
+  gap: 8px 20px;
+  flex-wrap: wrap;
+  min-height: 28px;
+}
+
+.marke {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.kopf-projekt {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  color: var(--grau);
+}
+
+.kopf-projekt span {
+  color: var(--tinte);
+  font-weight: 550;
+}
+
+.kopf-projekt .kopf-art {
+  padding: 1px 8px;
+  border: 1px solid var(--linie);
+  border-radius: 10px;
+  background: var(--blatt);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--grau);
+}
+
+.naechstes {
+  margin-left: auto;
+  max-width: 84ch;
+  font-size: 14px;
+  color: var(--grau);
+  text-align: right;
+}
+
+.naechstes-marke {
+  color: var(--tinte);
+  font-weight: 600;
+}
+
+.schritte ol {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.schritte-montage ol {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.schritt {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 8px 10px 9px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  text-align: left;
+}
+
+.schritt:hover:not(:disabled) {
+  background: var(--linie-zart);
+}
+
+.schritt:disabled {
+  opacity: 0.45;
+}
+
+.schritt-nummer {
+  grid-row: 1 / 3;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid var(--linie);
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--grau);
+  background: var(--blatt);
+}
+
+.schritt-name {
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.schritt-stand {
+  min-height: 17px;
+  overflow: hidden;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--grau);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schritt-bereit .schritt-nummer {
+  border-color: var(--gruen);
+  background: var(--gruen-zart);
+  color: var(--gruen);
+}
+
+.schritt-achtung .schritt-nummer {
+  border-color: var(--rot);
+  background: var(--rot-zart);
+  color: var(--rot);
+}
+
+.schritt-achtung .schritt-stand {
+  color: var(--rot);
+}
+
+.schritt-aktiv {
+  border-bottom-color: var(--tinte);
+}
+
+/* ---------- Arbeitsfläche ---------- */
+
+.arbeit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 34vw, 440px);
+  gap: 40px;
+  align-items: start;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 28px 24px 140px;
+}
+
+.arbeit-allein {
+  grid-template-columns: minmax(0, 760px);
+}
+
+.spalte {
+  min-width: 0;
+  max-width: 760px;
+}
+
+.block + .block {
+  margin-top: 48px;
+}
+
+.block > * + * {
+  margin-top: 16px;
+}
+
+.block > h3 {
+  margin-top: 32px;
+}
+
+.vorspann {
+  max-width: 64ch;
+  color: var(--grau);
+}
+
+.vorspann strong {
+  color: var(--tinte);
+}
+
+.leer {
+  color: var(--grau);
+}
+
+.leise {
+  font-size: 13.5px;
+  font-weight: 400;
+  color: var(--grau);
+}
+
+.zeile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+
+.zeile-eng {
+  gap: 6px 10px;
+}
+
+.zeile-hinweis {
+  max-width: 56ch;
+  font-size: 13.5px;
+  color: var(--grau);
+}
+
+.raster {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+
+.reiter {
+  margin-top: 20px;
+}
+
+.reiter > * + * {
+  margin-top: 16px;
+}
+
+.reiter > h3 {
+  margin-top: 32px;
+}
+
+/* ---------- Knöpfe ---------- */
+
+.knopf {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 7px 16px;
+  border: 1px solid var(--linie);
+  border-radius: var(--rund);
+  background: var(--blatt);
+  font-weight: 550;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.knopf:hover:not(:disabled) {
+  border-color: var(--grau);
+}
+
+.knopf:disabled {
+  opacity: 0.5;
+}
+
+.knopf-klein {
+  min-height: 30px;
+  padding: 3px 11px;
+  font-size: 13.5px;
+}
+
+.knopf-haupt {
+  border-color: var(--tinte);
+  background: var(--tinte);
+  color: #fff;
+}
+
+.knopf-haupt:hover:not(:disabled) {
+  background: #26333f;
+}
+
+.knopf-still {
+  border-color: transparent;
+  background: none;
+  color: var(--grau);
+}
+
+.knopf-still:hover:not(:disabled) {
+  border-color: var(--linie);
+  color: var(--tinte);
+}
+
+.knopf-rot {
+  border-color: var(--rot);
+  background: var(--rot);
+  color: #fff;
+}
+
+.knopf-gruen {
+  border-color: var(--gruen);
+  background: var(--gruen);
+  color: #fff;
+}
+
+.knopf-rot:hover:not(:disabled),
+.knopf-gruen:hover:not(:disabled) {
+  filter: brightness(0.93);
+}
+
+.textknopf {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blau);
+  font-size: 13.5px;
+  font-weight: 550;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+}
+
+.textknopf:hover:not(:disabled) {
+  text-decoration-color: currentColor;
+}
+
+.textknopf:disabled {
+  color: var(--grau);
+  opacity: 0.6;
+}
+
+.textknopf-rot {
+  color: var(--rot);
+}
+
+/* ---------- Eingaben ---------- */
+
+.feld {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.feld-breit {
+  grid-column: 1 / -1;
+}
+
+.feld-kopf {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.feld-name {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.feld-zurueck {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--blau);
+  font-size: 12.5px;
+}
+
+.feld-zurueck:hover {
+  text-decoration: underline;
+}
+
+.feld-hinweis {
+  max-width: 64ch;
+  font-size: 13.5px;
+  color: var(--grau);
+}
+
+.eingabe {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid var(--linie);
+  border-radius: var(--rund);
+  background: var(--blatt);
+}
+
+.eingabe:hover {
+  border-color: #b9c2cb;
+}
+
+.eingabe::placeholder {
+  color: #8d98a4;
+}
+
+.eingabe-falsch {
+  border-color: var(--rot);
+  background: var(--rot-zart);
+}
+
+.zahl {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.eingabe-zahl,
+.eingabe-zeit {
+  width: 10ch;
+}
+
+.zahl-einheit {
+  font-size: 13.5px;
+  color: var(--grau);
+}
+
+.regler {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.regler input {
+  flex: 1;
+  min-width: 0;
+}
+
+.regler-wert {
+  min-width: 8ch;
+  font-size: 13.5px;
+  text-align: right;
+}
+
+.schalter {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.schalter input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+}
+
+.farbe {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.farbe input[type='color'] {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  padding: 2px;
+  border: 1px solid var(--linie);
+  border-radius: var(--rund);
+  background: var(--blatt);
+}
+
+.eingabe-farbe {
+  width: 11ch;
+  font-variant-numeric: tabular-nums;
+}
+
+.umschalter {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--linie);
+  border-radius: 8px;
+  background: var(--linie-zart);
+}
+
+.umschalter button {
+  padding: 5px 13px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  font-size: 14px;
+  font-weight: 550;
+  color: var(--grau);
+}
+
+.umschalter button:hover:not(:disabled):not(.aktiv) {
+  color: var(--tinte);
+}
+
+.umschalter button.aktiv {
+  background: var(--blatt);
+  color: var(--tinte);
+  box-shadow: 0 0 0 1px var(--linie);
+}
+
+.umschalter button:disabled {
+  opacity: 0.45;
+}
+
+.wahl {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ---------- Meldungen ---------- */
+
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--linie);
+  border-radius: 0 var(--rund) var(--rund) 0;
+  background: var(--blatt);
+}
+
+.banner-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  /* Meldungen des Servers zählen manchmal mehrere Punkte in eigenen Zeilen auf. */
+  white-space: pre-line;
+}
+
+.banner-fehler {
+  border-left-color: var(--rot);
+  background: var(--rot-zart);
+}
+
+.banner-hinweis {
+  border-left-color: var(--gelb);
+  background: var(--gelb-zart);
+}
+
+.banner-ok {
+  border-left-color: var(--gruen);
+  background: var(--gruen-zart);
+}
+
+.banner-ruhig {
+  border-left-color: var(--grau);
+  color: var(--grau);
+}
+
+.banner-zu {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--grau);
+}
+
+.banner-zu:hover {
+  background: rgb(23 33 43 / 8%);
+  color: var(--tinte);
+}
+
+.meldungen {
+  position: fixed;
+  left: 24px;
+  bottom: 76px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(560px, calc(100vw - 48px));
+}
+
+.meldungen .banner {
+  box-shadow: 0 6px 20px rgb(23 33 43 / 16%);
+}
+
+/* ---------- Auftrag am unteren Rand ---------- */
+
+.auftrag {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 25;
+  padding: 10px 24px 12px;
+  background: var(--tinte);
+  color: #fff;
+}
+
+.auftrag-zeile {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  max-width: 1232px;
+  margin: 0 auto;
+}
+
+.auftrag-stand {
+  flex: 1;
+  min-width: 0;
+  color: #c6ced6;
+}
+
+.auftrag .zeit {
+  font-size: 13.5px;
+  color: #c6ced6;
+}
+
+.auftrag .balken {
+  display: block;
+  width: 100%;
+  max-width: 1232px;
+  height: 6px;
+  margin: 8px auto 0;
+  accent-color: #7fd0a8;
+}
+
+.auftrag-fertig {
+  background: var(--gruen);
+}
+
+.auftrag-fehler {
+  background: var(--rot);
+}
+
+.auftrag-fertig .auftrag-stand,
+.auftrag-fehler .auftrag-stand {
+  color: #fff;
+}
+
+.auftrag-zu {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: #fff;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.auftrag-zu:hover {
+  background: rgb(255 255 255 / 18%);
+}
+
+/* ---------- Bereich Video ---------- */
+
+.projekte {
+  border-top: 1px solid var(--linie);
+}
+
+.projekte li {
+  border-bottom: 1px solid var(--linie);
+}
+
+.projekt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 20px;
+  width: 100%;
+  padding: 14px 12px;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.projekt:hover {
+  background: var(--blatt);
+}
+
+.projekt-name {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.projekt-stand {
+  align-self: center;
+  font-size: 13.5px;
+  color: var(--grau);
+  text-align: right;
+}
+
+.projekt-daten {
+  grid-column: 1 / -1;
+  font-size: 13.5px;
+  color: var(--grau);
+  overflow-wrap: anywhere;
+}
+
+.projekt-gesperrt {
+  cursor: default;
+}
+
+.projekt-gesperrt:hover {
+  background: none;
+}
+
+.projekt-gesperrt .projekt-name {
+  color: var(--grau);
+}
+
+.projekt-gesperrt .projekt-stand {
+  color: var(--rot);
+}
+
+.ablage {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 24px;
+  border: 1.5px dashed #b9c2cb;
+  border-radius: 10px;
+  background: var(--blatt);
+}
+
+.ablage-aktiv {
+  border-color: var(--blau);
+  background: #edf3fc;
+}
+
+.ablage-datei {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 16px 24px;
+  align-items: start;
+  width: 100%;
+}
+
+.ablage-video {
+  grid-row: 1 / 3;
+  display: block;
+  max-width: 220px;
+  max-height: 320px;
+  border-radius: var(--rund);
+  background: var(--monitor);
+}
+
+.ablage-ohne-bild {
+  grid-row: 1 / 3;
+  max-width: 28ch;
+  color: var(--grau);
+}
+
+.angaben {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 16px;
+}
+
+.angaben dt {
+  color: var(--grau);
+}
+
+.angaben dd {
+  overflow-wrap: anywhere;
+}
+
+.angaben-lang {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+.angaben-lang dt {
+  margin-top: 12px;
+  font-size: 13.5px;
+}
+
+.schmal {
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.tabelle {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tabelle th,
+.tabelle td {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--linie);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.tabelle thead th {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.tabelle tbody th {
+  width: 9em;
+  font-weight: 400;
+  color: var(--grau);
+}
+
+.klappe {
+  padding: 14px 0 0;
+  border-top: 1px solid var(--linie);
+}
+
+.block > .klappe {
+  margin-top: 28px;
+}
+
+.block > .klappe + .klappe {
+  margin-top: 14px;
+}
+
+.klappe summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.klappe[open] summary {
+  margin-bottom: 12px;
+}
+
+.klappe > * + * {
+  margin-top: 14px;
+}
+
+.dateien {
+  border-top: 1px solid var(--linie-zart);
+}
+
+.datei {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--linie-zart);
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.datei:hover {
+  background: var(--blatt);
+}
+
+.datei-daten {
+  flex: none;
+  font-size: 13.5px;
+  color: var(--grau);
+}
+
+/* ---------- Kennzahlen ---------- */
+
+.kennzahlen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 36px;
+  padding: 14px 0;
+  border-top: 1px solid var(--linie);
+  border-bottom: 1px solid var(--linie);
+}
+
+.kennzahlen dt {
+  font-size: 13.5px;
+  color: var(--grau);
+}
+
+.kennzahlen dd {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+/* ---------- Das Blatt: Transkript und Papierschnitt ---------- */
+
+.saetze,
+.blatt {
+  padding: 12px 28px 12px 16px;
+  border: 1px solid var(--linie);
+  border-radius: 3px;
+  background: var(--blatt);
+  box-shadow: 0 1px 2px rgb(23 33 43 / 5%);
+}
+
+.satz,
+.blatt-satz,
+.blatt-pause {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  column-gap: 16px;
+  padding: 12px 0;
+}
+
+.satz + .satz,
+.blatt > li + li {
+  border-top: 1px solid var(--linie-zart);
+}
+
+.zeitmarke {
+  align-self: start;
+  padding: 5px 0 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--grau);
+  text-align: right;
+}
+
+button.zeitmarke:hover {
+  color: var(--blau);
+  text-decoration: underline;
+}
+
+.zeitmarke-still {
+  padding-top: 2px;
+}
+
+.satz-text,
+.blatt-text,
+.analyse-zitat {
+  font-family: var(--blattschrift);
+  font-size: 18px;
+  line-height: 1.6;
+}
+
+.satz-aktiv {
+  box-shadow: inset 3px 0 0 var(--tinte);
+  margin-left: -16px;
+  padding-left: 16px;
+}
+
+.satz-aktiv .zeitmarke {
+  color: var(--tinte);
+  font-weight: 600;
+}
+
+.satz-fuss {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin-top: 4px;
+}
+
+.satz-inhalt > .zeile {
+  margin-top: 10px;
+}
+
+.satz-eingabe {
+  display: block;
+  font-family: var(--blattschrift);
+  font-size: 18px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.korrigiert {
+  font-size: 13.5px;
+  color: var(--gelb);
+}
+
+.blatt-inhalt > * + * {
+  margin-top: 10px;
+}
+
+.blatt-entfaellt .blatt-text {
+  color: var(--grau);
+}
+
+.wort,
+.pause {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+
+.wort {
+  border-radius: 2px;
+  text-decoration-thickness: 2px;
+}
+
+.wort-vorgeschlagen {
+  background: var(--rot-zart);
+  text-decoration: underline dashed var(--rot);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+
+.wort-entfernt {
+  color: var(--grau);
+  text-decoration: line-through var(--rot);
+  text-decoration-thickness: 2px;
+}
+
+.wort-behalten {
+  text-decoration: underline dotted var(--gruen);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.pause {
+  margin: 0 5px 0 1px;
+  padding: 0 7px;
+  border: 1.5px dashed var(--rot);
+  border-radius: 10px;
+  background: var(--rot-zart);
+  font-family: var(--schrift);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  color: var(--rot);
+  vertical-align: 2px;
+}
+
+.pause-entfernt {
+  border-style: solid;
+  text-decoration: line-through;
+}
+
+.pause-behalten {
+  border: 1.5px dotted var(--gruen);
+  background: var(--gruen-zart);
+  color: var(--gruen);
+}
+
+.notiz {
+  padding: 10px 14px 12px;
+  border-left: 3px dashed var(--rot);
+  border-radius: 0 var(--rund) var(--rund) 0;
+  background: var(--papier);
+  font-size: 14px;
+}
+
+.notiz > * + * {
+  margin-top: 8px;
+}
+
+.notiz-entfernt {
+  border-left-style: solid;
+  background: var(--rot-zart);
+}
+
+.notiz-behalten {
+  border-left: 3px solid var(--gruen);
+  background: var(--gruen-zart);
+}
+
+.notiz-kopf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+
+.notiz-nummer {
+  font-weight: 700;
+}
+
+.notiz-art {
+  font-weight: 600;
+}
+
+.notiz-zeit {
+  color: var(--grau);
+}
+
+.notiz-stand {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--rot);
+}
+
+.notiz-behalten .notiz-stand {
+  color: var(--gruen);
+}
+
+.notiz-zeiten {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: 10px 24px;
+  padding-top: 4px;
+}
+
+.notiz-zeiten .feld-hinweis {
+  grid-column: 1 / -1;
+}
+
+.blatt-rest > * + * {
+  margin-top: 10px;
+}
+
+.freigabe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 16px 18px;
+  border: 1px solid var(--linie);
+  border-left: 3px solid var(--gruen);
+  border-radius: 0 var(--rund) var(--rund) 0;
+  background: var(--blatt);
+}
+
+.freigabe .zeile-hinweis {
+  flex: 1;
+  min-width: 24ch;
+}
+
+.analyse,
+.ideen {
+  padding-top: 4px;
+}
+
+.block > .analyse {
+  margin-top: 36px;
+  padding-top: 20px;
+  border-top: 1px solid var(--linie);
+}
+
+.analyse > h3 {
+  margin-top: 0;
+}
+
+.analyse > * + *,
+.ideen > * + * {
+  margin-top: 10px;
+}
+
+.analyse > h4,
+.ideen > h4 {
+  margin-top: 22px;
+}
+
+.analyse-text {
+  max-width: 64ch;
+}
+
+.analyse-liste li {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  column-gap: 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--linie-zart);
+}
+
+.analyse-liste li > div > * + * {
+  margin-top: 4px;
+}
+
+.analyse-liste .knopf {
+  margin-top: 8px;
+}
+
+/* ---------- Bereich Gestaltung ---------- */
+
+.ausschnitt {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--rund);
+  background: var(--monitor);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.ausschnitt:active {
+  cursor: grabbing;
+}
+
+.ausschnitt video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.ausschnitt-rahmen {
+  position: absolute;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 9999px rgb(23 33 43 / 62%);
+  pointer-events: none;
+}
+
+.stile {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.stil {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--linie);
+  border-radius: var(--rund);
+  background: var(--blatt);
+  text-align: left;
+}
+
+.stil:hover {
+  border-color: var(--grau);
+}
+
+.stil-aktiv,
+.stil-aktiv:hover {
+  border-color: var(--tinte);
+  box-shadow: inset 0 0 0 1px var(--tinte);
+}
+
+.stil-name {
+  font-weight: 600;
+}
+
+.stil-text {
+  font-size: 13.5px;
+  color: var(--grau);
+}
+
+.eintraege {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.eintrag {
+  padding: 14px 16px 16px;
+  border: 1px solid var(--linie);
+  border-radius: var(--rund);
+  background: var(--blatt);
+}
+
+.eintrag > * + * {
+  margin-top: 14px;
+}
+
+.eintrag-kopf {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.eintrag-kopf strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vorgabe {
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid var(--linie);
+}
+
+.vorgabe > h3 {
+  margin-top: 0;
+}
+
+.vorgabe > * + * {
+  margin-top: 12px;
+}
+
+/* ---------- Bereich Export ---------- */
+
+.aktionen {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 20px 28px;
+  padding: 18px 0;
+  border-top: 1px solid var(--linie);
+  border-bottom: 1px solid var(--linie);
+}
+
+.aktion {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ergebnisse {
+  border-top: 1px solid var(--linie);
+}
+
+.ergebnis {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--linie);
+}
+
+.ergebnis > * + * {
+  margin-top: 8px;
+}
+
+.ergebnis-kopf {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ergebnis-kopf strong {
+  overflow-wrap: anywhere;
+}
+
+.ungeprueft {
+  font-size: 13.5px;
+  color: var(--grau);
+}
+
+/* Prüfbericht zu einem fertigen Video: Die Farbe am Rand trägt das Ergebnis, aufgeklappt steht jede Prüfung für sich. */
+.pruefung {
+  padding-left: 12px;
+  border-left: 3px solid var(--gruen);
+  font-size: 13.5px;
+}
+
+.pruefung-warnung {
+  border-left-color: var(--gelb);
+}
+
+.pruefung-fehler {
+  border-left-color: var(--rot);
+}
+
+.pruefung summary {
+  cursor: pointer;
+}
+
+.pruefung-urteil {
+  font-weight: 550;
+  color: var(--gruen);
+}
+
+.pruefung-warnung .pruefung-urteil {
+  color: var(--gelb);
+}
+
+.pruefung-fehler .pruefung-urteil {
+  color: var(--rot);
+}
+
+.pruefpunkte {
+  margin: 8px 0;
+  border-bottom: 1px solid var(--linie-zart);
+}
+
+.pruefpunkt {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr);
+  gap: 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--linie-zart);
+}
+
+.pruefpunkt p {
+  color: var(--grau);
+}
+
+.pruefpunkt-stand {
+  font-weight: 550;
+  color: var(--gruen);
+}
+
+.pruefpunkt-warnung .pruefpunkt-stand {
+  color: var(--gelb);
+}
+
+.pruefpunkt-fehler .pruefpunkt-stand {
+  color: var(--rot);
+}
+
+.pruefpunkt-uebersprungen .pruefpunkt-stand {
+  color: var(--grau);
+}
+
+.befunde {
+  margin-top: 4px;
+  padding-left: 18px;
+  list-style: disc;
+}
+
+.ergebnis-video {
+  display: block;
+  max-width: 100%;
+  max-height: 520px;
+  border-radius: var(--rund);
+  background: var(--monitor);
+}
+
+/* ---------- Montage: Schnittliste ---------- */
+
+/* Die Ausschnitte als Streifen untereinander, in der Reihenfolge des fertigen Videos. Links die Nummer wie am Rand eines Drehplans. */
+.clips {
+  border: 1px solid var(--linie);
+  border-radius: 3px;
+  background: var(--blatt);
+  box-shadow: 0 1px 2px rgb(23 33 43 / 5%);
+}
+
+.clip {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  column-gap: 14px;
+  padding: 14px 18px 16px 14px;
+}
+
+.clip + .clip {
+  border-top: 1px solid var(--linie-zart);
+}
+
+.clip > * {
+  grid-column: 2;
+}
+
+.clip > * + * {
+  margin-top: 8px;
+}
+
+.clip-kopf {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin-top: 0;
+}
+
+/* Die Nummer steht in der linken Spalte neben dem ganzen Eintrag. */
+.clip > .clip-nummer {
+  grid-column: 1;
+  grid-row: 1 / span 12;
+  align-self: start;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1.5px solid var(--linie);
+  border-radius: 50%;
+  background: var(--blatt);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--grau);
+}
+
+.clip-zeit {
+  font-size: 13.5px;
+  color: var(--grau);
+}
+
+.clip-text {
+  font-family: var(--blattschrift);
+  font-size: 18px;
+  line-height: 1.55;
+}
+
+/* Der Ausschnitt, der gerade in der Vorschau läuft. */
+.clip-aktiv {
+  box-shadow: inset 3px 0 0 var(--tinte);
+}
+
+.clip-aktiv .clip-nummer {
+  border-color: var(--tinte);
+  color: var(--tinte);
+}
+
+.clip-fehler .clip-nummer {
+  border-color: var(--rot);
+  background: var(--rot-zart);
+  color: var(--rot);
+}
+
+.clip-befunde {
+  font-size: 14px;
+}
+
+.clip-befunde li + li {
+  margin-top: 4px;
+}
+
+.clip-befund-fehler {
+  padding: 6px 10px;
+  border-left: 3px solid var(--rot);
+  background: var(--rot-zart);
+}
+
+.clip-befund-hinweis {
+  padding: 6px 10px;
+  border-left: 3px solid #d9a521;
+  background: var(--gelb-zart);
+}
+
+.clip-felder {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--linie);
+}
+
+.freigabe-offen {
+  border-left-color: var(--linie);
+}
+
+/* Ein neuer Ausschnitt: links der Clip zum Anhören, rechts seine Sätze. */
+.clip-wahl {
+  display: grid;
+  grid-template-columns: minmax(150px, 200px) minmax(0, 1fr);
+  gap: 16px 20px;
+  align-items: start;
+}
+
+.clip-wahl > .zeile {
+  grid-column: 1 / -1;
+}
+
+.clip-quelle {
+  position: sticky;
+  top: calc(var(--kopf-hoehe) + 16px);
+}
+
+.clip-quelle video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 9 / 16;
+  border-radius: var(--rund);
+  background: var(--monitor);
+}
+
+.clip-quelle .feld-hinweis {
+  margin-top: 8px;
+}
+
+.clip-saetze {
+  max-height: 520px;
+  overflow-y: auto;
+}
+
+.satz-wahl {
+  display: block;
+  width: 100%;
+  padding: 2px 6px;
+  margin: -2px -6px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  font-family: var(--blattschrift);
+  font-size: 18px;
+  line-height: 1.6;
+  text-align: left;
+}
+
+.satz-wahl:hover {
+  background: var(--linie-zart);
+}
+
+.satz-gewaehlt {
+  box-shadow: inset 3px 0 0 var(--gruen);
+  margin-left: -16px;
+  padding-left: 16px;
+  background: var(--gruen-zart);
+}
+
+.satz-gewaehlt .satz-wahl:hover {
+  background: none;
+}
+
+/* ---------- Montage: Ton und Bilder ---------- */
+
+.material {
+  border-top: 1px solid var(--linie);
+}
+
+.material-datei {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 4px 14px;
+  align-items: center;
+  padding: 10px 4px;
+  border-bottom: 1px solid var(--linie-zart);
+}
+
+.material-bild {
+  width: 48px;
+  height: 48px;
+  border: 1px solid var(--linie);
+  border-radius: 3px;
+  background: var(--blatt);
+  object-fit: contain;
+}
+
+/* Eine Tondatei hat kein Bild: ein paar Pegelstriche als Zeichen. */
+.material-ton {
+  background:
+    linear-gradient(var(--grau), var(--grau)) 12px 50% / 3px 14px no-repeat,
+    linear-gradient(var(--grau), var(--grau)) 19px 50% / 3px 26px no-repeat,
+    linear-gradient(var(--grau), var(--grau)) 26px 50% / 3px 18px no-repeat,
+    linear-gradient(var(--grau), var(--grau)) 33px 50% / 3px 8px no-repeat,
+    var(--blatt);
+}
+
+.material-angaben {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.material-hoeren {
+  width: min(100%, 320px);
+  height: 32px;
+  margin-top: 4px;
+}
+
+.wahl-zeile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 36px;
+}
+
+/* ---------- Monitor ---------- */
+
+.monitor {
+  position: sticky;
+  top: calc(var(--kopf-hoehe) + 16px);
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--monitor);
+  color: var(--monitor-text);
+}
+
+.monitor-bild {
+  position: relative;
+  width: min(100%, calc((100vh - var(--kopf-hoehe) - 300px) * 9 / 16));
+  min-width: 200px;
+  aspect-ratio: 9 / 16;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #000;
+}
+
+.monitor-bild > * {
+  position: absolute;
+  inset: 0;
+}
+
+.monitor-laden,
+.monitor-fehler {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  font-size: 14px;
+  color: var(--monitor-grau);
+  text-align: center;
+}
+
+.monitor-fehler {
+  color: #ffb3bc;
+}
+
+.monitor-fuss {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+/* Die drei Ansichten füllen die Breite des Monitors. Wird er schmal, rutscht die dritte in eine eigene, volle Zeile. */
+.monitor .umschalter {
+  display: flex;
+  align-self: stretch;
+  border-color: var(--monitor-linie);
+  background: #171c22;
+}
+
+.monitor .umschalter button {
+  flex: 1 1 auto;
+  padding-inline: 8px;
+  white-space: nowrap;
+  color: var(--monitor-grau);
+}
+
+.monitor .umschalter button:hover:not(:disabled):not(.aktiv) {
+  color: #fff;
+}
+
+.monitor .umschalter button.aktiv {
+  background: var(--monitor-linie);
+  color: #fff;
+  box-shadow: none;
+}
+
+.monitor :focus-visible {
+  outline-color: #8fb8ff;
+}
+
+.leiste {
+  position: relative;
+  height: 14px;
+  border-radius: 3px;
+  background: var(--monitor-linie);
+  cursor: pointer;
+}
+
+.leiste-schnitt {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
+}
+
+.leiste-offen {
+  background: repeating-linear-gradient(135deg, #e8697a 0 3px, transparent 3px 6px);
+}
+
+.leiste-entfernt {
+  background: #e8697a;
+}
+
+.leiste-behalten {
+  background: #5fc79b;
+}
+
+/* Montage: die Ausschnitte im fertigen Video, abwechselnd getönt, damit die Schnittstellen zu sehen sind. */
+.leiste-abschnitt {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #5d6b7a;
+  box-shadow: inset -1px 0 0 var(--monitor);
+}
+
+.leiste-abschnitt-zweiter {
+  background: #7f8d9b;
+}
+
+.leiste-abschnitt-fehler {
+  background: #e8697a;
+}
+
+.leiste-kopf {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+}
+
+.monitor-zeile {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.monitor .zeit {
+  font-size: 13px;
+  color: var(--monitor-grau);
+}
+
+.monitor-stand {
+  font-size: 12.5px;
+  color: var(--monitor-grau);
+}
+
+.monitor-stand-fehler {
+  color: #ffb3bc;
+}
+
+.monitor .banner {
+  font-size: 13.5px;
+  color: var(--tinte);
+}
+
+.monitor .banner-ruhig {
+  color: var(--grau);
+}
+
+/* ---------- Schmale Fenster ---------- */
+
+/* Halbes Fenster: Der Kopf rollt mit weg, Arbeitsbereich und Vorschau bleiben nebeneinander. */
+@media (max-width: 900px) {
+  :root {
+    --kopf-hoehe: 0px;
+  }
+
+  .kopf {
+    position: static;
+  }
+
+  .naechstes {
+    margin-left: 0;
+    text-align: left;
+  }
+
+  .schritt-stand {
+    display: none;
+  }
+
+  .schritt {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    row-gap: 4px;
+  }
+
+  .schritt-nummer {
+    grid-row: auto;
+  }
+
+  .arbeit {
+    gap: 28px;
+  }
+
+  .raster {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Montage: der Clip zum Anhören steht über seinen Sätzen statt daneben. */
+  .clip-wahl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .clip-quelle {
+    position: static;
+    max-width: 200px;
+  }
+
+  .material-datei {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+
+  .material-datei > .knopf {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+/* Sehr schmal: die Vorschau klein über dem Arbeitsbereich, damit er noch auf der ersten Seite beginnt. */
+@media (max-width: 720px) {
+  .arbeit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .monitor {
+    position: static;
+    order: -1;
+    width: min(100%, 420px);
+    margin: 0 auto;
+  }
+
+  .monitor-bild {
+    width: min(100%, 220px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}

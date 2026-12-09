@@ -1,0 +1,39 @@
+# Abhaengigkeiten und Umgebungen
+node_modules/
+python/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Vorhandenes Rohmaterial des Nutzers: bleibt unangetastet und ausserhalb von Git
+rohmaterial/
+
+# Arbeitsdaten: Originale, Projekte, Analysen, Exporte
+input/*
+!input/.gitkeep
+projects/*
+!projects/.gitkeep
+analysis/*
+!analysis/.gitkeep
+output/*
+!output/.gitkeep
+assets/music/*
+!assets/music/.gitkeep
+
+# Mediendateien grundsaetzlich nicht versionieren
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.webm
+*.wav
+*.mp3
+*.m4a
+
+# Build- und Werkzeugausgaben
+out/
+dist/
+.remotion/
+*.log
+.env
+.env.*

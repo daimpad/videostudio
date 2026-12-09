@@ -1,0 +1,7 @@
+# Laufzeit-Abhaengigkeiten der Transkription (Python 3.12, Umgebung in python/.venv)
+faster-whisper==1.2.1
+
+# faster-whisper 1.2.1 ruft av.open(..., metadata_errors="ignore") auf. PyAV 19 hat diese
+# Option entfernt ("TypeError: open() got an unexpected keyword argument"). Deshalb bleibt
+# PyAV auf der 18er-Linie, bis faster-whisper nachzieht.
+av==18.1.1
