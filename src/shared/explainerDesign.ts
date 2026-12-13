@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {staysWithinBounds} from './explainerMotion';
 import {assetFileName} from './design';
 
 /**
@@ -60,8 +61,13 @@ export const explainerDesignSchema = z.strictObject({
     shadowOffset: pixels.min(1),
   }),
   motion: z.strictObject({
-    /** Kubische Bézierkurve der Bewegungen (x1, y1, x2, y2). */
-    easing: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+    /**
+     * Kubische Bézierkurve der Bewegungen (x1, y1, x2, y2). Alle Werte liegen zwischen 0 und 1: Die Videoregel
+     * der Serie kennt kein Federn und kein Ausholen.
+     */
+    easing: z
+      .tuple([z.number(), z.number(), z.number(), z.number()])
+      .refine(staysWithinBounds, 'Die Bewegungskurve darf nicht federn: alle vier Werte liegen zwischen 0 und 1.'),
     /** Standarddauer eines Auftritts in Sekunden. */
     inSec: z.number().min(0).max(5),
   }),

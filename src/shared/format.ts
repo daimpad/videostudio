@@ -20,3 +20,5 @@ export const EXPLAINER_FORMAT = {
 
 /** Name der Komposition für animierte Erklärfilme. */
 export const EXPLAINER_COMPOSITION_ID = 'Erklaerfilm';
+/** Bausteinseite des Erklärfilms (Stufe 8b), nur zum Ansehen und für Render-Tests. */
+export const EXPLAINER_BLOCKS_COMPOSITION_ID = 'ErklaerfilmBausteine';

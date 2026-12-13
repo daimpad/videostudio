@@ -1243,7 +1243,7 @@ Erwogen und nicht gebaut: das Studio als eigenes Programmfenster ohne Browser (E
 - **Die Bedienungsanleitung im Browser.** Sie ist gegen die Beschriftungen im Code geschrieben (Knöpfe, Schritte, Meldungen), nicht Schritt für Schritt nachgespielt. Die Abläufe selbst sind in Phase 5 und Stufe 7d im Browser geprüft.
 - **Die Einrichtung auf einem frischen Rechner,** wie bisher.
 
-## 15. Phase 8: Erklärfilm (Plan freigegeben am 13. Dezember 2026, Stufe 8a umgesetzt)
+## 15. Phase 8: Erklärfilm (Plan freigegeben am 13. Dezember 2026, Stufen 8a und 8b umgesetzt)
 
 **Ziel:** animierte Erklärclips im Querformat 1920 × 1080 mit 30 fps in einer eigenen Gestaltung. Das Studio übernimmt dabei weiter, was es schon kann: Untertitel, Lautheit, Export und Qualitätsprüfung. `TalkingHead`, `Montage` und die Oberfläche bleiben unverändert.
 
@@ -1268,4 +1268,19 @@ Entschieden am 13. Dezember 2026: Ton je Szene als eigene Datei; Untertitel fest
 
 Geprüft in einer Linux-Umgebung: Typprüfung ohne Fehler; die neuen Unit- und Render-Tests bestehen. Die übrigen Unit- und Integrationstests laufen wie vor der Änderung; zehn Integrationstests scheitern dort unabhängig von dieser Stufe, weil sie die Windows-Einrichtung dieses Rechners erwarten (Python-Umgebung, Transkriptionsmodelle). `npm run test:py` und die übrigen Render-Tests liefen nicht. **Nicht geprüft:** Lauf auf dem Windows-Rechner.
 
-Offen für die Abnahme: Linienstärke und Schatten stammen aus der Web-Gestaltung (2 px, 6 px). Im Video bei 1920 px Breite wirken sie fein; ob sie für den Film stärker werden sollen, ist eine Gestaltungsentscheidung.
+Abgenommen am 13. Dezember 2026. Entschieden bei der Abnahme: Linien und Konturen 3 px, nur feine Teile wie Skalen 2 px (`ruleFine`); der harte Schatten bleibt vorerst bei 6 px.
+
+### Stufe 8b Bausteine: umgesetzt am 13. Dezember 2026
+
+Vorgaben aus der Qualitätsprüfung der ersten Serie (13. Dezember 2026): eigene Bewegungsregel für Video (Hauskurve, harte Zustandswechsel, Kamerafahrten und Gleiten erlaubt, kein Federn, kein Pulsieren), Rollenformen Kreis, Quadrat und Dreieck, Linien 3 px.
+
+- Bewegung als reine Funktionen in `src/shared/explainerMotion.ts`: Bézierkurve wie in CSS, Weganteil einer Bewegung in Bildern, Zeichenbewegung durchgezogener und gestrichelter Linien (das Strichmuster steht still, es wandert nicht mit), Kamera mit Blickpunkt und Zoom im logarithmischen Maßstab. Das Schema der Gestaltung weist Kurven ab, die federn oder ausholen.
+- Geometrie in `src/shared/explainerGeometry.ts`: Radar (erste Achse oben, im Uhrzeigersinn, Stufen 0 bis 4), Treppe, Stationen, Teilstriche, Rollenformen gleicher Breite.
+- Komponenten in `src/components/erklaerfilm/`: Blatt, Label, Kapitelzahl, Marker, Linie (gestrichelt, ab einem Zeitpunkt hart durchgezogen), Punkt (immer mit schwarzer Kontur, kann gleiten), Rolle, Achse, Pfad (Stationen als Querstriche, gegangene Strecke durchgezogen), Treppe, Radar (Vergleichsstand gestrichelt), nummerierte Zeile, Kamera.
+- Bausteinseite `ErklaerfilmBausteine` (6 s): alle Bausteine treten nacheinander auf, am Ende fährt die Kamera auf das Radar.
+- Befund beim Bauen: Eine CSS-Vergrößerung macht SVG-Linien dicker, auch mit `vector-effect: non-scaling-stroke` (gemessen 3,2 statt 2 px bei Zoom 1,6). Die Zeichenflächen heben den Zoom deshalb auf und vergrößern ihren Inhalt als SVG-Transformation; danach 2 px.
+- Tests: `tests/unit/explainerMotion.test.ts` (17 Fälle), `tests/unit/explainerGeometry.test.ts` (10), `tests/unit/explainerDesign.test.ts` (12), `tests/render/erklaerfilmBausteine.test.ts` (9, an Bildpunkten gemessen). Der Test der Kamera schlug vor der Korrektur fehl und besteht danach.
+
+Geprüft in einer Linux-Umgebung: Typprüfung ohne Fehler, alle neuen Tests bestehen, die übrigen Unit- und Integrationstests wie vorher (dieselben zehn umgebungsabhängigen Fehlschläge). **Nicht geprüft:** Lauf auf dem Windows-Rechner, `npm run test:py`, die übrigen Render-Tests.
+
+Noch nicht gebaut, weil erst die Szenen von 8c und 8d zeigen, ob sie nötig sind: Organisationsgrafik, Steckbrief, Ablaufkette, Einzelstücke (Schichten, Ringe als offene Kette, Leitplanken). Bei der Kamera vergrößern HTML-Bausteine (Blatt, Label) ihre Kanten mit; für Fahrten über Blätter ist das zu prüfen.

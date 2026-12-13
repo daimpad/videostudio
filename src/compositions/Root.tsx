@@ -1,7 +1,8 @@
 import {Composition, getInputProps} from 'remotion';
-import {COMPOSITION_ID, EXPLAINER_COMPOSITION_ID, EXPLAINER_FORMAT, MONTAGE_COMPOSITION_ID, OUTPUT_FORMAT} from '../shared/format';
+import {COMPOSITION_ID, EXPLAINER_BLOCKS_COMPOSITION_ID, EXPLAINER_COMPOSITION_ID, EXPLAINER_FORMAT, MONTAGE_COMPOSITION_ID, OUTPUT_FORMAT} from '../shared/format';
 import {explainerPropsSchema} from '../shared/explainerProps';
 import {Erklaerfilm} from './Erklaerfilm';
+import {BLOCKS_DURATION_FRAMES, ErklaerfilmBausteine} from './ErklaerfilmBausteine';
 import {montagePropsSchema} from '../shared/montageProps';
 import {talkingHeadPropsSchema} from '../shared/renderProps';
 import {Montage} from './Montage';
@@ -63,6 +64,18 @@ export const RemotionRoot: React.FC = () => {
           fps={EXPLAINER_FORMAT.fps}
           durationInFrames={explainerPreviewProps.durationInFrames}
           calculateMetadata={({props}) => ({durationInFrames: props.durationInFrames})}
+        />
+      )}
+      {which === 'video' || which === 'montage' ? null : (
+        <Composition
+          id={EXPLAINER_BLOCKS_COMPOSITION_ID}
+          component={ErklaerfilmBausteine}
+          schema={explainerPropsSchema}
+          defaultProps={explainerPreviewProps}
+          width={EXPLAINER_FORMAT.width}
+          height={EXPLAINER_FORMAT.height}
+          fps={EXPLAINER_FORMAT.fps}
+          durationInFrames={BLOCKS_DURATION_FRAMES}
         />
       )}
     </>
