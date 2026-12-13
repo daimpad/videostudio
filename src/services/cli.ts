@@ -18,6 +18,7 @@ import {renderProject, type RenderProjectResult, type RenderStage} from './rende
 import {renderProjectStills} from './render/renderStills';
 import {startOrJoinStudio} from '../server/start';
 import {transcribeProject} from './transcribe/transcribeProject';
+import {ERKLAERFILM_USAGE, runErklaerfilmCommand} from './erklaerfilmCli';
 
 // Steuerung per Kommandozeile. Dieselben Dienste stehen hinter der Oberfläche (studio ui).
 const root = process.env.VIDEOSTUDIO_ROOT ?? process.cwd();
@@ -51,7 +52,9 @@ Montage aus mehreren Clips (die Clips bleiben Projekte, die Schnittliste steht i
 ${MONTAGE_USAGE}
   preview, still, render und qc nehmen statt eines Projekts auch eine Montage. Ein fertiges Video gibt es erst nach
   der Freigabe der Schnittliste. Ein Entwurf (--draft) geht vorher und ist im Bild als nicht freigegeben gekennzeichnet.
-`;
+
+Erklärfilm im Querformat 16:9 aus einem Clip-Ordner mit 04_storyboard/szenenplan.md und 03_skript/skript-aktuell.md:
+${ERKLAERFILM_USAGE}`;
 
 const CUT_FLAGS = {'cut-preview': {type: 'boolean'}, uncut: {type: 'boolean'}} as const;
 
@@ -420,6 +423,8 @@ async function main(): Promise<number> {
       return runCutCommand(root, await loadStudioConfig(root), rest, {log: (line) => console.log(line), error: (line) => console.error(line)});
     case 'montage':
       return runMontageCommand(root, await loadStudioConfig(root), rest, {log: (line) => console.log(line), error: (line) => console.error(line)});
+    case 'erklaerfilm':
+      return runErklaerfilmCommand(root, await loadStudioConfig(root), rest, {log: (line) => console.log(line), error: (line) => console.error(line)});
     default:
       console.log(USAGE);
       return command ? 2 : 0;

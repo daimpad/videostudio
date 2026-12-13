@@ -10,3 +10,6 @@ export const COMPOSITION_ID = 'TalkingHead';
 
 /** Name der Komposition für Montagen aus mehreren Clips. */
 export const MONTAGE_COMPOSITION_ID = 'Montage';
+
+/** Name der Komposition für Erklärfilme im Querformat 16:9 (Format in src/shared/erklaerfilm.ts). */
+export const ERKLAERFILM_COMPOSITION_ID = 'Erklaerfilm';

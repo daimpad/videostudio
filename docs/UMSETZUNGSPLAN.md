@@ -1242,3 +1242,35 @@ Erwogen und nicht gebaut: das Studio als eigenes Programmfenster ohne Browser (E
 - **Zwei Starts in denselben ersten Sekunden.** Nach dem Code findet der zweite dann noch kein laufendes Studio, nimmt einen freien Port, und es laufen zwei. Nachgestellt ist das nicht.
 - **Die Bedienungsanleitung im Browser.** Sie ist gegen die Beschriftungen im Code geschrieben (Knöpfe, Schritte, Meldungen), nicht Schritt für Schritt nachgespielt. Die Abläufe selbst sind in Phase 5 und Stufe 7d im Browser geprüft.
 - **Die Einrichtung auf einem frischen Rechner,** wie bisher.
+
+## 15. Phase 8: Erklärfilm im Querformat (Stufe 8a umgesetzt am 13. Dezember 2026, Pull Request)
+
+### Worum es geht
+
+Animierte Erklärfilme in 16:9 ohne Filmmaterial. Die Quelle ist ein Clip-Ordner außerhalb des Studios mit Szenenplan und Sprechertext in Markdown. Je Szene kommt später eine Tondatei aus einer Sprachsynthese dazu. Untertitel als separate WebVTT-Datei, nicht eingebrannt.
+
+### Stufe 8a: Komposition, Einlesen, Untertitel, Entwurf
+
+- Komposition `Erklaerfilm` mit Szenenentwurf je Szene, Einstieg und Abspann, Ton je Szene, sobald vorhanden
+- Einlesen von Szenenplan und Sprechertext, Abgleich der Szenenkennungen, Zeitleiste aus Ton oder geplanter Dauer (`src/shared/erklaerfilm.ts`)
+- WebVTT aus dem Sprechertext (`src/shared/vtt.ts`)
+- Befehle `studio erklaerfilm vorbereiten | preview | still | entwurf`
+- Schriften Zilla Slab und Space Mono mit Lizenz in `assets/fonts/`
+
+### Geprüft (Linux-Umgebung der Entwicklung, nicht dieser Rechner)
+
+- `npm run typecheck`: ohne Fehler
+- `npm test`: 1257 bestanden, 10 fehlgeschlagen, 1 übersprungen. Die zehn schlagen auf dem Stand vor der Änderung genauso fehl. Die Gründe: FFmpeg 6.1 statt 8.1 (`-/af`), keine Python-Umgebung des Projekts, Prüfungen der Umgebung und des Netzwerks, die diesen Rechner voraussetzen.
+- `npm run test:render`: 121 bestanden, darunter `tests/render/erklaerfilm.test.ts`
+- Python-Tests (`pytest` in einer eigenen Umgebung, `requirements.lock.txt`): 31 bestanden
+- Am echten Clip: `erklaerfilm vorbereiten` und `erklaerfilm still` mit 18 Szenen, Bilder angesehen
+- `erklaerfilm entwurf` an einem erfundenen Clip mit drei Szenen: 960 × 540, 30 fps, 6,0 s, Untertitel mit derselben Nummer daneben, Bild angesehen. Mit `export.concurrency` 3 bricht Remotion auf einem Rechner mit zwei Kernen ab, dort 2 einstellen.
+
+### Nicht geprüft
+
+- Auf dem Windows-Rechner des Nutzers: alle vier Prüfungen dort wiederholen
+- `erklaerfilm preview` (Remotion Studio im Browser) und ein Entwurf des ganzen echten Clips (5:15)
+
+### Stufe 8b (offen)
+
+Tondateien je Szene über `importMaterial` in einen Materialordner legen, über den Medienserver ausliefern und messen. Danach der fertige Export mit Lautheit und Qualitätsprüfung für 1920 × 1080 (`verifyExport`, `runQc`) und die Animationen je Szene.

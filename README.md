@@ -456,6 +456,33 @@ Effekte stehen unter `effects`, hängen an einem Ausschnitt (`clip`, `offsetSec`
 - Die Qualitätsprüfung vergleicht jeden Ausschnitt mit der Arbeitskopie seines eigenen Clips und mit seinem eigenen Bildausschnitt, in der Zeitlupe und im Standbild mit dem Bild, das dort wirklich steht. Die Untertiteldatei passt zur Reihenfolge der Ausschnitte.
 - **Wo ein Effekt das Bild verändert, vergleicht die Qualitätsprüfung nicht mit dem Quellvideo,** denn dort sieht das Video mit Absicht anders aus. Der Prüfpunkt „Bildausschnitt“ nennt, auf wie viel des Videos Effekte liegen. Unter einem Bild der Schnittliste wird die Fläche ausgespart, ein Standbild der Schnittliste gilt nicht als eingefrorenes Bild. Liegen auf dem ganzen Video Effekte (schon eine Zoomfahrt über jeden Ausschnitt reicht), sind „Bildausschnitt“ und „Einblendungen“ übersprungen: Dateiformat, Ton, Schwarzbild und Gleichlauf der Untertitel werden weiter geprüft, ob das Bild stimmt, zeigt dann nur das Ansehen.
 
+### Erklärfilm im Querformat
+
+Ein Erklärfilm entsteht nicht aus Filmmaterial, sondern aus einem Clip-Ordner mit Szenenplan und Sprechertext in Markdown:
+
+```
+<clip-ordner>/
+├── 04_storyboard/szenenplan.md     je Szene: ### Szene <ID>, - Abschnitt, - Dauer geplant: <s> s, - Bild, - Animation, - Inhalt
+└── 03_skript/skript-aktuell.md     je Szene: ### Szene <ID> und der Sprechertext als Zitat (> …)
+```
+
+Der Ordner liegt außerhalb des Studios und wird nur gelesen. Serie und Teil stehen im Bild des Einstiegs (Szene `E`): Serientitel „…“ und „Teil n von m“.
+
+| Befehl | Ergebnis |
+|---|---|
+| `.\studio.cmd erklaerfilm vorbereiten "<clip-ordner>"` | Angaben (`erklaerfilm-props.json`) und Untertitel (`untertitel-entwurf.vtt`) unter `analysis/<name>/` |
+| `.\studio.cmd erklaerfilm preview "<clip-ordner>"` | Ansicht im Remotion Studio |
+| `.\studio.cmd erklaerfilm still "<clip-ordner>" --at 20` | Einzelbilder unter `analysis/<name>/bilder/` |
+| `.\studio.cmd erklaerfilm entwurf "<clip-ordner>"` | Entwurf in halber Größe unter `output/<name>/`, die Untertitel mit derselben Nummer daneben |
+
+`<name>` ist Serie und Ordnername als Kennung, mit `--name` frei wählbar. `--logo logos/<datei>` zeigt ein Logo aus `assets/logos/` in Einstieg und Abspann.
+
+- **Format:** 1920 × 1080, 30 fps (Komposition `Erklaerfilm`).
+- **Szenenentwurf:** Jede Szene zeigt Abschnitt, Inhalt und die Beschreibung von Bild und Bewegung aus dem Szenenplan, auf hellem Grund mit weißer Karte. Die eigentlichen Animationen je Szene kommen später dazu.
+- **Ton:** Die Komposition spielt je Szene eine Tondatei, sobald es eine gibt. Die Szene dauert dann Vorlauf, Ton und Pause, sonst ihre geplante Dauer. Das Einlesen von Tondateien ist der nächste Schritt (Stufe 8b).
+- **Untertitel:** Die WebVTT-Datei entsteht aus dem Sprechertext, nicht aus einer Transkription. Die Sätze werden über die Sprechdauer verteilt, höchstens zwei Zeilen zu 42 Zeichen. Ohne Ton ist die Sprechdauer aus den Wörtern geschätzt (135 Wörter pro Minute).
+- **Noch nicht:** Export mit Lautheit und Qualitätsprüfung. Die Prüfung erwartet bisher Hochformat.
+
 ### Was der Export macht
 
 1. Remotion rendert Bild und Ton aus Arbeitskopie, Transkript, `design.json`, `edit.json` und dem freigegebenen Schnittplan. Die Arbeitskopie wird dabei nur gelesen: Bei einem Schnitt spielt die Komposition die behaltenen Abschnitte nacheinander ab.

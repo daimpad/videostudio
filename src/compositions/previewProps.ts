@@ -1,6 +1,7 @@
 import designJson from '../../config/design.json';
 import {buildCaptionPages} from '../shared/captions';
 import {designSchema} from '../shared/design';
+import {baueErklaerfilm, type ErklaerfilmProps} from '../shared/erklaerfilm';
 import {OUTPUT_FORMAT} from '../shared/format';
 import type {MontageProps} from '../shared/montageProps';
 import type {TalkingHeadProps} from '../shared/renderProps';
@@ -83,3 +84,39 @@ export const montagePreviewProps: MontageProps = {
   textOverlays: previewProps.textOverlays,
   logoFile: previewProps.logoFile,
 };
+
+/**
+ * Erfundener Erklärfilm für die Gestaltungsvorschau (npm run studio): Einstieg, zwei Szenen, Abspann, ohne Ton.
+ * Mit echten Szenen startet die Vorschau über: studio erklaerfilm preview <clip-ordner>
+ */
+export const erklaerfilmPreviewProps: ErklaerfilmProps = baueErklaerfilm(
+  {
+    serie: 'Beispielreihe',
+    teil: 1,
+    teileGesamt: 3,
+    titel: 'Ein Beispielthema',
+    szenen: [
+      {id: 'E', abschnitt: 'Einstieg', dauerGeplantSek: 4, bild: '', animation: '', inhalt: '', text: ''},
+      {
+        id: '1a',
+        abschnitt: 'Lage im Verein',
+        dauerGeplantSek: 5,
+        bild: 'Ein Haus als Linienzeichnung auf hellem Grund, drei Fenster mit je einem Zeichen.',
+        animation: 'Die Fenster erscheinen nacheinander, die Markierung sitzt auf dem ersten.',
+        inhalt: 'Ein Haus im Stadtteil und seine Angebote',
+        text: 'Das ist das Haus am Fluss. Hier treffen sich viele Menschen.',
+      },
+      {
+        id: '2a',
+        abschnitt: 'Begriff',
+        dauerGeplantSek: 5,
+        bild: 'Vier weiße Felder in einer Reihe, verbunden durch Pfeile.',
+        animation: 'Felder und Pfeile erscheinen von links nach rechts.',
+        inhalt: 'Vier Glieder einer Kette',
+        text: 'Eine Kette hat vier Glieder.',
+      },
+      {id: 'A', abschnitt: 'Abspann', dauerGeplantSek: 3, bild: '', animation: '', inhalt: '', text: ''},
+    ],
+  },
+  {},
+);
