@@ -5,8 +5,8 @@ import {bundle} from '@remotion/bundler';
 import {renderStill, selectComposition} from '@remotion/renderer';
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import {loadExplainerDesign} from '../../src/services/explainerDesign';
-import type {ExplainerProps} from '../../src/shared/explainerProps';
-import {EXPLAINER_COMPOSITION_ID} from '../../src/shared/format';
+import type {FilmProbeProps} from '../../src/shared/explainerProps';
+import {EXPLAINER_PROBE_COMPOSITION_ID} from '../../src/shared/format';
 import {average, readRegion} from './helpers';
 
 // Stufe 8a: Format und Gestaltung des Erklärfilms, gemessen an Bildpunkten eines Kontrollbilds.
@@ -14,7 +14,7 @@ const repoRoot = path.resolve(__dirname, '..', '..');
 
 let root: string;
 let serveUrl: string;
-let props: ExplainerProps;
+let props: FilmProbeProps;
 let still: string;
 
 beforeAll(async () => {
@@ -23,10 +23,9 @@ beforeAll(async () => {
     design: await loadExplainerDesign(repoRoot),
     durationInFrames: 30,
     probe: {label: 'Probe', title: 'Überschrift.', body: 'Ein Satz auf Weiß.'},
-    scenes: [],
   };
   serveUrl = await bundle({entryPoint: path.join(repoRoot, 'src', 'index.ts'), publicDir: path.join(repoRoot, 'assets')});
-  const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps: props});
+  const composition = await selectComposition({serveUrl, id: EXPLAINER_PROBE_COMPOSITION_ID, inputProps: props});
   still = path.join(root, 'probe.png');
   await renderStill({composition, serveUrl, output: still, inputProps: props, frame: 0});
 });
@@ -37,7 +36,7 @@ afterAll(async () => {
 
 describe('Komposition Erklaerfilm', () => {
   it('hat das Format 1920 x 1080 mit 30 fps und die Länge aus den Angaben', async () => {
-    const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps: props});
+    const composition = await selectComposition({serveUrl, id: EXPLAINER_PROBE_COMPOSITION_ID, inputProps: props});
     expect(composition.width).toBe(1920);
     expect(composition.height).toBe(1080);
     expect(composition.fps).toBe(30);

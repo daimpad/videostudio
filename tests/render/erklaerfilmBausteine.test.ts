@@ -6,7 +6,7 @@ import {renderStill, selectComposition} from '@remotion/renderer';
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import {BLOCKS_LAYOUT} from '../../src/compositions/ErklaerfilmBausteine';
 import {loadExplainerDesign} from '../../src/services/explainerDesign';
-import type {ExplainerProps} from '../../src/shared/explainerProps';
+import type {FilmProbeProps} from '../../src/shared/explainerProps';
 import {radarPoints} from '../../src/shared/explainerGeometry';
 import {EXPLAINER_BLOCKS_COMPOSITION_ID} from '../../src/shared/format';
 import {average, readRegion} from './helpers';
@@ -16,7 +16,7 @@ const repoRoot = path.resolve(__dirname, '..', '..');
 
 let root: string;
 let serveUrl: string;
-let props: ExplainerProps;
+let props: FilmProbeProps;
 const stills: Record<string, string> = {};
 
 async function still(name: string, frame: number): Promise<string> {
@@ -41,7 +41,6 @@ beforeAll(async () => {
     design: await loadExplainerDesign(repoRoot),
     durationInFrames: 30,
     probe: {label: 'Probe', title: 'Überschrift.', body: 'Ein Satz auf Weiß.'},
-    scenes: [],
   };
   serveUrl = await bundle({entryPoint: path.join(repoRoot, 'src', 'index.ts'), publicDir: path.join(repoRoot, 'assets')});
   stills.start = await still('bausteine-start', 0);

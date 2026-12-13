@@ -4,7 +4,7 @@ import {Kamera} from '../components/erklaerfilm/Kamera';
 import {Achse, Linie, Pfad, Punkt, Radar, Rolle, Treppe, Zeile} from '../components/erklaerfilm/Zeichen';
 import {loadDesignFonts} from '../components/fonts';
 import {captionZoneTop} from '../shared/explainerDesign';
-import type {ExplainerProps} from '../shared/explainerProps';
+import type {FilmProbeProps} from '../shared/explainerProps';
 import {EXPLAINER_FORMAT} from '../shared/format';
 
 /** Länge der Bausteinseite: 4,8 s Aufbau, dann eine Kamerafahrt auf das Radar. */
@@ -24,7 +24,7 @@ export const BLOCKS_LAYOUT = {
  * Remotion Studio und für die Render-Tests. Als Katalog zeigt sie Marker und Punkt zugleich; in einer Szene gibt es
  * nur eine grüne Stelle.
  */
-export const ErklaerfilmBausteine: React.FC<ExplainerProps> = ({design}) => {
+export const ErklaerfilmBausteine: React.FC<FilmProbeProps> = ({design}) => {
   loadDesignFonts(design.fonts);
   const zoneTop = captionZoneTop(design, EXPLAINER_FORMAT.height);
   const L = BLOCKS_LAYOUT;

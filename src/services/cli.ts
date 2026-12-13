@@ -15,6 +15,7 @@ import {runQc} from './qc/runQc';
 import {normalizationLabel} from './render/loudness';
 import {runPreview} from './render/preview';
 import {renderProject, type RenderProjectResult, type RenderStage} from './render/renderProject';
+import {renderExplainer} from './render/renderExplainer';
 import {renderProjectStills} from './render/renderStills';
 import {startOrJoinStudio} from '../server/start';
 import {transcribeProject} from './transcribe/transcribeProject';
@@ -46,6 +47,12 @@ Schnitte bei render, still und preview:
   --cut-preview                          Geplante Schnitte ansehen, im Bild als nicht freigegeben gekennzeichnet
                                          (bei render nur zusammen mit --draft)
   --uncut                                Ohne Schnitte, auch wenn ein Plan freigegeben ist
+
+Erklärfilm im Querformat (1920 x 1080, ohne Ton), Vorschau aus Szenenplan und Sprechertext:
+  studio erklaer <szenenliste.tsv> [--name "Name"] [--draft]
+                                         Eine Tafel je Szene, Sprechertext als Untertitel, Dauer aus dem Szenenplan.
+                                         Die Textdateien der Szenen liegen relativ zur Szenenliste. Ergebnis unter
+                                         output/<name>/, die Angaben dazu unter analysis/<name>/.
 
 Montage aus mehreren Clips (die Clips bleiben Projekte, die Schnittliste steht in projects/<name>/montage.json):
 ${MONTAGE_USAGE}
@@ -395,6 +402,35 @@ async function commandList(): Promise<number> {
   return 0;
 }
 
+async function commandExplainer(args: string[]): Promise<number> {
+  const sceneList = args.find((arg, index) => !arg.startsWith('--') && args[index - 1] !== '--name');
+  if (!sceneList) {
+    console.error('Bitte die Szenenliste angeben: studio erklaer <szenenliste.tsv> [--name "Name"] [--draft]');
+    return 2;
+  }
+  const nameIndex = args.indexOf('--name');
+  const name = nameIndex >= 0 ? args[nameIndex + 1] : undefined;
+  let last = -1;
+  const result = await renderExplainer({
+    root,
+    config: await loadStudioConfig(root),
+    sceneList,
+    name,
+    draft: args.includes('--draft'),
+    onProgress: (percent) => {
+      if (percent >= last + 10 || percent === 100) {
+        last = percent;
+        console.log(`Rendern: ${percent} %`);
+      }
+    },
+  });
+  const minutes = Math.floor(result.durationSec / 60);
+  const seconds = Math.round(result.durationSec % 60);
+  console.log(`Vorschau: ${result.output}`);
+  console.log(`${result.scenes} Szenen, ${minutes}:${String(seconds).padStart(2, '0')} Minuten. Angaben: ${result.props}`);
+  return 0;
+}
+
 async function main(): Promise<number> {
   const [command, ...rest] = process.argv.slice(2);
   switch (command) {
@@ -418,6 +454,8 @@ async function main(): Promise<number> {
       return commandPreview(rest);
     case 'cut':
       return runCutCommand(root, await loadStudioConfig(root), rest, {log: (line) => console.log(line), error: (line) => console.error(line)});
+    case 'erklaer':
+      return commandExplainer(rest);
     case 'montage':
       return runMontageCommand(root, await loadStudioConfig(root), rest, {log: (line) => console.log(line), error: (line) => console.error(line)});
     default:

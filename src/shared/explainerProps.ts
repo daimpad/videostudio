@@ -2,10 +2,10 @@ import {z} from 'zod';
 import {explainerDesignSchema} from './explainerDesign';
 
 /**
- * Angaben der Komposition Erklaerfilm. Stufe 8a kennt nur die Gestaltungsprobe; Szenen, Ton und Untertitel
- * kommen in den Stufen 8b bis 8d dazu. Das Feld scenes kennzeichnet die Angaben als Erklärfilm (Root.tsx).
+ * Angaben der Gestaltungsprobe und der Bausteinseite des Erklärfilms (Stufen 8a und 8b): die Gestaltung aus
+ * config/design-erklaerfilm.json und ein Probetext. Das Feld probe kennzeichnet die Angaben (Root.tsx).
  */
-export const explainerPropsSchema = z.strictObject({
+export const filmProbePropsSchema = z.strictObject({
   design: explainerDesignSchema,
   durationInFrames: z.number().int().min(1),
   /** Gestaltungsprobe: Titel, Label und Text, die das Kontrollbild zeigt. */
@@ -14,7 +14,6 @@ export const explainerPropsSchema = z.strictObject({
     label: z.string().min(1),
     body: z.string().min(1),
   }),
-  scenes: z.array(z.never()).max(0),
 });
 
-export type ExplainerProps = z.infer<typeof explainerPropsSchema>;
+export type FilmProbeProps = z.infer<typeof filmProbePropsSchema>;
