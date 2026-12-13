@@ -22,7 +22,7 @@ beforeAll(async () => {
   props = {
     design: await loadExplainerDesign(repoRoot),
     durationInFrames: 30,
-    probe: {label: 'Probe', title: 'Gute digitale Dienste.', body: 'Ein Satz auf Weiß.'},
+    probe: {label: 'Probe', title: 'Überschrift.', body: 'Ein Satz auf Weiß.'},
     scenes: [],
   };
   serveUrl = await bundle({entryPoint: path.join(repoRoot, 'src', 'index.ts'), publicDir: path.join(repoRoot, 'assets')});

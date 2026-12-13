@@ -93,7 +93,7 @@ export const explainerPreviewProps: ExplainerProps = {
   durationInFrames: 3 * EXPLAINER_FORMAT.fps,
   probe: {
     label: 'Gestaltungsprobe',
-    title: 'Gute digitale Dienste.',
+    title: 'Überschrift in der Display-Schrift.',
     body: 'Fließtext steht auf einer weißen Fläche. Der Grund bleibt Papier, die Linie Tinte, und das Grün markiert genau eine Stelle.',
   },
   scenes: [],
