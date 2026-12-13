@@ -46,6 +46,13 @@ describe('Gestaltung config/design-erklaerfilm.json', () => {
     expect(design.form.rule).toBe(design.form.ruleDashed.width);
   });
 
+  it('zieht Linien und Konturen 3 px stark, nur feine Teile wie Skalen 2 px', async () => {
+    const design = await repoExplainerDesign();
+    expect(design.form.rule).toBe(3);
+    expect(design.form.ruleFine).toBe(2);
+    expect(design.form.ruleFine).toBeLessThan(design.form.rule);
+  });
+
   it('lässt das untere Sechstel des Bildes für die Untertitel frei', async () => {
     const design = await repoExplainerDesign();
     expect(captionZoneTop(design, EXPLAINER_FORMAT.height)).toBe(900);

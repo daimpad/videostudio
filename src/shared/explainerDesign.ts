@@ -54,6 +54,8 @@ export const explainerDesignSchema = z.strictObject({
     rule: pixels.min(1),
     /** Gestrichelte Linie: etwas ist nur angedeutet. Gleiche Stärke wie die durchgezogene. */
     ruleDashed: z.strictObject({width: pixels.min(1), dash: pixels.min(1), gap: pixels.min(1)}),
+    /** Feine Teile wie Skalen und Teilstriche, dünner als Linien und Konturen. */
+    ruleFine: pixels.min(1),
     /** Harter Schatten nach rechts unten, ohne Weichzeichnung. */
     shadowOffset: pixels.min(1),
   }),

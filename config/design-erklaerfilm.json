@@ -51,12 +51,13 @@
   },
   "form": {
     "radius": 0,
-    "rule": 2,
+    "rule": 3,
     "ruleDashed": {
-      "width": 2,
+      "width": 3,
       "dash": 10,
       "gap": 8
     },
+    "ruleFine": 2,
     "shadowOffset": 6
   },
   "motion": {
