@@ -1,7 +1,10 @@
 import designJson from '../../config/design.json';
+import explainerDesignJson from '../../config/design-erklaerfilm.json';
 import {buildCaptionPages} from '../shared/captions';
 import {designSchema} from '../shared/design';
-import {OUTPUT_FORMAT} from '../shared/format';
+import {explainerDesignSchema} from '../shared/explainerDesign';
+import type {ExplainerProps} from '../shared/explainerProps';
+import {EXPLAINER_FORMAT, OUTPUT_FORMAT} from '../shared/format';
 import type {MontageProps} from '../shared/montageProps';
 import type {TalkingHeadProps} from '../shared/renderProps';
 
@@ -82,4 +85,16 @@ export const montagePreviewProps: MontageProps = {
   lowerThirds: previewProps.lowerThirds,
   textOverlays: previewProps.textOverlays,
   logoFile: previewProps.logoFile,
+};
+
+/** Gestaltungsprobe des Erklärfilms aus config/design-erklaerfilm.json, drei Sekunden lang. */
+export const explainerPreviewProps: ExplainerProps = {
+  design: explainerDesignSchema.parse(explainerDesignJson),
+  durationInFrames: 3 * EXPLAINER_FORMAT.fps,
+  probe: {
+    label: 'Gestaltungsprobe',
+    title: 'Gute digitale Dienste.',
+    body: 'Fließtext steht auf einer weißen Fläche. Der Grund bleibt Papier, die Linie Tinte, und das Grün markiert genau eine Stelle.',
+  },
+  scenes: [],
 };

@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "fonts": [
+    {
+      "family": "Zilla Slab",
+      "file": "ZillaSlab-Bold.ttf",
+      "weight": "700",
+      "style": "normal"
+    },
+    {
+      "family": "Inter",
+      "file": "Inter-latin-wght-normal.woff2",
+      "weight": "100 900",
+      "style": "normal",
+      "unicodeRange": "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"
+    },
+    {
+      "family": "Inter",
+      "file": "Inter-latin-ext-wght-normal.woff2",
+      "weight": "100 900",
+      "style": "normal",
+      "unicodeRange": "U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF"
+    },
+    {
+      "family": "Space Mono",
+      "file": "SpaceMono-Regular.ttf",
+      "weight": "400",
+      "style": "normal"
+    },
+    {
+      "family": "Space Mono",
+      "file": "SpaceMono-Bold.ttf",
+      "weight": "700",
+      "style": "normal"
+    }
+  ],
+  "colors": {
+    "paper": "#FFFEE5",
+    "surface": "#FFFFFF",
+    "ink": "#000000",
+    "signal": "#00FF9C"
+  },
+  "type": {
+    "display": "Zilla Slab",
+    "displayWeight": 700,
+    "body": "Inter",
+    "bodyWeight": 400,
+    "label": "Space Mono",
+    "labelWeight": 700,
+    "labelTracking": 0.12
+  },
+  "form": {
+    "radius": 0,
+    "rule": 2,
+    "ruleDashed": {
+      "width": 2,
+      "dash": 10,
+      "gap": 8
+    },
+    "shadowOffset": 6
+  },
+  "motion": {
+    "easing": [
+      0.2,
+      0,
+      0,
+      1
+    ],
+    "inSec": 0.32
+  },
+  "captions": {
+    "zoneShare": 0.16666666666666666,
+    "fontSize": 40
+  }
+}

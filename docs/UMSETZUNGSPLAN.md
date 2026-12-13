@@ -1242,3 +1242,30 @@ Erwogen und nicht gebaut: das Studio als eigenes Programmfenster ohne Browser (E
 - **Zwei Starts in denselben ersten Sekunden.** Nach dem Code findet der zweite dann noch kein laufendes Studio, nimmt einen freien Port, und es laufen zwei. Nachgestellt ist das nicht.
 - **Die Bedienungsanleitung im Browser.** Sie ist gegen die Beschriftungen im Code geschrieben (Knöpfe, Schritte, Meldungen), nicht Schritt für Schritt nachgespielt. Die Abläufe selbst sind in Phase 5 und Stufe 7d im Browser geprüft.
 - **Die Einrichtung auf einem frischen Rechner,** wie bisher.
+
+## 15. Phase 8: Erklärfilm (Plan freigegeben am 13. Dezember 2026, Stufe 8a umgesetzt)
+
+**Ziel:** animierte Erklärclips im Querformat 1920 × 1080 mit 30 fps in einer eigenen Gestaltung. Das Studio übernimmt dabei weiter, was es schon kann: Untertitel, Lautheit, Export und Qualitätsprüfung. `TalkingHead`, `Montage` und die Oberfläche bleiben unverändert.
+
+**Datenfluss:** Sprechertext → Ton je Szene als eigene Datei (Kopie ins Projekt) → Transkription mit Wort-Zeitmarken → `szenen.json` (Szenen-Kennung, Bausteine, Einsätze relativ zum Ton) → Komposition → Export mit Lautheit, eingeblendeten Untertiteln, Untertiteldatei und Prüfung.
+
+| Stufe | Inhalt | Prüfbares Ergebnis |
+|---|---|---|
+| 8a Format und Gestaltung | Format je Komposition, `config/design-erklaerfilm.json`, Schriften | Kontrollbild der Gestaltungsprobe |
+| 8b Bausteine | Blatt, Label, Linie (durchgezogen und gestrichelt, mit Zeichenbewegung), Achse, Pfad mit Stationen, Formen, Punkt, Marker, Treppe, Radar | Bausteinseite im Remotion Studio, Render-Test je Baustein |
+| 8c Ton und Untertitel | Ton je Szene, Szenenlänge aus dem Ton plus Bildpause, Untertitel im unteren Sechstel, SRT | Entwurf eines Clips mit Ton und Untertiteln |
+| 8d Probe | `szenen.json` für einen ganzen Clip, Qualitätsprüfung ohne Vergleich mit einem Quellvideo | fertiger Clip mit Prüfbericht |
+
+Entschieden am 13. Dezember 2026: Ton je Szene als eigene Datei; Untertitel fest eingeblendet und zusätzlich als Datei.
+
+### Stufe 8a Format und Gestaltung: umgesetzt am 13. Dezember 2026
+
+- `EXPLAINER_FORMAT` und `EXPLAINER_COMPOSITION_ID` in `src/shared/format.ts`. Die Pixelangaben von `config/design.json` beziehen sich weiter auf 1080 × 1920.
+- `config/design-erklaerfilm.json` mit Schema `src/shared/explainerDesign.ts` (streng, unbekannte Felder sind Fehler, `radius` nur 0) und `loadExplainerDesign` in `src/services/explainerDesign.ts`.
+- Schriften Zilla Slab Bold, Space Mono Regular und Bold unter `assets/fonts/` mit Lizenz (SIL OFL); Inter kommt aus den vorhandenen Dateien.
+- Komposition `Erklaerfilm` mit Gestaltungsprobe: Papiergrund, weißes Blatt mit 2-px-Linie und hartem Schatten, Titel, Label in Versalien, Fließtext, eine grüne Stelle, gestrichelte Oberkante der Untertitelzone. `Root.tsx` erkennt die Angaben am Feld `scenes` und meldet ohne Angaben alle drei Kompositionen an.
+- Tests: `tests/unit/explainerDesign.test.ts` (11 Fälle) und `tests/render/erklaerfilm.test.ts` (Format, Länge, Farben an Bildpunkten gemessen).
+
+Geprüft in einer Linux-Umgebung: Typprüfung ohne Fehler; die neuen Unit- und Render-Tests bestehen. Die übrigen Unit- und Integrationstests laufen wie vor der Änderung; zehn Integrationstests scheitern dort unabhängig von dieser Stufe, weil sie die Windows-Einrichtung dieses Rechners erwarten (Python-Umgebung, Transkriptionsmodelle). `npm run test:py` und die übrigen Render-Tests liefen nicht. **Nicht geprüft:** Lauf auf dem Windows-Rechner.
+
+Offen für die Abnahme: Linienstärke und Schatten stammen aus der Web-Gestaltung (2 px, 6 px). Im Video bei 1920 px Breite wirken sie fein; ob sie für den Film stärker werden sollen, ist eine Gestaltungsentscheidung.
