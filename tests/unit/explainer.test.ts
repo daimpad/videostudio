@@ -16,6 +16,19 @@ function scene(id: string, durationSec: number, text = ''): ExplainerScene {
   return {id, section: 'Einstieg', durationSec, picture: 'Brücke im Nebel', animation: 'Nebel lichtet sich', content: 'Erika Beispiel geht über die Fluss-Brücke.', text};
 }
 
+describe('DEFAULT_EXPLAINER_DESIGN', () => {
+  it('nimmt die vier Farben der Hausgestaltung und gedämpfte Schrift als Tinte mit 66 % Deckkraft', () => {
+    expect(DEFAULT_EXPLAINER_DESIGN.colors).toEqual({
+      background: '#FFFEE5',
+      sheet: '#FFFFFF',
+      ink: '#000000',
+      marker: '#00FF9C',
+      muted: '#000000A8',
+    });
+    expect(Math.round((parseInt(DEFAULT_EXPLAINER_DESIGN.colors.muted.slice(7), 16) / 255) * 100)).toBe(66);
+  });
+});
+
 describe('parseSceneList', () => {
   it('liest Spalten nach der Kopfzeile und holt den Sprechertext aus der genannten Datei', () => {
     const tsv = [HEADER, '1\tEinstieg\t20\t9\t4.0\tBrücke im Nebel\tNebel lichtet sich\tAnkunft an der Brücke\tvertonung/1.txt', '2\tAbspann\t10\t0\t\tKennung\tAbblende\tAbspann\t'].join('\n');

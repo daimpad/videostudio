@@ -52,9 +52,9 @@ export const explainerDesignSchema = z.strictObject({
 });
 export type ExplainerDesign = z.infer<typeof explainerDesignSchema>;
 
-/** Gestaltung der Vorschau: ruhiger heller Grund, weiße Tafel, dunkle Schrift, ein Marker in kleinen Flächen. */
+/** Gestaltung der Vorschau: heller Grund, weiße Tafel, schwarze Schrift, ein Marker in kleinen Flächen. Gedämpfte Schrift ist Tinte mit 66 % Deckkraft (A8), kein eigenes Grau. */
 export const DEFAULT_EXPLAINER_DESIGN: ExplainerDesign = {
-  colors: {background: '#FFFEE5', sheet: '#FFFFFF', ink: '#111418', marker: '#00FF9C', muted: '#5B5F66'},
+  colors: {background: '#FFFEE5', sheet: '#FFFFFF', ink: '#000000', marker: '#00FF9C', muted: '#000000A8'},
   fonts: {display: 'Zilla Slab', text: 'Inter', label: 'Space Mono'},
   fontFiles: [
     {family: 'Zilla Slab', file: 'ZillaSlab-Bold.ttf', weight: '700'},
