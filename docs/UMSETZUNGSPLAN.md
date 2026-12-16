@@ -1242,3 +1242,45 @@ Erwogen und nicht gebaut: das Studio als eigenes Programmfenster ohne Browser (E
 - **Zwei Starts in denselben ersten Sekunden.** Nach dem Code findet der zweite dann noch kein laufendes Studio, nimmt einen freien Port, und es laufen zwei. Nachgestellt ist das nicht.
 - **Die Bedienungsanleitung im Browser.** Sie ist gegen die Beschriftungen im Code geschrieben (Knöpfe, Schritte, Meldungen), nicht Schritt für Schritt nachgespielt. Die Abläufe selbst sind in Phase 5 und Stufe 7d im Browser geprüft.
 - **Die Einrichtung auf einem frischen Rechner,** wie bisher.
+
+## 15. Phase 8: Erklärfilm (Plan freigegeben am 13. Dezember 2026, Stufen 8a und 8b umgesetzt)
+
+**Ziel:** animierte Erklärclips im Querformat 1920 × 1080 mit 30 fps in einer eigenen Gestaltung. Das Studio übernimmt dabei weiter, was es schon kann: Untertitel, Lautheit, Export und Qualitätsprüfung. `TalkingHead`, `Montage` und die Oberfläche bleiben unverändert.
+
+**Datenfluss:** Sprechertext → Ton je Szene als eigene Datei (Kopie ins Projekt) → Transkription mit Wort-Zeitmarken → `szenen.json` (Szenen-Kennung, Bausteine, Einsätze relativ zum Ton) → Komposition → Export mit Lautheit, eingeblendeten Untertiteln, Untertiteldatei und Prüfung.
+
+| Stufe | Inhalt | Prüfbares Ergebnis |
+|---|---|---|
+| 8a Format und Gestaltung | Format je Komposition, `config/design-erklaerfilm.json`, Schriften | Kontrollbild der Gestaltungsprobe |
+| 8b Bausteine | Blatt, Label, Linie (durchgezogen und gestrichelt, mit Zeichenbewegung), Achse, Pfad mit Stationen, Formen, Punkt, Marker, Treppe, Radar | Bausteinseite im Remotion Studio, Render-Test je Baustein |
+| 8c Ton und Untertitel | Ton je Szene, Szenenlänge aus dem Ton plus Bildpause, Untertitel im unteren Sechstel, SRT | Entwurf eines Clips mit Ton und Untertiteln |
+| 8d Probe | `szenen.json` für einen ganzen Clip, Qualitätsprüfung ohne Vergleich mit einem Quellvideo | fertiger Clip mit Prüfbericht |
+
+Entschieden am 13. Dezember 2026: Ton je Szene als eigene Datei; Untertitel fest eingeblendet und zusätzlich als Datei.
+
+### Stufe 8a Format und Gestaltung: umgesetzt am 13. Dezember 2026
+
+- `EXPLAINER_FORMAT` und `EXPLAINER_COMPOSITION_ID` in `src/shared/format.ts`. Die Pixelangaben von `config/design.json` beziehen sich weiter auf 1080 × 1920.
+- `config/design-erklaerfilm.json` mit Schema `src/shared/explainerDesign.ts` (streng, unbekannte Felder sind Fehler, `radius` nur 0) und `loadExplainerDesign` in `src/services/explainerDesign.ts`.
+- Schriften Zilla Slab Bold, Space Mono Regular und Bold unter `assets/fonts/` mit Lizenz (SIL OFL); Inter kommt aus den vorhandenen Dateien.
+- Komposition `Erklaerfilm` mit Gestaltungsprobe: Papiergrund, weißes Blatt mit 2-px-Linie und hartem Schatten, Titel, Label in Versalien, Fließtext, eine grüne Stelle, gestrichelte Oberkante der Untertitelzone. `Root.tsx` erkennt die Angaben am Feld `scenes` und meldet ohne Angaben alle drei Kompositionen an.
+- Tests: `tests/unit/explainerDesign.test.ts` (11 Fälle) und `tests/render/erklaerfilm.test.ts` (Format, Länge, Farben an Bildpunkten gemessen).
+
+Geprüft in einer Linux-Umgebung: Typprüfung ohne Fehler; die neuen Unit- und Render-Tests bestehen. Die übrigen Unit- und Integrationstests laufen wie vor der Änderung; zehn Integrationstests scheitern dort unabhängig von dieser Stufe, weil sie die Windows-Einrichtung dieses Rechners erwarten (Python-Umgebung, Transkriptionsmodelle). `npm run test:py` und die übrigen Render-Tests liefen nicht. **Nicht geprüft:** Lauf auf dem Windows-Rechner.
+
+Abgenommen am 13. Dezember 2026. Entschieden bei der Abnahme: Linien und Konturen 3 px, nur feine Teile wie Skalen 2 px (`ruleFine`); der harte Schatten bleibt vorerst bei 6 px.
+
+### Stufe 8b Bausteine: umgesetzt am 13. Dezember 2026
+
+Vorgaben aus der Qualitätsprüfung der ersten Serie (13. Dezember 2026): eigene Bewegungsregel für Video (Hauskurve, harte Zustandswechsel, Kamerafahrten und Gleiten erlaubt, kein Federn, kein Pulsieren), Rollenformen Kreis, Quadrat und Dreieck, Linien 3 px.
+
+- Bewegung als reine Funktionen in `src/shared/explainerMotion.ts`: Bézierkurve wie in CSS, Weganteil einer Bewegung in Bildern, Zeichenbewegung durchgezogener und gestrichelter Linien (das Strichmuster steht still, es wandert nicht mit), Kamera mit Blickpunkt und Zoom im logarithmischen Maßstab. Das Schema der Gestaltung weist Kurven ab, die federn oder ausholen.
+- Geometrie in `src/shared/explainerGeometry.ts`: Radar (erste Achse oben, im Uhrzeigersinn, Stufen 0 bis 4), Treppe, Stationen, Teilstriche, Rollenformen gleicher Breite.
+- Komponenten in `src/components/erklaerfilm/`: Blatt, Label, Kapitelzahl, Marker, Linie (gestrichelt, ab einem Zeitpunkt hart durchgezogen), Punkt (immer mit schwarzer Kontur, kann gleiten), Rolle, Achse, Pfad (Stationen als Querstriche, gegangene Strecke durchgezogen), Treppe, Radar (Vergleichsstand gestrichelt), nummerierte Zeile, Kamera.
+- Bausteinseite `ErklaerfilmBausteine` (6 s): alle Bausteine treten nacheinander auf, am Ende fährt die Kamera auf das Radar.
+- Befund beim Bauen: Eine CSS-Vergrößerung macht SVG-Linien dicker, auch mit `vector-effect: non-scaling-stroke` (gemessen 3,2 statt 2 px bei Zoom 1,6). Die Zeichenflächen heben den Zoom deshalb auf und vergrößern ihren Inhalt als SVG-Transformation; danach 2 px.
+- Tests: `tests/unit/explainerMotion.test.ts` (17 Fälle), `tests/unit/explainerGeometry.test.ts` (10), `tests/unit/explainerDesign.test.ts` (12), `tests/render/erklaerfilmBausteine.test.ts` (9, an Bildpunkten gemessen). Der Test der Kamera schlug vor der Korrektur fehl und besteht danach.
+
+Geprüft in einer Linux-Umgebung: Typprüfung ohne Fehler, alle neuen Tests bestehen, die übrigen Unit- und Integrationstests wie vorher (dieselben zehn umgebungsabhängigen Fehlschläge). **Nicht geprüft:** Lauf auf dem Windows-Rechner, `npm run test:py`, die übrigen Render-Tests.
+
+Noch nicht gebaut, weil erst die Szenen von 8c und 8d zeigen, ob sie nötig sind: Organisationsgrafik, Steckbrief, Ablaufkette, Einzelstücke (Schichten, Ringe als offene Kette, Leitplanken). Bei der Kamera vergrößern HTML-Bausteine (Blatt, Label) ihre Kanten mit; für Fahrten über Blätter ist das zu prüfen.

@@ -1,7 +1,10 @@
 import designJson from '../../config/design.json';
 import {buildCaptionPages} from '../shared/captions';
 import {designSchema} from '../shared/design';
-import {OUTPUT_FORMAT} from '../shared/format';
+import explainerDesignJson from '../../config/design-erklaerfilm.json';
+import {explainerDesignSchema} from '../shared/explainerDesign';
+import type {FilmProbeProps} from '../shared/explainerProps';
+import {EXPLAINER_FORMAT, OUTPUT_FORMAT} from '../shared/format';
 import {buildExplainerProps, type ExplainerProps} from '../shared/explainer';
 import type {MontageProps} from '../shared/montageProps';
 import type {TalkingHeadProps} from '../shared/renderProps';
@@ -106,3 +109,14 @@ export const explainerPreviewProps: ExplainerProps = buildExplainerProps('Gestal
     text: '',
   },
 ]);
+
+/** Gestaltungsprobe und Bausteinseite des Erklärfilms aus config/design-erklaerfilm.json, drei Sekunden lang. */
+export const filmProbePreviewProps: FilmProbeProps = {
+  design: explainerDesignSchema.parse(explainerDesignJson),
+  durationInFrames: 3 * EXPLAINER_FORMAT.fps,
+  probe: {
+    label: 'Gestaltungsprobe',
+    title: 'Überschrift in der Display-Schrift.',
+    body: 'Fließtext steht auf einer weißen Fläche. Der Grund bleibt Papier, die Linie Tinte, und das Grün markiert genau eine Stelle.',
+  },
+};

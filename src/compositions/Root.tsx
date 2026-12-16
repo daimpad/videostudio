@@ -1,11 +1,14 @@
 import {Composition, getInputProps} from 'remotion';
 import {EXPLAINER_COMPOSITION_ID, EXPLAINER_FORMAT, explainerPropsSchema} from '../shared/explainer';
-import {COMPOSITION_ID, MONTAGE_COMPOSITION_ID, OUTPUT_FORMAT} from '../shared/format';
+import {filmProbePropsSchema} from '../shared/explainerProps';
+import {COMPOSITION_ID, EXPLAINER_BLOCKS_COMPOSITION_ID, EXPLAINER_PROBE_COMPOSITION_ID, MONTAGE_COMPOSITION_ID, OUTPUT_FORMAT} from '../shared/format';
 import {montagePropsSchema} from '../shared/montageProps';
 import {talkingHeadPropsSchema} from '../shared/renderProps';
 import {Montage} from './Montage';
 import {Erklaerfilm} from './Erklaerfilm';
-import {explainerPreviewProps, montagePreviewProps, previewProps} from './previewProps';
+import {BLOCKS_DURATION_FRAMES, ErklaerfilmBausteine} from './ErklaerfilmBausteine';
+import {ErklaerfilmProbe} from './ErklaerfilmProbe';
+import {explainerPreviewProps, filmProbePreviewProps, montagePreviewProps, previewProps} from './previewProps';
 import {TalkingHead} from './TalkingHead';
 
 /**
@@ -15,7 +18,7 @@ import {TalkingHead} from './TalkingHead';
  */
 function requested(): 'montage' | 'video' | 'erklaerfilm' | 'beide' {
   const input = getInputProps() as Record<string, unknown>;
-  if ('scenes' in input) return 'erklaerfilm';
+  if ('scenes' in input || 'probe' in input) return 'erklaerfilm';
   if ('clips' in input) return 'montage';
   if ('segments' in input || 'videoSrc' in input) return 'video';
   return 'beide';
@@ -63,6 +66,31 @@ export const RemotionRoot: React.FC = () => {
           fps={EXPLAINER_FORMAT.fps}
           durationInFrames={explainerPreviewProps.durationInFrames}
           calculateMetadata={({props}) => ({durationInFrames: props.durationInFrames})}
+        />
+      ) : null}
+      {which === 'beide' || which === 'erklaerfilm' ? (
+        <Composition
+          id={EXPLAINER_PROBE_COMPOSITION_ID}
+          component={ErklaerfilmProbe}
+          schema={filmProbePropsSchema}
+          defaultProps={filmProbePreviewProps}
+          width={EXPLAINER_FORMAT.width}
+          height={EXPLAINER_FORMAT.height}
+          fps={EXPLAINER_FORMAT.fps}
+          durationInFrames={filmProbePreviewProps.durationInFrames}
+          calculateMetadata={({props}) => ({durationInFrames: props.durationInFrames})}
+        />
+      ) : null}
+      {which === 'beide' || which === 'erklaerfilm' ? (
+        <Composition
+          id={EXPLAINER_BLOCKS_COMPOSITION_ID}
+          component={ErklaerfilmBausteine}
+          schema={filmProbePropsSchema}
+          defaultProps={filmProbePreviewProps}
+          width={EXPLAINER_FORMAT.width}
+          height={EXPLAINER_FORMAT.height}
+          fps={EXPLAINER_FORMAT.fps}
+          durationInFrames={BLOCKS_DURATION_FRAMES}
         />
       ) : null}
     </>
