@@ -1,7 +1,7 @@
 import {loadFont} from '@remotion/fonts';
 import type React from 'react';
 import {AbsoluteFill, Easing, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
-import {captionAt, type ExplainerDesign, type ExplainerProps, type PlacedScene} from '../shared/explainer';
+import {captionAt, captionLines, type ExplainerDesign, type ExplainerProps, type PlacedScene} from '../shared/explainer';
 
 const requested = new Set<string>();
 
@@ -23,8 +23,18 @@ function clock(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
+// Maße für 1920 x 1080 nach der Gestaltung der Erklärfilme: Sicherheitsrand 96 px oben,
+// Freizone für Untertitel im unteren Fünftel (216 px), Kanten 6 px, Linien 4 px, harter Schatten 12 px.
 const MARGIN_X = 120;
-const ENTER_FRAMES = 12;
+const TOP = 96;
+const FREIZONE_TOP = 1080 - 216;
+const EDGE = 6;
+const RULE = 4;
+const SHADOW = 12;
+const PROGRESS_Y = 820;
+/** Eine Bewegung 0,5 s mit der Hauskurve, ohne Überblendung. */
+const ENTER_FRAMES = 15;
+const HOUSE_EASING = Easing.bezier(0.2, 0, 0, 1);
 
 const Label: React.FC<{design: ExplainerDesign; children: React.ReactNode; color?: string}> = ({design, children, color}) => (
   <div
@@ -43,13 +53,13 @@ const Label: React.FC<{design: ExplainerDesign; children: React.ReactNode; color
 
 const SceneCard: React.FC<{scene: PlacedScene; design: ExplainerDesign}> = ({scene, design}) => {
   const frame = useCurrentFrame();
-  const enter = interpolate(frame, [0, ENTER_FRAMES], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.cubic)});
+  const enter = interpolate(frame, [0, ENTER_FRAMES], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: HOUSE_EASING});
   const caption = captionAt(scene, frame);
   const {colors, fonts} = design;
   return (
     <AbsoluteFill>
-      <div style={{position: 'absolute', left: MARGIN_X, top: 64, display: 'flex', alignItems: 'center', gap: 16}}>
-        <div style={{width: 18, height: 18, background: colors.marker, border: `3px solid ${colors.ink}`}} />
+      <div style={{position: 'absolute', left: MARGIN_X, top: TOP, display: 'flex', alignItems: 'center', gap: 16}}>
+        <div style={{width: 18, height: 18, background: colors.marker, border: `${RULE}px solid ${colors.ink}`}} />
         <Label design={design} color={colors.ink}>
           {`Szene ${scene.id}${scene.section ? ` · ${scene.section}` : ''}`}
         </Label>
@@ -59,21 +69,20 @@ const SceneCard: React.FC<{scene: PlacedScene; design: ExplainerDesign}> = ({sce
           position: 'absolute',
           left: MARGIN_X,
           right: MARGIN_X,
-          top: 140,
-          height: 600,
+          top: 160,
+          height: 620,
           background: colors.sheet,
-          border: `3px solid ${colors.ink}`,
-          boxShadow: `10px 10px 0 ${colors.ink}`,
+          border: `${EDGE}px solid ${colors.ink}`,
+          boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`,
           padding: '56px 64px',
           boxSizing: 'border-box',
           display: 'flex',
           flexDirection: 'column',
           gap: 40,
-          opacity: enter,
           transform: `translateY(${(1 - enter) * 40}px)`,
         }}
       >
-        <div style={{fontFamily: fonts.display, fontWeight: 700, fontSize: 60, lineHeight: 1.12, color: colors.ink}}>{scene.content}</div>
+        <div style={{fontFamily: fonts.display, fontWeight: 700, fontSize: 64, lineHeight: 1.12, color: colors.ink}}>{scene.content}</div>
         <div style={{display: 'flex', gap: 56, marginTop: 'auto'}}>
           {[
             ['Bild', scene.picture],
@@ -81,7 +90,7 @@ const SceneCard: React.FC<{scene: PlacedScene; design: ExplainerDesign}> = ({sce
           ].map(([label, value]) => (
             <div key={label} style={{flex: 1, display: 'flex', flexDirection: 'column', gap: 12}}>
               <Label design={design}>{label}</Label>
-              <div style={{fontFamily: fonts.text, fontWeight: 400, fontSize: 28, lineHeight: 1.35, color: colors.ink}}>{value || '–'}</div>
+              <div style={{fontFamily: fonts.text, fontWeight: 400, fontSize: 32, lineHeight: 1.4, color: colors.ink}}>{value || '–'}</div>
             </div>
           ))}
         </div>
@@ -90,29 +99,38 @@ const SceneCard: React.FC<{scene: PlacedScene; design: ExplainerDesign}> = ({sce
         <div
           style={{
             position: 'absolute',
-            left: MARGIN_X + 80,
-            right: MARGIN_X + 80,
-            top: 790,
-            height: 150,
+            left: MARGIN_X,
+            right: MARGIN_X,
+            top: FREIZONE_TOP,
+            height: 1080 - FREIZONE_TOP,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            textAlign: 'center',
-            fontFamily: fonts.text,
-            fontWeight: 600,
-            fontSize: 40,
-            lineHeight: 1.3,
-            color: colors.ink,
           }}
         >
-          {caption.text}
+          <div
+            style={{
+              background: colors.sheet,
+              padding: '10px 24px',
+              textAlign: 'center',
+              fontFamily: fonts.text,
+              fontWeight: 400,
+              fontSize: 40,
+              lineHeight: 1.3,
+              color: colors.ink,
+            }}
+          >
+            {captionLines(caption.text, design.captionCharsPerLine).map((line, index) => (
+              <div key={index}>{line}</div>
+            ))}
+          </div>
         </div>
       ) : null}
     </AbsoluteFill>
   );
 };
 
-/** Fortschritt: dünne Linie über den ganzen Film, Marker für die laufende Szene, Uhr und Titel darüber. */
+/** Fortschritt: Linie über den ganzen Film oberhalb der Freizone, Marker für die laufende Szene, Uhr und Titel oben rechts. */
 const Progress: React.FC<{props: ExplainerProps}> = ({props}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
@@ -121,22 +139,22 @@ const Progress: React.FC<{props: ExplainerProps}> = ({props}) => {
   const scale = width / durationInFrames;
   return (
     <AbsoluteFill>
-      <div style={{position: 'absolute', right: MARGIN_X, top: 64}}>
+      <div style={{position: 'absolute', right: MARGIN_X, top: TOP}}>
         <Label design={design}>{`${title ? `${title} · ` : ''}${clock(frame / fps)} / ${clock(durationInFrames / fps)}`}</Label>
       </div>
-      <div style={{position: 'absolute', left: MARGIN_X, top: 1000, width, height: 4, background: design.colors.ink}} />
+      <div style={{position: 'absolute', left: MARGIN_X, top: PROGRESS_Y, width, height: RULE, background: design.colors.ink}} />
       {scenes.map((scene) => (
-        <div key={`grenze-${scene.startFrame}`} style={{position: 'absolute', left: MARGIN_X + scene.startFrame * scale - 1, top: 990, width: 2, height: 24, background: design.colors.ink}} />
+        <div key={`grenze-${scene.startFrame}`} style={{position: 'absolute', left: MARGIN_X + scene.startFrame * scale - 1, top: PROGRESS_Y - 10, width: 2, height: 24, background: design.colors.ink}} />
       ))}
       <div
         style={{
           position: 'absolute',
           left: MARGIN_X + frame * scale - 9,
-          top: 993,
+          top: PROGRESS_Y - 7,
           width: 18,
           height: 18,
           background: design.colors.marker,
-          border: `3px solid ${design.colors.ink}`,
+          border: `${RULE}px solid ${design.colors.ink}`,
         }}
       />
     </AbsoluteFill>

@@ -62,7 +62,7 @@ export const DEFAULT_EXPLAINER_DESIGN: ExplainerDesign = {
     {family: 'Inter', file: 'Inter-latin-wght-normal.woff2', weight: '100 900', unicodeRange: 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'},
     {family: 'Inter', file: 'Inter-latin-ext-wght-normal.woff2', weight: '100 900', unicodeRange: 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF'},
   ],
-  captionCharsPerLine: 64,
+  captionCharsPerLine: 42,
 };
 
 export const explainerSceneSchema = z.strictObject({
@@ -138,6 +138,23 @@ export function parseSceneList(tsv: string, readText: (relativePath: string) => 
   });
 }
 
+/** Bricht einen Untertitel an Wortgrenzen in Zeilen von höchstens `charsPerLine` Zeichen um. Ein längeres Wort steht allein. */
+export function captionLines(text: string, charsPerLine: number): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const candidate = current ? `${current} ${word}` : word;
+    if (current && candidate.length > charsPerLine) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
 /**
  * Teilt den Sprechertext einer Szene in Untertitel von höchstens zwei Zeilen und verteilt die Zeit nach der Zahl
  * der Zeichen. Ohne Stimme ist das eine Schätzung: Sie zeigt, ob der Text in die geplante Dauer passt.
@@ -146,12 +163,11 @@ export function parseSceneList(tsv: string, readText: (relativePath: string) => 
 export function splitCaptions(text: string, frames: number, charsPerLine: number): CaptionChunk[] {
   const words = text.split(/\s+/).filter(Boolean);
   if (words.length === 0 || frames < 1) return [];
-  const limit = charsPerLine * 2;
   const chunks: string[] = [];
   let current = '';
   for (const word of words) {
     const candidate = current ? `${current} ${word}` : word;
-    if (current && candidate.length > limit) {
+    if (current && captionLines(candidate, charsPerLine).length > 2) {
       chunks.push(current);
       current = word;
     } else {

@@ -19,8 +19,8 @@
   "colors": {
     "text": "#FFFFFF",
     "accent": "#FFD60A",
-    "accentText": "#111418",
-    "panel": "#111418",
+    "accentText": "#000000",
+    "panel": "#000000",
     "panelText": "#FFFFFF",
     "outline": "#000000"
   },

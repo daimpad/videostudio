@@ -49,9 +49,12 @@ describe('Komposition Erklaerfilm', () => {
     const ground = average(await readRegion(output, {x: 20, y: 400, width: 60, height: 60}));
     expect(ground.r).toBeGreaterThan(240);
     expect(ground.b).toBeLessThan(240);
-    // Im Band des Untertitels stehen dunkle Buchstaben.
-    const caption = await readRegion(output, {x: 600, y: 840, width: 720, height: 60});
+    // Der Untertitel steht in der Freizone (unteres Fünftel, ab y 864) in dunkler Schrift.
+    const caption = await readRegion(output, {x: 600, y: 930, width: 720, height: 50});
     expect(caption.filter(isDark).length).toBeGreaterThan(50);
+    // Der harte Schatten der Tafel reicht 12 px nach rechts (Tafel endet bei x 1800).
+    expect(isDark(average(await readRegion(output, {x: 1809, y: 400, width: 2, height: 40})))).toBe(true);
+    expect(isDark(average(await readRegion(output, {x: 1813, y: 400, width: 4, height: 40})))).toBe(false);
   });
 
   it('zeigt in einer Szene ohne Text keinen Untertitel', async () => {
@@ -59,8 +62,9 @@ describe('Komposition Erklaerfilm', () => {
     const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
     const output = path.join(temp, 'abspann.png');
     await renderStill({composition, serveUrl, output, inputProps, frame: 80});
-    const caption = await readRegion(output, {x: 600, y: 840, width: 720, height: 60});
-    expect(caption.filter(isDark).length).toBe(0);
+    // In der Freizone steht ohne Untertitel nichts.
+    const freizone = await readRegion(output, {x: 0, y: 866, width: 1920, height: 214});
+    expect(freizone.filter(isDark).length).toBe(0);
   });
 });
 
