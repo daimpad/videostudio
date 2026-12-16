@@ -55,6 +55,12 @@ describe('Komposition Erklaerfilm', () => {
     // Der harte Schatten der Tafel reicht 12 px nach rechts (Tafel endet bei x 1800).
     expect(isDark(average(await readRegion(output, {x: 1809, y: 400, width: 2, height: 40})))).toBe(true);
     expect(isDark(average(await readRegion(output, {x: 1813, y: 400, width: 4, height: 40})))).toBe(false);
+    // Striche werden im Video nicht verdoppelt: Die Kante der Tafel ist 3 px breit (x 1797 bis 1799),
+    // die Linie des Fortschritts 2 px hoch (y 820 und 821).
+    expect(isDark(average(await readRegion(output, {x: 1797, y: 400, width: 3, height: 40})))).toBe(true);
+    expect(isWhite(average(await readRegion(output, {x: 1792, y: 400, width: 4, height: 40})))).toBe(true);
+    expect(isDark(average(await readRegion(output, {x: 1500, y: 820, width: 60, height: 2})))).toBe(true);
+    expect(isDark(average(await readRegion(output, {x: 1500, y: 822, width: 60, height: 2})))).toBe(false);
   });
 
   it('zeigt in einer Szene ohne Text keinen Untertitel', async () => {
