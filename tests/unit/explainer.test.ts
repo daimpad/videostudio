@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   buildExplainerProps,
   captionAt,
+  captionLines,
   DEFAULT_EXPLAINER_DESIGN,
   parseSceneList,
   sceneAtFrame,
@@ -25,6 +26,7 @@ describe('DEFAULT_EXPLAINER_DESIGN', () => {
       marker: '#00FF9C',
       muted: '#000000A8',
     });
+    expect(DEFAULT_EXPLAINER_DESIGN.captionCharsPerLine).toBe(42);
     expect(Math.round((parseInt(DEFAULT_EXPLAINER_DESIGN.colors.muted.slice(7), 16) / 255) * 100)).toBe(66);
   });
 });
@@ -59,7 +61,26 @@ describe('parseSceneList', () => {
   });
 });
 
+describe('captionLines', () => {
+  it('bricht einen Untertitel an Wortgrenzen in Zeilen von höchstens der erlaubten Länge um', () => {
+    const lines = captionLines('Erika Beispiel liest jeden Morgen den Pegel an der Fluss-Brücke ab und trägt ihn ein.', 42);
+    expect(lines).toEqual(['Erika Beispiel liest jeden Morgen den', 'Pegel an der Fluss-Brücke ab und trägt ihn', 'ein.']);
+  });
+
+  it('lässt einen kurzen Untertitel in einer Zeile und ein überlanges Wort allein in seiner Zeile', () => {
+    expect(captionLines('Kurz.', 42)).toEqual(['Kurz.']);
+    expect(captionLines('Ein Donaudampfschifffahrtsgesellschaftskapitänsmütze', 20)).toEqual(['Ein', 'Donaudampfschifffahrtsgesellschaftskapitänsmütze']);
+  });
+});
+
 describe('splitCaptions', () => {
+  it('macht jeden Untertitel höchstens zwei umgebrochene Zeilen lang', () => {
+    const text = 'Erika Beispiel liest jeden Morgen den Pegel an der Fluss-Brücke ab und trägt ihn in eine Tabelle ein, die im Rathaus aushängt';
+    const chunks = splitCaptions(text, 300, 42);
+    expect(chunks.map((chunk) => chunk.text).join(' ')).toBe(text);
+    for (const chunk of chunks) expect(captionLines(chunk.text, 42).length).toBeLessThanOrEqual(2);
+  });
+
   it('beendet Untertitel am Satzende und verteilt die Bilder nach Zeichen ohne Lücke', () => {
     const chunks = splitCaptions('Erika Beispiel geht über die Brücke. Der Fluss ist ruhig.', 100, 20);
     expect(chunks.map((chunk) => chunk.text)).toEqual(['Erika Beispiel geht über die Brücke.', 'Der Fluss ist ruhig.']);
