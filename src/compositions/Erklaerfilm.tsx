@@ -24,12 +24,13 @@ function clock(seconds: number): string {
 }
 
 // Maße für 1920 x 1080 nach der Gestaltung der Erklärfilme: Sicherheitsrand 96 px oben,
-// Freizone für Untertitel im unteren Fünftel (216 px), Kanten 6 px, Linien 4 px, harter Schatten 12 px.
+// Freizone für Untertitel im unteren Fünftel (216 px), harter Schatten 12 px. Größen, Abstände und
+// Schatten sind gegenüber der Webseite verdoppelt, Striche nicht: Kanten 3 px, Linien 2 px.
 const MARGIN_X = 120;
 const TOP = 96;
 const FREIZONE_TOP = 1080 - 216;
-const EDGE = 6;
-const RULE = 4;
+const EDGE = 3;
+const RULE = 2;
 const SHADOW = 12;
 const PROGRESS_Y = 820;
 /** Eine Bewegung 0,5 s mit der Hauskurve, ohne Überblendung. */
@@ -144,13 +145,13 @@ const Progress: React.FC<{props: ExplainerProps}> = ({props}) => {
       </div>
       <div style={{position: 'absolute', left: MARGIN_X, top: PROGRESS_Y, width, height: RULE, background: design.colors.ink}} />
       {scenes.map((scene) => (
-        <div key={`grenze-${scene.startFrame}`} style={{position: 'absolute', left: MARGIN_X + scene.startFrame * scale - 1, top: PROGRESS_Y - 10, width: 2, height: 24, background: design.colors.ink}} />
+        <div key={`grenze-${scene.startFrame}`} style={{position: 'absolute', left: MARGIN_X + scene.startFrame * scale - 1, top: PROGRESS_Y + RULE / 2 - 12, width: 2, height: 24, background: design.colors.ink}} />
       ))}
       <div
         style={{
           position: 'absolute',
           left: MARGIN_X + frame * scale - 9,
-          top: PROGRESS_Y - 7,
+          top: PROGRESS_Y + RULE / 2 - 9,
           width: 18,
           height: 18,
           background: design.colors.marker,
