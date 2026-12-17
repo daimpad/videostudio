@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   buildExplainerProps,
   CHAPTER_CARD_FRAMES,
+  CHAPTER_TITLE_FRAME,
   CHAPTER_SOUND_LEVEL_DB,
   captionAt,
   captionLines,
@@ -729,9 +730,12 @@ describe('explainerVoiceTracks', () => {
 describe('Kapitelkarte', () => {
   const LIST = `${HEADER}\tkapitel\tkapitel_klang`;
 
-  it('ist so lang wie zwei Bewegungen und das Standbild am Ende einer Szene', () => {
-    // Schrittzahl öffnet sich (15 Bilder), Zwischentitel steigt (15 Bilder), dann 33 Bilder Stand wie jedes Szenenende.
-    expect(CHAPTER_CARD_FRAMES).toBe(15 + 15 + 33);
+  it('ist so lang wie zwei Bewegungen mit Pause und das Standbild am Ende einer Szene', () => {
+    // Schrittzahl öffnet sich (15 Bilder), 9 Bilder Stand wie zwischen den Zeilen einer Rahmenkarte, Zwischentitel steigt
+    // (15 Bilder), dann 33 Bilder Stand wie jedes Szenenende. Ohne die Pause las die Prüfung fertiger Videos beides als
+    // eine Bewegung.
+    expect(CHAPTER_TITLE_FRAME).toBe(15 + 9);
+    expect(CHAPTER_CARD_FRAMES).toBe(15 + 9 + 15 + 33);
     expect(CHAPTER_SOUND_LEVEL_DB).toBe(-12);
   });
 

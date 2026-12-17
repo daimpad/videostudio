@@ -1575,3 +1575,25 @@ Geprüft in einer Linux-Umgebung:
 Die drei gescheiterten Tests sind dieselben wie im vorigen Nachtrag und liegen an der Umgebung.
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner.
+
+### Nachtrag zu Phase 8: Pause auf der Kapitelkarte, umgesetzt am 17. Dezember 2026
+
+Im ersten ganzen Probefilm (Clip 1 einer Serie, 4:21, fünf Kapitelkarten) meldete die Prüfung fertiger Videos des CI an zwei Kapitelkarten, dass der Zwischentitel steigt, bevor die Schrittzahl steht, und einmal eine Bewegung von 20 Bildern. Der Titel stieg ein Bild, nachdem die Zahl stand; das Nachbessern des Kodierers an der Zahl reichte in den Titel hinein. Auf den Rahmenkarten stehen deshalb schon 9 Bilder zwischen zwei Bewegungen.
+
+- `CHAPTER_TITLE_FRAME` (15 + `FRAME_CARD_PAUSE_FRAMES`): ab diesem Bild steigt der Zwischentitel. `CHAPTER_CARD_FRAMES` wird 72 Bilder (2,4 s) statt 63.
+- Tests: `tests/unit/explainer.test.ts` prüft beide Längen, `tests/render/explainer.test.ts` ein Kontrollbild in der Pause (Zahl ganz, kein Titel). Mit dem alten Takt scheitert dieser Fall (3400 dunkle Bildpunkte, wo der Titel noch fehlen muss).
+
+- Entschieden am 17. 12. 2026 zwischen drei Wegen: Pause auf der Karte (gewählt), Karte lassen, Prüfung anpassen. Das CI nennt die Länge in `VIDEO.json` (`ablauf.kapitelkarteBilder` 72).
+
+Geprüft in einer Linux-Umgebung:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 156 von 156 |
+| Python-Tests | 31 von 31 |
+| Unit- und Integrationstests | 1386 bestanden, 1 übersprungen, 3 gescheitert |
+
+Die drei gescheiterten Tests sind dieselben wie im vorigen Nachtrag und liegen an der Umgebung (FFmpeg 6 ohne `-/af`, kein `netstat`).
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner.

@@ -82,9 +82,6 @@ export const explainerChapterSchema = z.strictObject({
 });
 export type ExplainerChapter = z.infer<typeof explainerChapterSchema>;
 
-/** Länge einer Kapitelkarte: Schrittzahl und Zwischentitel je 15 Bilder (500 ms), dann 33 Bilder Stand wie am Ende jeder Szene. */
-export const CHAPTER_CARD_FRAMES = 15 + 15 + 33;
-
 /** Pegel des Klangs einer Kapitelkarte relativ zur Stimme: ein Klang im Lauf, keine Schlüsselstelle. */
 export const CHAPTER_SOUND_LEVEL_DB = -12;
 
@@ -128,6 +125,16 @@ const FRAME_CARD_NAMES: Record<FrameCardKind, string> = {titel: 'Titel', leitfra
 
 /** Stand zwischen zwei Bewegungen einer Rahmenkarte: eins nach dem anderen, für Auge und Videoprüfung getrennt (0,3 s). */
 export const FRAME_CARD_PAUSE_FRAMES = 9;
+
+/**
+ * Bild, ab dem der Zwischentitel einer Kapitelkarte steigt: nachdem sich die Schrittzahl in 15 Bildern (500 ms) geöffnet
+ * hat und dieselbe Pause wie zwischen den Zeilen einer Rahmenkarte gestanden hat. Ohne die Pause las die Prüfung fertiger
+ * Videos Zahl und Titel als eine Bewegung.
+ */
+export const CHAPTER_TITLE_FRAME = 15 + FRAME_CARD_PAUSE_FRAMES;
+
+/** Länge einer Kapitelkarte: Schrittzahl, Pause, Zwischentitel in 15 Bildern, dann 33 Bilder Stand wie am Ende jeder Szene. */
+export const CHAPTER_CARD_FRAMES = CHAPTER_TITLE_FRAME + 15 + 33;
 
 /** Eine Bewegung auf der Hauskurve (500 ms). */
 const FRAME_CARD_MOVE_FRAMES = 15;
