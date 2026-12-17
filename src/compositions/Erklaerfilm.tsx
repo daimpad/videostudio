@@ -363,6 +363,9 @@ const TABLE = {head: 72, row: 80, pad: 24, gapInset: 8, sign: 40} as const;
 const BARS = {padTop: 32, padSide: 40, padBottom: 36, label: 36, labelGap: 4, height: 48, gap: 40, valueGap: 24} as const;
 /** Gestapelter Balken (regeln.json, stapelbalken): Balken, Einzug der Leitlinie, Zeilen der Treppe darunter; gestrichelt wie form.ruleDashed. */
 const STACK = {padTop: 32, padSide: 40, height: 48, inset: 12, below: 16, row: 36, rowWithValue: 48, rowGap: 8, valueGap: 16, dashed: '10 8'} as const;
+// Eine Kante von 3 px um eine ganze Koordinate läge auf halben Bildpunkten: Zwischentöne, an denen der Kodierer
+// nachbessert, wenn der Abschnitt längst steht. Um einen halben Bildpunkt versetzt liegt sie auf ganzen.
+const CRISP = (EDGE % 2) / 2;
 /** Liniendiagramm (regeln.json, liniendiagramm): Teilstrich, Abstände der Bezeichnungen, Quadrat am markierten Punkt. */
 const CHART = {tick: 12, axisGap: 16, label: 36, unitGap: 16, endGap: 16, point: 14} as const;
 
@@ -602,8 +605,8 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
                   width > 0.5 ? (
                     <rect
                       key={index}
-                      x={left}
-                      y={barTop}
+                      x={left + CRISP}
+                      y={barTop + CRISP}
                       width={width}
                       height={STACK.height}
                       fill={colors.sheet}

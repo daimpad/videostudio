@@ -1495,3 +1495,36 @@ Geprüft in einer Linux-Umgebung (Python-Umgebung wie im vorigen Nachtrag):
 Die drei gescheiterten Tests sind dieselben wie im vorigen Nachtrag und liegen an der Umgebung (FFmpeg 6.1 statt 7, `netstat` fehlt).
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner.
+
+### Nachtrag zu Phase 8: Kanten und Kodierer im Erklärfilm, umgesetzt am 17. Dezember 2026
+
+Ein Probefilm mit gestapeltem Balken (31 s, drei Szenen ohne Stimme) ging durch die Prüfung fertiger Videos des CI. Sie maß Bewegungen von 15 Bildern als 21 bis 38 Bilder und meldete am Ende zweier Szenen zu wenig Stand. Zwei Ursachen im Studio:
+
+- Die Kanten der Abschnitte (3 px) lagen um ganze Koordinaten, also auf halben Bildpunkten. Daneben stand eine Zeile Zwischenton, an der der Kodierer nachbesserte, wenn der Abschnitt längst stand. Jetzt sind die Abschnitte um einen halben Bildpunkt versetzt (`CRISP`) und die Kanten liegen auf ganzen Bildpunkten.
+- x264 bessert mit B-Bildern und Makroblock-Baum Kanten in den Bildern nach einer Bewegung nach. Das überbrückte die Pause von 9 Bildern zur nächsten Bewegung. Der Erklärfilm wird jetzt ohne beides kodiert (`EXPLAINER_X264`). Gemessen mit einer verlustfreien Fassung des Films als Quelle, geänderte Bildpunkte in halber Auflösung in den Bildern nach dem Ende einer Bewegung:
+
+| Einstellung | nach dem Wechsel | nach einem Abschnitt | Größe |
+|---|---|---|---|
+| Vorgabe | 31, 43, 42, dann 24 und 24 | 32 und 32 nach 1 Bild Pause | 271 kB |
+| ohne B-Bilder | 12, 8 | 1, 16 | 269 kB |
+| ohne B-Bilder und Makroblock-Baum | 5 | 8 | 283 kB |
+| `tune animation` | 20, 36, 16, 16 mit Pausen | 58, 56, 56 | 283 kB |
+
+Die Prüfung zählt ein Bild ab 8 geänderten Bildpunkten als bewegt.
+
+- Tests:
+  - `tests/render/explainer.test.ts`: Kanten des gestapelten Balkens ohne Zwischenton, drei Zeilen und drei Spalten Tinte; die Einstellungen des Kodierers stehen in der fertigen Datei (`bframes=0`, `mbtree=0`). Beide schlugen vor dem Code fehl.
+  - `tests/unit/explainer.test.ts`: `withExplainerEncoder` ergänzt die Einstellungen nur beim Kodieren mit x264, nicht beim Kopieren in den Container.
+
+Geprüft in einer Linux-Umgebung:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 153 von 153 |
+| Python-Tests | 31 von 31 |
+| Unit- und Integrationstests | 1376 bestanden, 1 übersprungen, 3 gescheitert |
+
+Die drei gescheiterten Tests sind dieselben wie im vorigen Nachtrag und liegen an der Umgebung.
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner.

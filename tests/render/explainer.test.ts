@@ -102,6 +102,11 @@ describe('renderExplainer', () => {
     expect([info.video?.displayWidth, info.video?.displayHeight, info.audio]).toEqual([960, 540, null]);
     const saved = JSON.parse(await fs.readFile(first.props, 'utf8')) as ExplainerProps;
     expect(saved.scenes[0].text).toBe('Erika Beispiel liest den Pegel ab.');
+    // Ohne B-Bilder und ohne Makroblock-Baum: Sonst bessert der Kodierer Kanten nach, wenn eine Bewegung längst
+    // steht, und die Prüfung fertiger Videos misst sie bis zu 8 Bilder zu lang (EXPLAINER_X264 in renderExplainer.ts).
+    const encoder = (await fs.readFile(first.output)).toString('latin1').match(/x264 - core[^\0]*/)?.[0] ?? '';
+    expect(encoder).toContain(' bframes=0 ');
+    expect(encoder).toContain(' mbtree=0 ');
   });
 });
 
@@ -444,6 +449,15 @@ describe('Erklaerfilm mit gestapeltem Balken und Liniendiagramm', () => {
     expect(await rightEdge(open)).toBe(await rightEdge(end));
     expect(120 + (await rightEdge(end))!).toBe(120 + 1336 - 1);
     expect(isDark(average(await readRegion(end, {x: 400, y: 120 + 218 - 3, width: 300, height: 3})))).toBe(true);
+    // Kanten liegen auf ganzen Bildpunkten: drei Zeilen Tinte oben und unten, drei Spalten an der Grenze zweier
+    // Abschnitte, daneben kein Zwischenton (sonst flackert der Kodierer an der Kante nach, wenn der Abschnitt steht).
+    const tones = async (region: {x: number; y: number; width: number; height: number}) => (await readRegion(end, region)).map((p) => Math.round((p.r + p.g + p.b) / 3));
+    const across = await tones({x: 700, y: 148, width: 1, height: 62});
+    expect(across.filter((v) => v > 40 && v < 215)).toEqual([]);
+    expect(across.map((v, i) => (v <= 40 ? 148 + i : -1)).filter((y) => y >= 0)).toEqual([154, 155, 156, 202, 203, 204]);
+    const boundary = await tones({x: 316, y: 180, width: 14, height: 1});
+    expect(boundary.filter((v) => v > 40 && v < 215)).toEqual([]);
+    expect(boundary.map((v, i) => (v <= 40 ? 316 + i : -1)).filter((x) => x >= 0)).toEqual([322, 323, 324]);
   });
 
   it('zieht die Linien Schritt für Schritt, stellt den Wert hart an seinen Punkt und lässt den Marker danach wachsen', async () => {
