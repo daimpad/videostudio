@@ -14,6 +14,7 @@ import {
   frameCardMinFrames,
   frameCardMovements,
   OVERLAY_MOVE_FRAMES,
+  overlayLastStart,
   overlayMarkerStart,
   parseSceneFile,
   parseSceneList,
@@ -472,6 +473,138 @@ describe('parseSceneFile mit Tabelle und Balkenbild', () => {
   function overlays0(): ExplainerOverlay {
     return {id: 'ort', kind: 'bezeichnung', frame: 18, x: 120, y: 120, anchor: 'oben-links', text: 'Fluss-Brücke'};
   }
+});
+
+describe('parseSceneFile mit gestapeltem Balken und Liniendiagramm', () => {
+  // So rechnet build-kamera des CI einen gestapelten Balken, dessen letzter Abschnitt mit einem Wechsel herausgeht,
+  // und ein Liniendiagramm, dessen erste Linie sich in zwei Schritten zieht; Breiten, Zeilen, Lagen und Bilder stehen
+  // fest, das Studio zeichnet nur.
+  const stack: ExplainerOverlay = {
+    id: 'kosten',
+    kind: 'stapelbalken',
+    frame: 14,
+    x: 120,
+    y: 120,
+    anchor: 'oben-links',
+    stack: {
+      sections: [
+        {label: 'Planung', widths: [160, 160], rows: [0, 0], dashed: false, frame: 38},
+        {label: 'Bau', widths: [853, 853], rows: [0, 0], dashed: false, frame: 54},
+        {label: 'Prüfung', widths: [107, 107], rows: [1, 0], dashed: false, frame: 93},
+        {label: 'Puffer', widths: [80, 0], rows: [0, null], dashed: true, frame: 108},
+      ],
+      changeFrames: [123],
+      width: 1336,
+      height: 218,
+    },
+    markedSection: 1,
+    markerFrame: 78,
+  };
+  const chart: ExplainerOverlay = {
+    id: 'pegel',
+    kind: 'liniendiagramm',
+    frame: 24,
+    x: 120,
+    y: 120,
+    anchor: 'oben-links',
+    chart: {
+      field: [43, 87, 1200, 400],
+      lines: [
+        {
+          label: 'Pegel',
+          points: [[67, 321], [231.6, 297.3], [396.1, 249.9], [560.7, 202.4], [725.3, 155], [889.9, 242], [1054.4, 289.4], [1219, 313.1]],
+          labelY: 321.5,
+          steps: [{to: 4, frame: 44}, {to: 7, frame: 83}],
+        },
+        {label: 'Mittel', points: Array.from({length: 8}, (_, i) => [67 + i * 164.57, 281.5] as [number, number]), labelY: 281.5, steps: [{to: 7, frame: 98}]},
+      ],
+      unit: 'Meter',
+      axis: [
+        {x: 67, left: 43, label: 'Jan'},
+        {x: 725.3, left: 698.9, label: 'Mai'},
+        {x: 1219, left: 1190.3, label: 'Aug'},
+      ],
+      width: 1384,
+      height: 578,
+    },
+    markedPoint: {line: 0, point: 4, value: '4,2', x: 725.3, y: 87, frame: 59},
+    markerFrame: 68,
+  };
+  const parse = (overlay: unknown, frames = 190, name = 'grafik.szene.json') => parseSceneFile({...sceneFile(frames), overlays: [overlay]}, name);
+  const withStack = (change: Partial<NonNullable<ExplainerOverlay['stack']>>) => ({...stack, stack: {...stack.stack!, ...change}});
+  const withSection = (index: number, change: Partial<NonNullable<ExplainerOverlay['stack']>['sections'][number]>) =>
+    withStack({sections: stack.stack!.sections.map((section, i) => (i === index ? {...section, ...change} : section))});
+  const withChart = (change: Partial<NonNullable<ExplainerOverlay['chart']>>) => ({...chart, chart: {...chart.chart!, ...change}});
+  const withLine = (index: number, change: Partial<NonNullable<ExplainerOverlay['chart']>['lines'][number]>) =>
+    withChart({lines: chart.chart!.lines.map((line, i) => (i === index ? {...line, ...change} : line))});
+
+  it('nimmt beide an und lässt den Marker ab dem Bild wachsen, das die Szene nennt', () => {
+    const parsed = parseSceneFile({...sceneFile(190), overlays: [stack, {...chart, y: 400}]}, 'bruecke.szene.json');
+    expect(parsed.overlays?.map((overlay) => overlay.kind)).toEqual(['stapelbalken', 'liniendiagramm']);
+    expect(overlayMarkerStart(stack)).toBe(78);
+    expect(overlayMarkerStart(chart)).toBe(68);
+    expect(overlayMarkerStart({...stack, markedSection: undefined, markerFrame: undefined})).toBeNull();
+    expect(overlayLastStart(stack)).toBe(123);
+    expect(overlayLastStart(chart)).toBe(98);
+  });
+
+  it('verlangt Balken und Diagramm ihrer Art und gibt sie keiner anderen', () => {
+    expect(() => parse({...stack, stack: undefined})).toThrow(/grafik\.szene\.json.*Einblendung kosten.*stapelbalken braucht stack/);
+    expect(() => parse({...chart, chart: undefined})).toThrow(/Einblendung pegel.*liniendiagramm braucht chart/);
+    expect(() => parse({...stack, markedPoint: chart.markedPoint})).toThrow(/Einblendung kosten.*stapelbalken.*markedPoint/);
+    expect(() => parse({...chart, markedSection: 0})).toThrow(/Einblendung pegel.*liniendiagramm.*markedSection/);
+    expect(() => parse({...stack, text: 'Kosten'})).toThrow(/Einblendung kosten.*stapelbalken.*text/);
+  });
+
+  it('verlangt für jeden Abschnitt eine Breite und eine Zeile je Stand, ohne Zeile nur, wo er fehlt', () => {
+    expect(() => parse(withSection(0, {widths: [160]}))).toThrow(/Einblendung kosten.*Abschnitt „Planung“.*1 Breiten.*2 Stände/);
+    expect(() => parse(withSection(0, {rows: [0]}))).toThrow(/Einblendung kosten.*Abschnitt „Planung“.*1 Zeilen.*2 Stände/);
+    expect(() => parse(withSection(3, {rows: [0, 0]}))).toThrow(/Einblendung kosten.*Abschnitt „Puffer“.*Stand 1.*ohne Breite.*keine Zeile/);
+    expect(() => parse(withSection(1, {values: ['640']}))).toThrow(/Einblendung kosten.*Abschnitt „Bau“.*1 Werte.*2 Stände/);
+  });
+
+  it('lässt Abschnitte von links nach rechts nach dem Blatt wachsen und Herausgenommenes nicht zurückkommen', () => {
+    expect(() => parse(withSection(0, {frame: 10}))).toThrow(/Einblendung kosten.*Abschnitt „Planung“.*Bild 10.*vor dem Blatt \(Bild 14\)/);
+    expect(() => parse(withSection(2, {frame: 50}))).toThrow(/Einblendung kosten.*Abschnitt „Prüfung“.*Bild 50.*vor Abschnitt „Bau“/);
+    expect(() => parse(withStack({changeFrames: [110]}))).toThrow(/Einblendung kosten.*Wechsel.*Bild 110.*Abschnitt „Puffer“ steht erst ab Bild 123/);
+    expect(() => parse(withStack({changeFrames: []}))).toThrow(/Einblendung kosten.*2 Stände.*0 Wechsel/);
+    const back = withStack({
+      sections: stack.stack!.sections.map((section, i) => (i === 3 ? {...section, widths: [80, 0, 80], rows: [0, null, 0]} : {...section, widths: [...section.widths, section.widths[1]], rows: [...section.rows, section.rows[1]]})),
+      changeFrames: [123, 150],
+    });
+    expect(() => parse(back)).toThrow(/Einblendung kosten.*Abschnitt „Puffer“.*herausgenommen.*kommt nicht zurück/);
+  });
+
+  it('setzt den Marker an einen Abschnitt, den es gibt und der bleibt, und lässt ihn erst wachsen, wenn er steht', () => {
+    expect(() => parse({...stack, markedSection: 4})).toThrow(/Einblendung kosten.*Marker an Abschnitt 4.*4 Abschnitte/);
+    expect(() => parse({...stack, markedSection: 3, markerFrame: 150})).toThrow(/Einblendung kosten.*Marker.*Abschnitt „Puffer“.*herausgenommen/);
+    expect(() => parse({...stack, markerFrame: 70})).toThrow(/Einblendung kosten.*Marker.*Bild 70.*Bild 78/);
+    expect(() => parse({...stack, markerFrame: undefined})).toThrow(/Einblendung kosten.*markerFrame/);
+    expect(() => parse(withSection(1, {label: '*Bau*'}))).toThrow(/Einblendung kosten.*„\*Bau\*“.*markedSection/);
+  });
+
+  it('verlangt Linien mit gleich vielen Punkten, höchstens drei, die sich Schritt für Schritt bis ans Ende ziehen', () => {
+    expect(() => parse(withChart({lines: [...chart.chart!.lines, chart.chart!.lines[1], chart.chart!.lines[1]]}))).toThrow(/Einblendung pegel.*höchstens 3 Linien/);
+    expect(() => parse(withLine(1, {points: chart.chart!.lines[1].points.slice(0, 7)}))).toThrow(/Einblendung pegel.*Linie „Mittel“.*7 Punkte.*8/);
+    expect(() => parse(withLine(0, {steps: [{to: 4, frame: 44}]}))).toThrow(/Einblendung pegel.*Linie „Pegel“ endet bei Punkt 4.*Punkt 7/);
+    expect(() => parse(withLine(0, {steps: [{to: 4, frame: 44}, {to: 3, frame: 83}, {to: 7, frame: 90}]}))).toThrow(/Einblendung pegel.*Linie „Pegel“.*Punkt 3.*schon bis Punkt 4/);
+    expect(() => parse(withLine(0, {steps: [{to: 4, frame: 83}, {to: 7, frame: 44}]}))).toThrow(/Einblendung pegel.*Linie „Pegel“.*Bild 44.*Bild 83/);
+    expect(() => parse(withLine(1, {steps: [{to: 7, frame: 20}]}))).toThrow(/Einblendung pegel.*Linie „Mittel“.*Bild 20.*vor dem Blatt \(Bild 24\)/);
+  });
+
+  it('lässt den Wert am Punkt stehen, wenn die Linie ihn erreicht, und den Marker danach wachsen', () => {
+    expect(() => parse({...chart, markedPoint: {...chart.markedPoint!, point: 8}})).toThrow(/Einblendung pegel.*Marker an Punkt 8 der Linie 0/);
+    expect(() => parse({...chart, markedPoint: {...chart.markedPoint!, frame: 50}})).toThrow(/Einblendung pegel.*Wert.*Bild 50.*Linie.*erst ab Bild 59/);
+    expect(() => parse({...chart, markerFrame: 60})).toThrow(/Einblendung pegel.*Marker.*Bild 60.*Bild 68/);
+    expect(() => parse({...chart, markerFrame: undefined})).toThrow(/Einblendung pegel.*markerFrame/);
+    expect(() => parse({...chart, markedPoint: undefined})).toThrow(/Einblendung pegel.*markerFrame ohne Marker/);
+    expect(() => parse(withLine(0, {label: 'Pegel\nNord'}))).toThrow(/Einblendung pegel.*„Pegel …“.*einer Zeile/);
+  });
+
+  it('weist Teile nach dem Ende der Szene ab', () => {
+    expect(() => parse(stack, 120, 'kurz.szene.json')).toThrow(/kurz\.szene\.json.*Einblendung kosten.*Bild 123.*120 Bilder/);
+    expect(() => parse(chart, 90, 'kurz.szene.json')).toThrow(/kurz\.szene\.json.*Einblendung pegel.*Bild 98.*90 Bilder/);
+  });
 });
 
 describe('captionsFromWords', () => {

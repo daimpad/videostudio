@@ -16,7 +16,8 @@ import {
   type ExplainerProps,
   type PlacedScene,
 } from '../shared/explainer';
-import {openClip, riseTransform} from '../shared/explainerMotion';
+import {polylineLength} from '../shared/explainerGeometry';
+import {drawStroke, openClip, riseTransform} from '../shared/explainerMotion';
 
 const requested = new Set<string>();
 
@@ -360,6 +361,10 @@ const OVERLAY_CARD_MAX_WIDTH = 760;
  */
 const TABLE = {head: 72, row: 80, pad: 24, gapInset: 8, sign: 40} as const;
 const BARS = {padTop: 32, padSide: 40, padBottom: 36, label: 36, labelGap: 4, height: 48, gap: 40, valueGap: 24} as const;
+/** Gestapelter Balken (regeln.json, stapelbalken): Balken, Einzug der Leitlinie, Zeilen der Treppe darunter; gestrichelt wie form.ruleDashed. */
+const STACK = {padTop: 32, padSide: 40, height: 48, inset: 12, below: 16, row: 36, rowWithValue: 48, rowGap: 8, valueGap: 16, dashed: '10 8'} as const;
+/** Liniendiagramm (regeln.json, liniendiagramm): Teilstrich, Abstände der Bezeichnungen, Quadrat am markierten Punkt. */
+const CHART = {tick: 12, axisGap: 16, label: 36, unitGap: 16, endGap: 16, point: 14} as const;
 
 const OVERLAY_ANCHOR: Record<ExplainerOverlay['anchor'], string | undefined> = {
   'oben-links': undefined,
@@ -558,6 +563,145 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
                 </div>
               );
             })}
+          </div>
+        </div>
+      );
+    }
+    case 'stapelbalken': {
+      const stack = overlay.stack;
+      if (!stack) return null;
+      // Stand zum Bild: Mit jedem Wechsel gleiten die Abschnitte auf der Hauskurve zum nächsten Stand, der Maßstab bleibt.
+      const state = stack.changeFrames.filter((at) => frame >= at).length;
+      const glide = state > 0 ? move(stack.changeFrames[state - 1]) : 1;
+      const between = (values: readonly number[]) => (state > 0 ? values[state - 1] + (values[state] - values[state - 1]) * glide : values[0]);
+      const hasValues = stack.sections.some((section) => section.values?.some((value) => value !== null));
+      const rowHeight = hasValues ? STACK.rowWithValue : STACK.row;
+      const barTop = EDGE + STACK.padTop;
+      const barBottom = barTop + STACK.height;
+      let next = EDGE + STACK.padSide;
+      const sections = stack.sections.map((section, index) => {
+        const grow = frame >= section.frame ? move(section.frame) : 0;
+        const width = between(section.widths) * grow;
+        const left = next;
+        next += width;
+        // Herausgenommen: Die Bezeichnung geht hart mit dem Beginn des Wechsels, der Abschnitt gleitet auf 0.
+        const gone = section.widths[state] === 0;
+        const row = gone ? 0 : between(section.rows.map((r) => r ?? 0));
+        const top = barBottom + STACK.below + row * (rowHeight + STACK.rowGap);
+        const changing = state > 0 && glide < 1 && section.values?.[state] !== section.values?.[state - 1];
+        const value = section.values?.[state] ?? null;
+        return {section, index, grow, width, left, gone, top, value: changing ? null : value};
+      });
+      const markedText = (text: string, index: number) => (overlay.markedSection === index ? `*${text}*` : text);
+      return (
+        <div style={{...place, clipPath: openClip(enter, SHADOW)}}>
+          <div style={{position: 'relative', width: stack.width, height: stack.height, boxSizing: 'border-box', background: colors.sheet, border: `${EDGE}px solid ${colors.ink}`, boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`}}>
+            <div style={{position: 'absolute', left: -EDGE, top: -EDGE, width: stack.width, height: stack.height}}>
+              <svg width={stack.width} height={stack.height} style={{position: 'absolute', left: 0, top: 0}}>
+                {sections.map(({section, index, width, left}) =>
+                  width > 0.5 ? (
+                    <rect
+                      key={index}
+                      x={left}
+                      y={barTop}
+                      width={width}
+                      height={STACK.height}
+                      fill={colors.sheet}
+                      stroke={colors.ink}
+                      strokeWidth={EDGE}
+                      strokeDasharray={section.dashed ? STACK.dashed : undefined}
+                    />
+                  ) : null,
+                )}
+                {sections.map(({index, grow, left, gone, top}) =>
+                  grow > 0 && !gone ? <line key={index} x1={left + STACK.inset} y1={barBottom} x2={left + STACK.inset} y2={barBottom + (top + rowHeight / 2 - barBottom) * grow} stroke={colors.ink} strokeWidth={RULE} /> : null,
+                )}
+              </svg>
+              {sections.map(({section, index, grow, left, gone, top, value}) =>
+                grow > 0 && !gone ? (
+                  <div key={index} style={{position: 'absolute', left: left + 2 * STACK.inset, top, height: rowHeight, overflow: 'hidden', paddingRight: 12}}>
+                    <div style={{height: rowHeight, display: 'flex', alignItems: 'center', gap: STACK.valueGap, transform: riseTransform(grow)}}>
+                      <div style={label}>{value === null && !hasValues ? line(markedText(section.label, index)) : section.label}</div>
+                      {hasValues ? (
+                        <div style={{fontFamily: fonts.text, fontSize: 32, lineHeight: 1.4, color: colors.ink, whiteSpace: 'nowrap', visibility: value !== null && frame >= section.frame + ENTER_FRAMES ? 'visible' : 'hidden'}}>
+                          {line(markedText(value ?? section.values?.[0] ?? '', index))}
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null,
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+    case 'liniendiagramm': {
+      const chart = overlay.chart;
+      if (!chart) return null;
+      const [fieldX, fieldY, fieldWidth, fieldHeight] = chart.field;
+      const axisY = fieldY + fieldHeight;
+      const marked = overlay.markedPoint;
+      const markedAt = marked ? chart.lines[marked.line]?.points[marked.point] : undefined;
+      return (
+        <div style={{...place, clipPath: openClip(enter, SHADOW)}}>
+          <div style={{position: 'relative', width: chart.width, height: chart.height, boxSizing: 'border-box', background: colors.sheet, border: `${EDGE}px solid ${colors.ink}`, boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`}}>
+            <div style={{position: 'absolute', left: -EDGE, top: -EDGE, width: chart.width, height: chart.height}}>
+              <svg width={chart.width} height={chart.height} style={{position: 'absolute', left: 0, top: 0}}>
+                {/* Achsen links und unten stehen mit dem Blatt, dazu die Teilstriche der Zeitpunkte, die zählen. */}
+                <path d={`M${fieldX} ${fieldY} V${axisY} H${fieldX + fieldWidth}`} fill="none" stroke={colors.ink} strokeWidth={RULE} strokeLinecap="square" />
+                {chart.axis.map((tick, index) => (
+                  <line key={index} x1={tick.x} y1={axisY} x2={tick.x} y2={axisY + CHART.tick} stroke={colors.ink} strokeWidth={RULE} />
+                ))}
+                {chart.lines.map((chartLine, index) => {
+                  // Jede Linie wird gezogen, Schritt für Schritt von ihrem Stand bis zum Punkt des Schritts.
+                  const points = chartLine.points.map(([x, y]) => ({x, y}));
+                  const lengths = points.map((_, i) => polylineLength(points.slice(0, i + 1)));
+                  let drawn = 0;
+                  let reached = 0;
+                  for (const step of chartLine.steps) {
+                    if (frame < step.frame) break;
+                    drawn = lengths[reached] + (lengths[step.to] - lengths[reached]) * move(step.frame);
+                    reached = step.to;
+                  }
+                  if (drawn <= 0) return null;
+                  const total = lengths[lengths.length - 1];
+                  return (
+                    <path
+                      key={index}
+                      d={`M${chartLine.points.map(([x, y]) => `${x} ${y}`).join(' L')}`}
+                      fill="none"
+                      stroke={colors.ink}
+                      strokeWidth={EDGE}
+                      strokeLinejoin="miter"
+                      strokeMiterlimit={10}
+                      {...drawStroke(total, drawn / total)}
+                    />
+                  );
+                })}
+                {marked && markedAt && frame >= marked.frame ? <rect x={markedAt[0] - CHART.point / 2} y={markedAt[1] - CHART.point / 2} width={CHART.point} height={CHART.point} fill={colors.ink} /> : null}
+              </svg>
+              {chart.unit ? <div style={{...label, position: 'absolute', left: fieldX, top: fieldY - CHART.unitGap - CHART.label, height: CHART.label}}>{chart.unit}</div> : null}
+              {chart.axis.map((tick, index) => (
+                <div key={index} style={{...label, position: 'absolute', left: tick.left, top: axisY + CHART.axisGap, height: CHART.label}}>
+                  {tick.label}
+                </div>
+              ))}
+              {chart.lines.map((chartLine, index) => {
+                // Die Bezeichnung am Ende steigt mit dem Schritt, der die Linie ans Ende zieht.
+                const last = chartLine.steps[chartLine.steps.length - 1];
+                const [endX] = chartLine.points[chartLine.points.length - 1];
+                return frame >= last.frame ? (
+                  <div key={index} style={{position: 'absolute', left: endX + CHART.endGap, top: chartLine.labelY - CHART.label / 2, height: CHART.label, overflow: 'hidden', paddingRight: 12}}>
+                    <div style={{...label, transform: riseTransform(move(last.frame))}}>{chartLine.label}</div>
+                  </div>
+                ) : null;
+              })}
+              {/* Nur der Wert, der zählt, steht als Zahl über seinem Punkt: hart, sobald die Linie ihn erreicht hat. */}
+              {marked && frame >= marked.frame ? (
+                <div style={{position: 'absolute', left: marked.x, top: marked.y, transform: 'translateX(-50%)', fontFamily: fonts.text, fontSize: 32, lineHeight: 1.4, color: colors.ink, whiteSpace: 'nowrap'}}>{line(`*${marked.value}*`)}</div>
+              ) : null}
+            </div>
           </div>
         </div>
       );

@@ -352,6 +352,159 @@ describe('Erklaerfilm mit Tabelle und Balkenbild', () => {
   });
 });
 
+describe('Erklaerfilm mit gestapeltem Balken und Liniendiagramm', () => {
+  const isSignal = (p: {r: number; g: number; b: number}) => p.g > 200 && p.r < 90 && p.b > 110 && p.b < 210;
+  const isSheet = (p: {r: number; g: number; b: number}) => p.r > 245 && p.g > 245 && p.b > 245;
+  const paper = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"><rect width="1920" height="1080" fill="#FFFEE5"/></svg>';
+
+  async function stills(name: string, overlay: Record<string, unknown>, frames: number, at: number[]): Promise<string[]> {
+    const file = path.join(temp, name, `${name}.szene.json`);
+    await fs.mkdir(path.dirname(file), {recursive: true});
+    await fs.writeFile(file, JSON.stringify({scene: name, fps: 30, width: 1920, height: 1080, frames: Array.from({length: frames}, () => paper), sounds: [], overlays: [overlay]}), 'utf8');
+    const media = await startMediaServer(temp);
+    try {
+      const filmProps = buildExplainerProps(
+        'Probe',
+        [{id: '1', section: 'Grafik', durationSec: frames / 30, picture: '', animation: '', content: '', text: '', sceneFile: `${name}.szene.json`}],
+        DEFAULT_EXPLAINER_DESIGN,
+        30,
+        new Map([[`${name}.szene.json`, {src: media.fileUrl(file), frames}]]),
+      );
+      const inputProps = filmProps as unknown as Record<string, unknown>;
+      const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
+      const outputs: string[] = [];
+      for (const frame of at) {
+        const output = path.join(temp, `${name}-${frame}.png`);
+        await renderStill({composition, serveUrl, output, inputProps, frame});
+        if (process.env.ERKLAERFILM_STILLS) await fs.copyFile(output, path.join(process.env.ERKLAERFILM_STILLS, `${name}-${frame}.png`));
+        outputs.push(output);
+      }
+      return outputs;
+    } finally {
+      await media.close();
+    }
+  }
+  const dark = async (output: string, region: {x: number; y: number; width: number; height: number}) => (await readRegion(output, region)).filter(isDark).length;
+  const green = async (output: string, region = {x: 0, y: 0, width: 1920, height: 860}) => (await readRegion(output, region)).filter(isSignal).length;
+
+  it('lässt die Abschnitte von links wachsen, hängt die Bezeichnungen als Treppe darunter und lässt den Wechsel gleiten', async () => {
+    // Wie build-kamera des CI ihn rechnet: Blatt ab Bild 14 an (120, 120), Abschnitte ab Bild 38, 54, 93 und 108,
+    // Wechsel ab Bild 123 nimmt den gestrichelten Puffer heraus, der Marker an „Bau“ wächst ab Bild 78.
+    const overlay = {
+      id: 'kosten',
+      kind: 'stapelbalken',
+      frame: 14,
+      x: 120,
+      y: 120,
+      anchor: 'oben-links',
+      stack: {
+        sections: [
+          {label: 'Planung', widths: [160, 160], rows: [0, 0], dashed: false, frame: 38},
+          {label: 'Bau', widths: [853, 853], rows: [0, 0], dashed: false, frame: 54},
+          {label: 'Prüfung', widths: [107, 107], rows: [1, 0], dashed: false, frame: 93},
+          {label: 'Puffer', widths: [80, 0], rows: [0, null], dashed: true, frame: 108},
+        ],
+        changeFrames: [123],
+        width: 1336,
+        height: 218,
+      },
+      markedSection: 1,
+      markerFrame: 78,
+    };
+    const [open, bauGrowing, marked, beforeChange, changing, end] = await stills('stapel', overlay, 190, [30, 60, 100, 122, 126, 189]);
+    // Balken innen ab x 120 + 3 + 40 = 163, oben bei y 120 + 3 + 32 = 155, 48 hoch. Abschnitte: Planung 163–323,
+    // Bau 323–1176, Prüfung 1176–1283, Puffer 1283–1363. Zeile 0 der Bezeichnungen 219–255, Zeile 1 263–299.
+    expect(await dark(open, {x: 160, y: 150, width: 1220, height: 60})).toBe(0);
+    expect(isDark(average(await readRegion(bauGrowing, {x: 162, y: 160, width: 3, height: 38})))).toBe(true);
+    expect(isDark(average(await readRegion(bauGrowing, {x: 322, y: 160, width: 3, height: 38})))).toBe(true);
+    expect(await dark(bauGrowing, {x: 1100, y: 157, width: 70, height: 44})).toBe(0);
+    expect(await dark(bauGrowing, {x: 187, y: 219, width: 110, height: 36})).toBeGreaterThan(100);
+    // Abschnitte sind weiß mit Kante, nie grün; die Leitlinie hängt am Beginn des Abschnitts.
+    expect(isSheet(average(await readRegion(end, {x: 400, y: 165, width: 700, height: 28})))).toBe(true);
+    expect(isDark(average(await readRegion(end, {x: 334, y: 206, width: 2, height: 24})))).toBe(true);
+    // Der Marker sitzt an der Bezeichnung „Bau“ und ist die eine grüne Stelle.
+    expect(await green(bauGrowing)).toBe(0);
+    expect(await green(marked)).toBeGreaterThan(200);
+    expect(await green(end, {x: 323, y: 215, width: 120, height: 44})).toBe(await green(end));
+    // „Prüfung“ steht in Stand 0 eine Zeile tiefer, nach dem Wechsel in Zeile 0.
+    expect(await dark(beforeChange, {x: 1200, y: 263, width: 120, height: 36})).toBeGreaterThan(100);
+    expect(await dark(end, {x: 1200, y: 263, width: 120, height: 36})).toBe(0);
+    expect(await dark(end, {x: 1200, y: 219, width: 120, height: 36})).toBeGreaterThan(100);
+    // Der Puffer ist gestrichelt; mit dem Beginn des Wechsels geht seine Bezeichnung hart, danach ist er fort.
+    const pufferEdge = (await readRegion(beforeChange, {x: 1290, y: 154, width: 66, height: 2})).filter(isDark).length;
+    expect(pufferEdge).toBeGreaterThan(30);
+    expect(pufferEdge).toBeLessThan(120);
+    // (Die Bezeichnung „Prüfung“ steigt zugleich von Zeile 1 in Zeile 0 und reicht bis x 1321.)
+    expect(await dark(beforeChange, {x: 1325, y: 219, width: 70, height: 36})).toBeGreaterThan(80);
+    expect(await dark(changing, {x: 1325, y: 219, width: 70, height: 36})).toBe(0);
+    expect(await dark(changing, {x: 1300, y: 160, width: 60, height: 38})).toBeGreaterThan(0);
+    expect(await dark(end, {x: 1292, y: 150, width: 80, height: 60})).toBe(0);
+    // Das Blatt behält seine Breite und Höhe vom Öffnen bis zum Ende.
+    const rightEdge = async (output: string) => (await readRegion(output, {x: 120, y: 130, width: 1400, height: 1})).map((p, x) => (isDark(p) ? x : -1)).filter((x) => x >= 0).pop();
+    expect(await rightEdge(open)).toBe(await rightEdge(end));
+    expect(120 + (await rightEdge(end))!).toBe(120 + 1336 - 1);
+    expect(isDark(average(await readRegion(end, {x: 400, y: 120 + 218 - 3, width: 300, height: 3})))).toBe(true);
+  });
+
+  it('zieht die Linien Schritt für Schritt, stellt den Wert hart an seinen Punkt und lässt den Marker danach wachsen', async () => {
+    // Wie build-kamera des CI es rechnet: Blatt ab Bild 24 an (120, 120), „Pegel“ bis Punkt 4 ab Bild 44, bis ans Ende
+    // ab Bild 83, „Mittel“ ab Bild 98; der Wert 4,2 steht ab Bild 59, der Marker wächst ab Bild 68.
+    const mittel = Array.from({length: 8}, (_, i) => [67 + i * 164.57, 281.5]);
+    const overlay = {
+      id: 'pegel',
+      kind: 'liniendiagramm',
+      frame: 24,
+      x: 120,
+      y: 120,
+      anchor: 'oben-links',
+      chart: {
+        field: [43, 87, 1200, 400],
+        lines: [
+          {label: 'Pegel', points: [[67, 321], [231.6, 297.3], [396.1, 249.9], [560.7, 202.4], [725.3, 155], [889.9, 242], [1054.4, 289.4], [1219, 313.1]], labelY: 321.5, steps: [{to: 4, frame: 44}, {to: 7, frame: 83}]},
+          {label: 'Mittel', points: mittel, labelY: 281.5, steps: [{to: 7, frame: 98}]},
+        ],
+        unit: 'Meter',
+        axis: [
+          {x: 67, left: 43, label: 'Jan'},
+          {x: 725.3, left: 698.9, label: 'Mai'},
+          {x: 1219, left: 1190.3, label: 'Aug'},
+        ],
+        width: 1384,
+        height: 578,
+      },
+      markedPoint: {line: 0, point: 4, value: '4,2', x: 725.3, y: 87, frame: 59},
+      markerFrame: 68,
+    };
+    const [open, beforeValue, valueStands, marked, beforeEnd, end] = await stills('linie', overlay, 146, [40, 58, 60, 76, 97, 145]);
+    // Achsenfeld im Bild: links x 163, oben y 207, unten y 607, rechts x 1363. Achsen 2 px links und unten, Einheit darüber.
+    expect(isDark(average(await readRegion(open, {x: 162, y: 250, width: 2, height: 300})))).toBe(true);
+    expect(isDark(average(await readRegion(open, {x: 200, y: 606, width: 1100, height: 2})))).toBe(true);
+    expect(await dark(open, {x: 163, y: 155, width: 110, height: 36})).toBeGreaterThan(80);
+    expect(await dark(open, {x: 830, y: 623, width: 40, height: 36})).toBeGreaterThan(30);
+    // Keine Skala mit Zahlen links und keine Hilfslinien im Feld.
+    expect(await dark(end, {x: 128, y: 210, width: 30, height: 390})).toBe(0);
+    expect(await dark(end, {x: 200, y: 560, width: 1100, height: 40})).toBe(0);
+    // Die Linie fehlt, bis ihr Schritt kommt; dann steht sie bis Punkt 4, erst danach weiter.
+    expect(await dark(open, {x: 255, y: 415, width: 30, height: 30})).toBe(0);
+    expect(await dark(valueStands, {x: 255, y: 415, width: 30, height: 30})).toBeGreaterThan(0);
+    expect(await dark(valueStands, {x: 910, y: 290, width: 35, height: 55})).toBe(0);
+    expect(await dark(beforeEnd, {x: 910, y: 290, width: 35, height: 55})).toBeGreaterThan(0);
+    // Der Wert steht hart, wenn die Linie den Punkt erreicht hat, mit einem Quadrat in Tinte am Punkt.
+    expect(await dark(beforeValue, {x: 815, y: 207, width: 60, height: 45})).toBe(0);
+    expect(await dark(valueStands, {x: 815, y: 207, width: 60, height: 45})).toBeGreaterThan(60);
+    expect(isDark(average(await readRegion(valueStands, {x: 841, y: 271, width: 8, height: 8})))).toBe(true);
+    // Der Marker am Wert ist die eine grüne Stelle, die Linie selbst ist Tinte.
+    expect(await green(valueStands)).toBe(0);
+    expect(await green(marked)).toBeGreaterThan(100);
+    expect(await green(end, {x: 800, y: 200, width: 90, height: 60})).toBe(await green(end));
+    // Die Bezeichnung am Ende steigt mit dem Schritt, der die Linie ans Ende zieht; „Mittel“ steht 40 px darüber.
+    expect(await dark(end, {x: 1355, y: 424, width: 120, height: 36})).toBeGreaterThan(80);
+    expect(await dark(end, {x: 1355, y: 384, width: 120, height: 36})).toBeGreaterThan(80);
+    expect(await dark(marked, {x: 1355, y: 384, width: 120, height: 76})).toBe(0);
+    expect(isDark(average(await readRegion(end, {x: 400, y: 400, width: 300, height: 3})))).toBe(true);
+  });
+});
+
 describe('Erklaerfilm mit Kapitelkarte', () => {
   it('öffnet die Schrittzahl von oben, lässt danach den Zwischentitel steigen und zeigt weder Untertitel noch Fortschritt', async () => {
     const cardProps = buildExplainerProps('Probe', [
