@@ -140,6 +140,52 @@ const SceneCard: React.FC<{scene: PlacedScene; design: ExplainerDesign}> = ({sce
   );
 };
 
+/** Kantenlänge der Schrittzahl auf der Kapitelkarte. */
+const CHAPTER_NUMBER_SIZE = 96;
+
+/**
+ * Kapitelkarte: Schrittzahl weiß auf Schwarz und Zwischentitel an der linken Satzkante, mittig in der freien Fläche über
+ * den Untertiteln. Die Zahl öffnet sich von oben, danach steigt der Titel aus seiner Zeile, ohne Deckkraft. Dann steht die
+ * Karte bis zum harten Schnitt.
+ */
+const ChapterCard: React.FC<{card: NonNullable<PlacedScene['chapterCard']>; design: ExplainerDesign}> = ({card, design}) => {
+  const frame = useCurrentFrame();
+  const step = (from: number) => interpolate(frame, [from, from + ENTER_FRAMES], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: HOUSE_EASING});
+  const number = step(0);
+  const title = step(ENTER_FRAMES);
+  const {colors, fonts} = design;
+  const middle = (TOP + FREIZONE_TOP) / 2;
+  return (
+    <AbsoluteFill>
+      <div style={{position: 'absolute', left: MARGIN_X, top: middle - CHAPTER_NUMBER_SIZE / 2, height: CHAPTER_NUMBER_SIZE, display: 'flex', alignItems: 'center', gap: 40}}>
+        <div
+          style={{
+            width: CHAPTER_NUMBER_SIZE,
+            height: CHAPTER_NUMBER_SIZE,
+            flex: 'none',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: colors.ink,
+            color: colors.sheet,
+            fontFamily: fonts.label,
+            fontWeight: 700,
+            fontSize: CHAPTER_NUMBER_SIZE / 2,
+            clipPath: `inset(0 0 ${Math.round((1 - number) * 10000) / 100}% 0)`,
+          }}
+        >
+          {card.number}
+        </div>
+        <div style={{overflow: 'hidden', lineHeight: 1.2, paddingRight: 8}}>
+          <div style={{fontFamily: fonts.display, fontWeight: 700, fontSize: 64, color: colors.ink, whiteSpace: 'nowrap', transform: `translateY(${Math.round((1 - title) * 10000) / 100}%)`}}>
+            {card.title}
+          </div>
+        </div>
+      </div>
+    </AbsoluteFill>
+  );
+};
+
 /** Bilder der Szenendateien, je Adresse einmal geladen. */
 const loadedFilms = new Map<string, string[]>();
 const pendingFilms = new Map<string, Promise<string[]>>();
@@ -188,13 +234,14 @@ const SceneFilm: React.FC<{scene: PlacedScene; film: ExplainerFilm; design: Expl
 
 /**
  * Fortschritt: Linie über den ganzen Film oberhalb der Freizone, Marker für die laufende Szene, Uhr und Titel oben rechts.
- * Nur über Tafeln: In einer gezeichneten Szene gehört das Bild der Szene allein.
+ * Nur über Tafeln: In einer gezeichneten Szene und auf einer Kapitelkarte gehört das Bild ihr allein.
  */
 const Progress: React.FC<{props: ExplainerProps}> = ({props}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const {design, scenes, durationInFrames, title} = props;
-  if (sceneAtFrame(props, frame).film) return null;
+  const current = sceneAtFrame(props, frame);
+  if (current.film || current.chapterCard) return null;
   const width = 1920 - 2 * MARGIN_X;
   const scale = width / durationInFrames;
   return (
@@ -228,7 +275,13 @@ export const Erklaerfilm: React.FC<ExplainerProps> = (props) => {
     <AbsoluteFill style={{background: props.design.colors.background}}>
       {props.scenes.map((scene) => (
         <Sequence key={`${scene.id}-${scene.startFrame}`} from={scene.startFrame} durationInFrames={scene.frames} name={`Szene ${scene.id}`}>
-          {scene.film ? <SceneFilm scene={scene} film={scene.film} design={props.design} /> : <SceneCard scene={scene} design={props.design} />}
+          {scene.chapterCard ? (
+            <ChapterCard card={scene.chapterCard} design={props.design} />
+          ) : scene.film ? (
+            <SceneFilm scene={scene} film={scene.film} design={props.design} />
+          ) : (
+            <SceneCard scene={scene} design={props.design} />
+          )}
         </Sequence>
       ))}
       <Progress props={props} />

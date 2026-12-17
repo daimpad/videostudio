@@ -11,7 +11,7 @@ import {buildMeasureArgs, parseLoudnormReport} from '../../src/services/render/l
 import {fingerprintFile} from '../../src/services/files';
 import {startMediaServer} from '../../src/services/media/server';
 import {renderExplainer, type ExplainerReport} from '../../src/services/render/renderExplainer';
-import {buildExplainerProps, DEFAULT_EXPLAINER_DESIGN, EXPLAINER_COMPOSITION_ID, type ExplainerProps} from '../../src/shared/explainer';
+import {buildExplainerProps, CHAPTER_CARD_FRAMES, CHAPTER_SOUND_LEVEL_DB, DEFAULT_EXPLAINER_DESIGN, EXPLAINER_COMPOSITION_ID, type ExplainerProps} from '../../src/shared/explainer';
 import {average, isDark, isWhite, readMonoSamples, readRegion, toneLevel} from './helpers';
 import {testConfig} from '../testConfig';
 
@@ -156,6 +156,36 @@ describe('Erklaerfilm mit gezeichneter Szene', () => {
   });
 });
 
+describe('Erklaerfilm mit Kapitelkarte', () => {
+  it('öffnet die Schrittzahl von oben, lässt danach den Zwischentitel steigen und zeigt weder Untertitel noch Fortschritt', async () => {
+    const cardProps = buildExplainerProps('Probe', [
+      {id: '5', section: 'Drei Schritte', durationSec: 1, picture: '', animation: '', content: 'Drei Schritte', text: 'Erika Beispiel zählt.'},
+      {id: '6', section: 'Planen', durationSec: 1, picture: '', animation: '', content: 'Ausschnitt', text: 'Der erste Schritt.', chapter: {number: '1', title: 'Planen'}},
+    ]);
+    const inputProps = cardProps as unknown as Record<string, unknown>;
+    const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
+    expect(composition.durationInFrames).toBe(60 + CHAPTER_CARD_FRAMES);
+    const opening = path.join(temp, 'karte-oeffnet.png');
+    const standing = path.join(temp, 'karte-steht.png');
+    await renderStill({composition, serveUrl, output: opening, inputProps, frame: 30 + 2});
+    await renderStill({composition, serveUrl, output: standing, inputProps, frame: 30 + CHAPTER_CARD_FRAMES - 1});
+
+    // Die Schrittzahl steht links (x 120 bis 216) mittig in der freien Fläche über den Untertiteln (y 432 bis 528).
+    // Nach zwei Bildern ist sie oben schon offen, unten noch nicht, und der Zwischentitel fehlt.
+    expect(isDark(average(await readRegion(opening, {x: 124, y: 434, width: 14, height: 6})))).toBe(true);
+    expect(isDark(average(await readRegion(opening, {x: 124, y: 520, width: 14, height: 6})))).toBe(false);
+    expect((await readRegion(opening, {x: 256, y: 440, width: 400, height: 80})).filter(isDark).length).toBe(0);
+
+    // Am Ende steht die ganze Zahl, rechts daneben der Zwischentitel in dunkler Schrift.
+    expect(isDark(average(await readRegion(standing, {x: 124, y: 434, width: 14, height: 90})))).toBe(true);
+    expect((await readRegion(standing, {x: 256, y: 440, width: 400, height: 80})).filter(isDark).length).toBeGreaterThan(500);
+    // Keine Tafel, keine Linie des Fortschritts bei y 820, kein Untertitel in der Freizone.
+    expect(isDark(average(await readRegion(standing, {x: 1809, y: 400, width: 2, height: 40})))).toBe(false);
+    expect(isDark(average(await readRegion(standing, {x: 1500, y: 820, width: 60, height: 2})))).toBe(false);
+    expect((await readRegion(standing, {x: 600, y: 930, width: 720, height: 50})).filter(isDark).length).toBe(0);
+  });
+});
+
 describe('renderExplainer mit gezeichneter Szene und Klang', () => {
   let root: string;
   let library: string;
@@ -202,6 +232,33 @@ describe('renderExplainer mit gezeichneter Szene und Klang', () => {
     expect(report.loudness).toMatchObject({targetLufs: -14, adjusted: false});
     // Die Bibliothek bleibt, wie sie war: nur gelesen, nichts kopiert.
     expect(await fs.readdir(library)).toEqual(['ton 1000.wav']);
+  });
+
+  it('legt den Klang einer Kapitelkarte auf ihr erstes Bild und nennt ihn im Bericht', async () => {
+    const chapterList = path.join(temp, 'serie', 'kapitel_szenenliste.tsv');
+    await fs.writeFile(
+      chapterList,
+      'szene\tabschnitt\tdauer_geplant_s\tbild\tanimation\tinhalt\tkapitel\tkapitel_klang\n5\tSchritte\t1\tTafel\t\tDrei Schritte\t\t\n6\tPlanen\t1\tTafel\t\tAusschnitt\t1 · Planen\t../bibliothek/ton 1000.wav\n',
+      'utf8',
+    );
+    const result = await renderExplainer({root, config: await loadStudioConfig(root), sceneList: chapterList, draft: true});
+    expect([result.scenes, result.chapterCards, result.sounds]).toEqual([2, 1, 1]);
+    expect(result.durationSec).toBeCloseTo((60 + CHAPTER_CARD_FRAMES) / 30, 5);
+
+    // Die Karte beginnt nach der ersten Tafel (1 s), der Klang mit ihr.
+    const samples = await readMonoSamples(result.output);
+    const tone = toneLevel(samples, 1.1, 1.5, 1000);
+    expect(toneLevel(samples, 0.4, 0.9, 1000)).toBeLessThan(tone / 100);
+    const report = JSON.parse(await fs.readFile(result.report, 'utf8')) as ExplainerReport;
+    const source = path.join(library, 'ton 1000.wav');
+    expect(report.sounds).toHaveLength(1);
+    expect(report.sounds[0]).toMatchObject({sceneId: 'K1', id: 'ton 1000', file: source, startSec: 1, levelDb: CHAPTER_SOUND_LEVEL_DB, sha256: (await fingerprintFile(source)).sha256});
+    expect(await fs.readdir(library)).toEqual(['ton 1000.wav']);
+
+    await fs.writeFile(chapterList, (await fs.readFile(chapterList, 'utf8')).replace('ton 1000.wav', 'fehlt.mp3'), 'utf8');
+    await expect(renderExplainer({root, config: await loadStudioConfig(root), sceneList: chapterList, draft: true})).rejects.toThrow(
+      /Szene K1: Den Klang fehlt gibt es nicht .* Spalte kapitel_klang/,
+    );
   });
 
   it('bricht vor dem Rendern ab, wenn ein Klang fehlt, und schreibt kein Video', async () => {

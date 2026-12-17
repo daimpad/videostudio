@@ -51,9 +51,12 @@ export interface ExplainerResult {
   /** Bericht mit Szenen, Klängen (Datei, Prüfsumme, Pegel) und gemessener Lautheit. */
   report: string;
   durationSec: number;
+  /** Szenen aus der Szenenliste, ohne Kapitelkarten. */
   scenes: number;
   /** Davon gezeichnete Szenen. */
   drawnScenes: number;
+  /** Kapitelkarten vor den Szenen. */
+  chapterCards: number;
   sounds: number;
   /** Stücke der Stimme. */
   voicePieces: number;
@@ -94,6 +97,8 @@ export interface ExplainerSources {
   scenes: ExplainerScene[];
   /** Szenendateien nach ihrem Namen in der Szenenliste. */
   sceneFiles: Map<string, LoadedSceneFile>;
+  /** Ordner der Szenenliste: Der Klang einer Kapitelkarte steht relativ zu ihm. */
+  listDir: string;
 }
 
 /** Liest Szenenliste, Sprechertexte und Szenendateien. Alle Dateien werden nur gelesen. */
@@ -125,7 +130,7 @@ export async function readExplainerSources(sceneList: string): Promise<Explainer
     }
     sceneFiles.set(scene.sceneFile, {path: file, data: parseSceneFile(data, scene.sceneFile)});
   }
-  return {scenes, sceneFiles};
+  return {scenes, sceneFiles, listDir: base};
 }
 
 /** Was über eine Tondatei gemessen wurde. */
@@ -200,9 +205,13 @@ export function explainerSoundTracks(
   });
 }
 
-/** Tondatei eines Klangs oder einer Aufnahme: relativ zu ihrer Szenendatei, gelesen direkt von dort, wo sie liegt. */
-function audioPath(entry: {sceneId: string; sceneFile: string; file: string}, sceneFiles: ReadonlyMap<string, LoadedSceneFile>): string {
-  const sceneFile = sceneFiles.get(entry.sceneFile);
+/**
+ * Tondatei eines Klangs oder einer Aufnahme: relativ zu ihrer Szenendatei, der Klang einer Kapitelkarte relativ zur
+ * Szenenliste. Gelesen wird sie direkt dort, wo sie liegt.
+ */
+function audioPath(entry: {sceneId: string; sceneFile?: string; file: string}, sources: Pick<ExplainerSources, 'sceneFiles' | 'listDir'>): string {
+  if (entry.sceneFile === undefined) return path.resolve(sources.listDir, entry.file);
+  const sceneFile = sources.sceneFiles.get(entry.sceneFile);
   if (!sceneFile) throw new Error(`Szene ${entry.sceneId}: Die Szenendatei ${entry.sceneFile} wurde nicht geladen.`);
   return path.resolve(path.dirname(sceneFile.path), entry.file);
 }
@@ -239,10 +248,10 @@ async function measureAudio(config: StudioConfig, file: string, padSec: number |
 }
 
 /** Misst jede benutzte Tondatei einmal, Klänge mit 1 s angehängter Stille wie in der Klangbibliothek. */
-async function measureSounds(config: StudioConfig, sounds: readonly PlacedExplainerSound[], sceneFiles: ReadonlyMap<string, LoadedSceneFile>): Promise<Map<string, MeasuredAudio>> {
+async function measureSounds(config: StudioConfig, sounds: readonly PlacedExplainerSound[], sources: Pick<ExplainerSources, 'sceneFiles' | 'listDir'>): Promise<Map<string, MeasuredAudio>> {
   const measured = new Map<string, MeasuredAudio>();
   for (const sound of sounds) {
-    const file = audioPath(sound, sceneFiles);
+    const file = audioPath(sound, sources);
     if (measured.has(file)) continue;
     measured.set(
       file,
@@ -250,7 +259,7 @@ async function measureSounds(config: StudioConfig, sounds: readonly PlacedExplai
         sceneId: sound.sceneId,
         subject: `Den Klang ${sound.id}`,
         genitive: `des Klangs ${sound.id}`,
-        hint: 'Die Klänge werden beim Rendern direkt aus der Bibliothek gelesen: Bitte den Pfad in der Szenendatei und die Bibliothek prüfen.',
+        hint: `Die Klänge werden beim Rendern direkt aus der Bibliothek gelesen: Bitte den Pfad ${sound.sceneFile === undefined ? 'in der Spalte kapitel_klang der Szenenliste' : 'in der Szenendatei'} und die Bibliothek prüfen.`,
       }),
     );
   }
@@ -258,10 +267,10 @@ async function measureSounds(config: StudioConfig, sounds: readonly PlacedExplai
 }
 
 /** Misst jede Aufnahme der Stimme einmal, ganz, ohne angehängte Stille. */
-async function measureVoice(config: StudioConfig, pieces: readonly PlacedExplainerVoice[], sceneFiles: ReadonlyMap<string, LoadedSceneFile>): Promise<Map<string, MeasuredAudio>> {
+async function measureVoice(config: StudioConfig, pieces: readonly PlacedExplainerVoice[], sources: Pick<ExplainerSources, 'sceneFiles' | 'listDir'>): Promise<Map<string, MeasuredAudio>> {
   const measured = new Map<string, MeasuredAudio>();
   for (const piece of pieces) {
-    const file = audioPath(piece, sceneFiles);
+    const file = audioPath(piece, sources);
     if (measured.has(file)) continue;
     measured.set(
       file,
@@ -361,11 +370,11 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
     const props = buildExplainerProps(title, sources.scenes, DEFAULT_EXPLAINER_DESIGN, fps, films);
     const pieces = placeExplainerVoice(props, (name) => sources.sceneFiles.get(name)?.data.voice ?? []);
     const placed = placeExplainerSounds(props, (name) => sources.sceneFiles.get(name)?.data.sounds ?? []);
-    const voiceMeasured = await measureVoice(config, pieces, sources.sceneFiles);
-    const measured = await measureSounds(config, placed, sources.sceneFiles);
+    const voiceMeasured = await measureVoice(config, pieces, sources);
+    const measured = await measureSounds(config, placed, sources);
     const target = config.export.loudness.targetLufs;
-    const voiceTracks = explainerVoiceTracks(pieces, (piece) => voiceMeasured.get(audioPath(piece, sources.sceneFiles))!, target, fps);
-    const factsOf = (sound: PlacedExplainerSound) => measured.get(audioPath(sound, sources.sceneFiles))!;
+    const voiceTracks = explainerVoiceTracks(pieces, (piece) => voiceMeasured.get(audioPath(piece, sources))!, target, fps);
+    const factsOf = (sound: PlacedExplainerSound) => measured.get(audioPath(sound, sources))!;
     const tracks = explainerSoundTracks(placed, factsOf, target, props.durationInFrames, fps);
     const allTracks = [...voiceTracks, ...tracks];
     const inputProps = props as unknown as Record<string, unknown>;
@@ -469,7 +478,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       durationSec: props.durationInFrames / fps,
       scenes: props.scenes.map((scene) => ({id: scene.id, startFrame: scene.startFrame, frames: scene.frames, sceneFile: scene.sceneFile ?? null})),
       voice: pieces.map((piece, index) => {
-        const fact = voiceMeasured.get(audioPath(piece, sources.sceneFiles))!;
+        const fact = voiceMeasured.get(audioPath(piece, sources))!;
         return {
           sceneId: piece.sceneId,
           file: fact.path,
@@ -510,8 +519,9 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       props: propsFile,
       report: reportFile,
       durationSec: props.durationInFrames / fps,
-      scenes: props.scenes.length,
+      scenes: props.scenes.filter((scene) => scene.chapterCard === undefined).length,
       drawnScenes: props.scenes.filter((scene) => scene.film !== undefined).length,
+      chapterCards: props.scenes.filter((scene) => scene.chapterCard !== undefined).length,
       sounds: placed.length,
       voicePieces: pieces.length,
       loudnessAdjusted: loudness?.adjusted ?? false,

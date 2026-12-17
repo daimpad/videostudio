@@ -1364,3 +1364,28 @@ Geprüft in einer Linux-Umgebung, diesmal mit einer Python-Umgebung unter `pytho
 Die drei gescheiterten Tests liegen an der Umgebung: Zwei brauchen FFmpeg 7, dort ist 6.1 installiert (`-/af`, `-/filter_complex`), einer braucht `netstat`. Die Tests zu Transkription, Abhören und Untertitel-Parität, die vorher an der fehlenden Python-Umgebung scheiterten, bestehen jetzt.
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner.
+
+### Nachtrag zu Phase 8: Kapitelkarte, umgesetzt am 17. Dezember 2026
+
+Nach einem Prototyp mit zwei Szenen mit Stimme festgelegt: Ein neuer Teil beginnt mit einer Kapitelkarte aus Schrittzahl und Zwischentitel (VIDEO.md des CI, Abschnitt 6). Beide stehen links an der Satzkante in einer Zeile, mittig über den Untertiteln. Die Karte steht 63 Bilder (2,1 s): Die Zahl öffnet sich in 15 Bildern von oben, der Titel steigt in 15 Bildern aus seiner Zeile, dann stehen 33 Bilder wie am Ende jeder Szene. Zwischen zwei Teilen sind es so 3,8 s ohne Stimme. Mit 45 Bildern meldete die Prüfung fertiger Videos zu wenig Ruhe vor dem Schnitt.
+
+- Szenenliste: Die Spalte `kapitel` (`1 · Planen`, auch `2 Bauen` oder `3: Prüfen`) setzt eine Karte vor ihre Szene. Die Spalte `kapitel_klang` nennt einen Klang relativ zur Szenenliste. Ein Klang ohne Karte und eine Karte ohne Schrittzahl oder Zwischentitel sind Fehler mit Szenennummer.
+- `buildExplainerProps` legt die Karte als eigenes Stück mit `chapterCard` und Kennung `K<zahl>` vor die Szene (`CHAPTER_CARD_FRAMES`). Auf der Karte stehen kein Untertitel und keine Fortschrittsleiste, davor und danach wird hart geschnitten.
+- Klang: `placeExplainerSounds` legt ihn auf das erste Bild der Karte, `CHAPTER_SOUND_LEVEL_DB` (12 dB) unter der Stimme. Er wird wie die Klänge der Szenendateien direkt gelesen und nie kopiert, fehlt er, endet der Lauf vor dem Rendern mit einem Hinweis auf die Spalte.
+- Bericht und Kommandozeile zählen Szenen ohne Karten und nennen die Karten getrennt (`chapterCards`).
+- Tests:
+  - `tests/unit/explainer.test.ts`: 6 neue Fälle (Länge und Pegel, Lesen der Spalte, Fehler, Lage der Karte und der Szene danach, Karte am Anfang des Films, Lage des Klangs). Alle 6 schlugen vor dem Code fehl.
+  - `tests/render/explainer.test.ts`: 2 neue Fälle (Kontrollbilder am Anfang und am Ende der Karte; Klang der Karte im Film, im Bericht, Bibliothek unverändert, Abbruch bei fehlendem Klang). Beide schlugen vor dem Code fehl.
+
+Geprüft in einer Linux-Umgebung (Python-Umgebung wie im vorigen Nachtrag):
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 145 von 145 |
+| Python-Tests | 31 von 31 |
+| Unit- und Integrationstests | 1345 bestanden, 1 übersprungen, 3 gescheitert |
+
+Die drei gescheiterten Tests sind dieselben wie im vorigen Nachtrag und liegen an der Umgebung (FFmpeg 6.1 statt 7, `netstat` fehlt).
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner.
