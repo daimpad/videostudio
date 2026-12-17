@@ -834,7 +834,7 @@ describe('Rahmenkarten', () => {
     expect(() => parse(row('T', '6', 'Bezeichnung | Titel.', 'titel', '', 'marke.svg'))).toThrow(/Szene T: Nur der Abspann hat ein Bild/);
     expect(() => parse(row('1', '3', 'Ufer', '', 'klang.mp3'))).toThrow(/Szene 1: .*karte_klang.*keine Rahmenkarte/);
     const withFile = `${HEADER}\tszenendatei\tkarte\n` + 'T\tRahmen\t6\t0\t\t\t\tBezeichnung | Titel.\t\tszenen/t.szene.json\ttitel';
-    expect(() => parseSceneList(withFile, () => null)).toThrow(/Szene T: Eine Rahmenkarte steht für sich und hat keine Szenendatei/);
+    expect(() => parseSceneList(withFile, () => null)).toThrow(/Szene T: Titel und Abspann bleiben still und haben keine Szenendatei\. Die Spalte szenendatei bleibt dort leer\./);
   });
 
   it('zählt Bewegungen mit Pause dazwischen und verlangt danach das Standbild am Ende jeder Szene', () => {
@@ -882,5 +882,116 @@ describe('Rahmenkarten', () => {
       {sceneId: 'T', id: 'signet', file: '../klang/signet.mp3', levelDb: -8, startFrame: 0},
       {sceneId: 'A', id: 'outro', file: '../klang/outro.mp3', levelDb: -8, startFrame: 180},
     ]);
+  });
+});
+
+describe('Gesprochene Rahmenkarten', () => {
+  // Leitfrage aus zwei Zeilen, gesprochen in einer Szene ohne Bühne: Zeile 1 steigt auf Bild 5, Zeile 2 auf Bild 56,
+  // der Marker an „trägt“ wächst 24 Bilder nach seiner Zeile. Die Bilder der Szene sind leeres Papier.
+  const leitfrage = {kind: 'leitfrage', lines: ['Wo steht die Brücke,', 'und wer *trägt* sie?'], lineFrames: [5, 56], markerFrame: 80};
+  const zusammenfassung = {kind: 'zusammenfassung', lines: ['Ufer vermessen', 'Pfeiler *setzen*'], lineFrames: [24, 60], sheetFrame: 0, markerFrame: 84};
+  const spoken = words(['Wo', 0.3, 0.5], ['steht', 0.5, 0.8], ['die', 0.8, 0.9], ['Brücke,', 0.9, 1.4], ['und', 2.0, 2.2], ['wer', 2.2, 2.4], ['trägt', 2.4, 2.8], ['sie?', 2.8, 3.0]);
+  const voice = [{file: '../vertonung/clip-01_s01.mp3', fromSec: 0, toSec: 3, frame: 0}];
+  const cardFile = (card: Record<string, unknown>, frames = 180, extra: Record<string, unknown> = {}) => ({...sceneFile(frames), voice, words: spoken, card, ...extra});
+  const issue = (card: Record<string, unknown>, frames = 180, extra: Record<string, unknown> = {}) => {
+    try {
+      parseSceneFile(cardFile(card, frames, extra), 'karte.szene.json');
+    } catch (error) {
+      return (error as Error).message;
+    }
+    return '';
+  };
+
+  it('nimmt eine gesprochene Leitfrage und Zusammenfassung in der Szenendatei an', () => {
+    expect(parseSceneFile(cardFile(leitfrage), 'l.szene.json').card).toEqual(leitfrage);
+    expect(parseSceneFile(cardFile(zusammenfassung), 'z.szene.json').card).toEqual(zusammenfassung);
+    // Die kürzeste Karte: eine Bewegung, danach 33 Bilder Stand.
+    const short = {voice: [{...voice[0], toSec: 1.4}], words: spoken.slice(0, 4)};
+    expect(parseSceneFile(cardFile({kind: 'leitfrage', lines: ['Wo steht die Brücke?'], lineFrames: [0]}, 48, short), 'kurz.szene.json').card?.lineFrames).toEqual([0]);
+  });
+
+  it('verlangt zu jeder Zeile ihr Bild, das Blatt nur bei der Zusammenfassung und den Marker nur mit einem Wort zwischen Sternchen', () => {
+    expect(issue({...leitfrage, lineFrames: [5]})).toMatch(/karte\.szene\.json.*Die Karte hat 2 Zeilen und 1 Bild in lineFrames/);
+    expect(issue({...zusammenfassung, sheetFrame: undefined})).toMatch(/Die Zusammenfassung steht auf einem Blatt: sheetFrame nennt das Bild, ab dem es sich öffnet/);
+    expect(issue({...leitfrage, sheetFrame: 0})).toMatch(/Die Leitfrage hat kein Blatt, sheetFrame entfällt/);
+    expect(issue({...leitfrage, markerFrame: undefined})).toMatch(/Ein Wort der Karte trägt den Marker: markerFrame nennt das Bild, ab dem er wächst/);
+    expect(issue({...leitfrage, lines: ['Wo steht die Brücke,', 'und wer trägt sie?']})).toMatch(/Kein Wort der Karte trägt den Marker \(\*Wort\*\), markerFrame entfällt/);
+    expect(issue({...leitfrage, lines: ['*Wo* steht die Brücke,', 'und wer *trägt* sie?']})).toMatch(/Höchstens ein Wort je Karte trägt den Marker/);
+    expect(issue({kind: 'leitfrage', lines: ['a', 'b', 'c', 'd'], lineFrames: [0, 24, 48, 72]})).toMatch(/Die Leitfrage hat höchstens drei Zeilen/);
+    expect(issue({...leitfrage, kind: 'titel'})).toMatch(/karte\.szene\.json/);
+  });
+
+  it('verlangt die Bewegungen in ihrer Folge, je eine Bewegung und 9 Bilder Stand auseinander', () => {
+    expect(issue({...leitfrage, lineFrames: [56, 5], markerFrame: 29})).toMatch(/Zeile 2 steigt auf Bild 5, vor Zeile 1 \(Bild 56\)/);
+    expect(issue({...leitfrage, lineFrames: [5, 20], markerFrame: 44})).toMatch(/Zeile 2 beginnt auf Bild 20, nur 15 Bilder nach Zeile 1: Zwischen zwei Bewegungen liegen 15 Bilder Bewegung und 9 Bilder Stand/);
+    expect(issue({...zusammenfassung, lineFrames: [10, 60]})).toMatch(/Zeile 1 beginnt auf Bild 10, nur 10 Bilder nach dem Blatt/);
+    expect(issue({...leitfrage, markerFrame: 70})).toMatch(/Der Marker wächst auf Bild 70, frühestens 24 Bilder nach seiner Zeile \(Bild 80\)/);
+    // Der Marker an Zeile 1 wächst, bevor Zeile 2 steigt: Auch dazwischen liegen 24 Bilder.
+    const early = {kind: 'leitfrage', lines: ['Wo steht die *Brücke*,', 'und wer trägt sie?'], lineFrames: [5, 40], markerFrame: 29};
+    expect(issue(early)).toMatch(/Zeile 2 beginnt auf Bild 40, nur 11 Bilder nach dem Marker/);
+    expect(issue({...early, lineFrames: [5, 53]})).toBe('');
+  });
+
+  it('verlangt nach der letzten Bewegung 33 Bilder Stand, eine Stimme und keine Einblendungen', () => {
+    // Der Marker wächst ab Bild 80 bis Bild 95, danach stehen 33 Bilder: 128 Bilder sind genug, 127 nicht.
+    expect(issue(leitfrage, 128)).toBe('');
+    expect(issue(leitfrage, 127)).toMatch(/Nach der letzten Bewegung \(bis Bild 95\) steht die Karte 32 Bilder, nötig sind 33 wie am Ende jeder Szene/);
+    expect(issue(leitfrage, 180, {voice: undefined, words: undefined})).toMatch(/Eine gesprochene Rahmenkarte braucht die Stimme\. Eine stille Karte steht nur in der Szenenliste \(Spalte karte\)/);
+    const label = {id: 'e1', kind: 'bezeichnung', frame: 10, x: 100, y: 100, anchor: 'oben-links', text: 'Pegel'};
+    expect(issue(leitfrage, 180, {overlays: [label]})).toMatch(/Eine Rahmenkarte ist das ganze Bild, ohne Einblendungen/);
+  });
+
+  const LIST = `${HEADER}\tszenendatei\tkarte`;
+  const row = (id: string, inhalt: string, karte: string, datei: string) => `${id}\tRahmen\t1\t0\t\t\t\t${inhalt}\t\t${datei}\t${karte}`;
+  const parse = (...rows: string[]) => parseSceneList([LIST, ...rows].join('\n'), () => null);
+  const films = (card?: Record<string, unknown>) =>
+    new Map([['szenen/l.szene.json', {src: 'http://127.0.0.1:1/l', frames: 180, words: spoken, ...(card ? {card: parseSceneFile(cardFile(card), 'l.szene.json').card} : {})}]]);
+
+  it('liest Leitfrage und Zusammenfassung mit Szenendatei aus der Szenenliste', () => {
+    const scenes = parse(row('L', 'Wo steht die Brücke, | und wer *trägt* sie?', 'leitfrage', 'szenen/l.szene.json'), row('Z', 'Ufer vermessen | Pfeiler *setzen*', 'zusammenfassung', 'szenen/z.szene.json'));
+    expect(scenes.map((s) => [s.sceneFile, s.frameCard?.kind])).toEqual([['szenen/l.szene.json', 'leitfrage'], ['szenen/z.szene.json', 'zusammenfassung']]);
+    expect(() => parse(row('A', 'beispiel.de', 'abspann', 'szenen/a.szene.json'))).toThrow(/Szene A: Titel und Abspann bleiben still und haben keine Szenendatei/);
+  });
+
+  it('nimmt Länge, Stimme, Untertitel und den Beginn jeder Bewegung aus der Szenendatei', () => {
+    const scenes = parse(row('L', 'Wo steht die Brücke, | und wer *trägt* sie?', 'leitfrage', 'szenen/l.szene.json'));
+    const props = buildExplainerProps('Probe', [scene('1', 1), ...scenes], DEFAULT_EXPLAINER_DESIGN, 30, films(leitfrage));
+    const placed = props.scenes[1];
+    // Geplant ist 1 s, die Szenendatei hat 180 Bilder.
+    expect([placed.startFrame, placed.frames, props.durationInFrames]).toEqual([30, 180, 210]);
+    expect(placed.frameCard).toEqual({kind: 'leitfrage', lines: ['Wo steht die Brücke,', 'und wer *trägt* sie?']});
+    expect(placed.cardFrames).toEqual([5, 56, 80]);
+    expect(placed.film).toEqual({src: 'http://127.0.0.1:1/l', frames: 180});
+    // Untertitel wie in jeder Szene, aus den Wortzeiten.
+    expect(placed.captions).toEqual(captionsFromWords(spoken, 180, 30, DEFAULT_EXPLAINER_DESIGN.captionCharsPerLine));
+    expect(placed.captions.length).toBeGreaterThan(0);
+    // Sie stehen auch in der Untertiteldatei neben dem Film.
+    expect(explainerSrtCues(props)[0].start).toBe((30 + placed.captions[0].from) / 30);
+    expect(placeExplainerVoice(props, () => voice)).toEqual([{sceneId: 'L', sceneFile: 'szenen/l.szene.json', file: '../vertonung/clip-01_s01.mp3', fromSec: 0, toSec: 3, startFrame: 30}]);
+    // Eine stille Karte hat keine eigenen Bilder für ihre Bewegungen.
+    const still = parse(row('L', 'Wo steht die Brücke?', 'leitfrage', '').replace('\tRahmen\t1\t', '\tRahmen\t2\t'));
+    expect('cardFrames' in buildExplainerProps('Probe', still).scenes[0]).toBe(false);
+  });
+
+  it('nimmt bei der Zusammenfassung das Blatt zuerst und den Marker zuletzt', () => {
+    const scenes = parse(row('Z', 'Ufer vermessen | Pfeiler *setzen*', 'zusammenfassung', 'szenen/l.szene.json'));
+    const props = buildExplainerProps('Probe', scenes, DEFAULT_EXPLAINER_DESIGN, 30, films(zusammenfassung));
+    expect(props.scenes[0].cardFrames).toEqual([0, 24, 60, 84]);
+    expect(props.scenes[0].cardFrames).toHaveLength(frameCardMovements(props.scenes[0].frameCard!));
+  });
+
+  it('verlangt dieselbe Karte in Szenenliste und Szenendatei', () => {
+    const scenes = parse(row('L', 'Wo steht die Brücke, | und wer *trägt* sie?', 'leitfrage', 'szenen/l.szene.json'));
+    expect(() => buildExplainerProps('Probe', scenes, DEFAULT_EXPLAINER_DESIGN, 30, films())).toThrow(
+      /Szene L: Die Szenendatei szenen\/l\.szene\.json hat keine Karte \(card\)\. Eine gesprochene Rahmenkarte entsteht mit build-kamera des CI aus einer Szene mit karte\./,
+    );
+    const other = parse(row('L', 'Wo steht die Brücke, | und wer *baut* sie?', 'leitfrage', 'szenen/l.szene.json'));
+    expect(() => buildExplainerProps('Probe', other, DEFAULT_EXPLAINER_DESIGN, 30, films(leitfrage))).toThrow(
+      /Szene L: Die Karte in der Szenenliste und in der Szenendatei szenen\/l\.szene\.json unterscheidet sich: leitfrage „Wo steht die Brücke, \| und wer \*baut\* sie\?“ gegen leitfrage „Wo steht die Brücke, \| und wer \*trägt\* sie\?“\./,
+    );
+    const plain = parse(`2\tRahmen\t1\t0\t\t\t\tUfer\t\tszenen/l.szene.json\t`);
+    expect(() => buildExplainerProps('Probe', plain, DEFAULT_EXPLAINER_DESIGN, 30, films(leitfrage))).toThrow(
+      /Szene 2: Die Szenendatei szenen\/l\.szene\.json ist eine gesprochene Rahmenkarte\. In der Spalte karte steht dann leitfrage oder zusammenfassung\./,
+    );
   });
 });

@@ -200,7 +200,7 @@ describe('Erklaerfilm mit Einblendungen', () => {
   it('lässt jede Einblendung ab ihrem Bild erscheinen, ohne Deckkraft, und den Marker danach wachsen', async () => {
     const file = path.join(temp, 'einblendung', 'pegel.szene.json');
     await fs.mkdir(path.dirname(file), {recursive: true});
-    await fs.writeFile(file, JSON.stringify({scene: 'pegel', fps: 30, width: 1920, height: 1080, frames: Array.from({length: 120}, () => paper), sounds: [], overlays}), 'utf8');
+    await fs.writeFile(file, JSON.stringify({scene: 'pegel', fps: 30, width: 1920, height: 1080, frames: Array.from({length: 135}, () => paper), sounds: [], overlays}), 'utf8');
     const media = await startMediaServer(temp);
     try {
       const filmProps = buildExplainerProps(
@@ -627,6 +627,42 @@ describe('Erklaerfilm mit Rahmenkarten', () => {
     await free(end);
   });
 
+  it('lässt bei einer gesprochenen Leitfrage jede Zeile auf ihrem Bild steigen, mit Untertitel und ohne Fortschritt', async () => {
+    // Zeile 1 steigt ab Bild 5, Zeile 2 ab Bild 56, der Marker an „trägt“ wächst ab Bild 80. Die Bilder der Szenendatei
+    // werden nicht geholt: Die Adresse dient nur der Stimme.
+    const words = [['Wo', 0.3, 0.5], ['steht', 0.5, 0.8], ['die', 0.8, 0.9], ['Brücke,', 0.9, 1.4], ['und', 2.0, 2.2], ['wer', 2.2, 2.4], ['trägt', 2.4, 2.8], ['sie?', 2.8, 3.0]] as const;
+    const lines = ['Wo steht die Brücke,', 'und wer *trägt* sie?'];
+    const films = new Map([
+      [
+        'szenen/l.szene.json',
+        {
+          src: 'http://127.0.0.1:1/unbenutzt.szene.json',
+          frames: 150,
+          words: words.map(([text, startSec, endSec]) => ({text, startSec, endSec})),
+          card: {kind: 'leitfrage' as const, lines, lineFrames: [5, 56], markerFrame: 80},
+        },
+      ],
+    ]);
+    const spoken = {...card('L', 1, {kind: 'leitfrage', lines}), sceneFile: 'szenen/l.szene.json'};
+    const cardProps = buildExplainerProps('Probe', [spoken], DEFAULT_EXPLAINER_DESIGN, 30, films);
+    const [early, first, both, marked] = await stills(cardProps, [2, 30, 75, 110]);
+    // Zwei Zeilen zu 96 px mittig über der Freizone: Zeile 1 etwa von y 373 bis 480, Zeile 2 bis 588.
+    const line1 = {x: 120, y: 385, width: 1200, height: 85};
+    const line2 = {x: 120, y: 492, width: 1200, height: 85};
+    const caption = {x: 120, y: 890, width: 1680, height: 160};
+    expect((await readRegion(early, line1)).filter(isDark).length).toBe(0);
+    expect((await readRegion(early, caption)).filter(isDark).length).toBe(0);
+    expect((await readRegion(first, line1)).filter(isDark).length).toBeGreaterThan(3000);
+    expect((await readRegion(first, line2)).filter(isDark).length).toBe(0);
+    // Der Untertitel steht wie in jeder Szene mit Stimme.
+    expect((await readRegion(first, caption)).filter(isDark).length).toBeGreaterThan(500);
+    expect((await readRegion(both, line2)).filter(isDark).length).toBeGreaterThan(3000);
+    expect((await readRegion(both, line2)).filter(isSignal).length).toBe(0);
+    expect((await readRegion(marked, line2)).filter(isSignal).length).toBeGreaterThan(2000);
+    // Keine Linie des Fortschritts bei y 820.
+    expect((await readRegion(marked, {x: 120, y: 819, width: 1680, height: 3})).filter(isDark).length).toBe(0);
+  });
+
   it('zeigt im Abspann die Wortmarke aus der Datei, darunter den Claim, und das Grün trägt die Wortmarke', async () => {
     const cardProps = buildExplainerProps('Probe', [card('A', 4, {kind: 'abspann', lines: ['beispiel.de', 'Weiter mit Teil 2 · Bauen'], image: 'w.svg'})], DEFAULT_EXPLAINER_DESIGN, 30, new Map(), new Map([['w.svg', wordmark]]));
     const [early, end] = await stills(cardProps, [2, 119]);
@@ -835,6 +871,38 @@ describe('renderExplainer mit Stimme', () => {
     // Die Aufnahme bleibt, wie sie war: nur gelesen, nichts kopiert.
     expect((await fingerprintFile(recording)).sha256).toBe(before.sha256);
     expect(await fs.readdir(path.join(folder, 'vertonung'))).toEqual(['clip-01_s01.wav']);
+  });
+
+  it('spricht eine Leitfrage aus der Szenenliste mit Stimme und Takt aus ihrer Szenendatei', async () => {
+    // Szene ohne Bühne: 135 Bilder leeres Papier, die Aufnahme als ein Stück, Zeile 1 steigt ab Bild 5, Zeile 2 ab Bild 56.
+    const paper = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"><rect width="1920" height="1080" fill="#FFFEE5"/></svg>';
+    const cardFile = {
+      scene: 'leitfrage',
+      fps: 30,
+      width: 1920,
+      height: 1080,
+      frames: Array.from({length: 135}, () => paper),
+      sounds: [],
+      voice: [{file: '../vertonung/clip-01_s01.wav', fromSec: 0, toSec: 3, frame: 0}],
+      words: [
+        {text: 'Wo', startSec: 0.3, endSec: 0.6},
+        {text: 'steht', startSec: 0.6, endSec: 1.3},
+        {text: 'die', startSec: 2.0, endSec: 2.3},
+        {text: 'Brücke?', startSec: 2.3, endSec: 2.8},
+      ],
+      card: {kind: 'leitfrage', lines: ['Wo steht', 'die *Brücke*?'], lineFrames: [5, 56], markerFrame: 80},
+    };
+    await fs.writeFile(path.join(folder, 'szenen', 'leitfrage.szene.json'), JSON.stringify(cardFile), 'utf8');
+    const cardList = path.join(folder, 'leitfrage_szenenliste.tsv');
+    await fs.writeFile(cardList, 'szene\tabschnitt\tdauer_geplant_s\tbild\tanimation\tinhalt\tszenendatei\tkarte\nL\tLeitfrage\t1\t\t\tWo steht | die *Brücke*?\tszenen/leitfrage.szene.json\tleitfrage\n', 'utf8');
+    const result = await renderExplainer({root, config: await loadStudioConfig(root), sceneList: cardList, draft: true});
+    expect([result.frameCards, result.drawnScenes, result.voicePieces, result.durationSec]).toEqual([1, 0, 1, 4.5]);
+    const saved = JSON.parse(await fs.readFile(result.props, 'utf8')) as ExplainerProps;
+    expect(saved.scenes[0].cardFrames).toEqual([5, 56, 80]);
+    expect(saved.scenes[0].captions.map((caption) => caption.text)).toEqual(['Wo steht die Brücke?']);
+    // Die Stimme liegt auf der Karte: Der erste „Satz“ der Aufnahme ist zu hören.
+    const samples = await readMonoSamples(result.output);
+    expect(toneLevel(samples, 0.4, 1.2, 440)).toBeGreaterThan(toneLevel(samples, 1.5, 1.9, 440) * 10);
   });
 
   it('bricht vor dem Rendern ab, wenn eine Aufnahme fehlt', async () => {

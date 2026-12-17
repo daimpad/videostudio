@@ -1550,3 +1550,28 @@ Geprüft in einer Linux-Umgebung:
 Die vier gescheiterten Tests scheitern auf `main` genauso und liegen an der Umgebung: zwei brauchen FFmpeg 7 (`-/af`, die Umgebung hat 6.1), dazu die Umgebungsprüfung und die Prüfung der Netzwerkadressen der Oberfläche.
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner.
+
+### Nachtrag zu Phase 8: Gesprochene Rahmenkarten, umgesetzt am 17. Dezember 2026
+
+Nach einem Prototyp mit zwei Probefilmen (mit und ohne Untertitel) können Leitfrage und Zusammenfassung gesprochen werden. Titel und Abspann bleiben still. Entschieden am 17. Dezember 2026: Untertitel stehen wie in jeder Szene (im Bild und in der SRT-Datei), und der Sprechertext beginnt mit der Frage oder dem ersten Punkt (die Prüfung dafür liegt in build-kamera des CI).
+
+- Szenenliste: Eine Zeile mit `karte` `leitfrage` oder `zusammenfassung` darf eine `szenendatei` nennen. Titel und Abspann mit Szenendatei sind ein Fehler.
+- Szenendatei: Das Feld `card` (`explainerSpokenCardSchema`) nennt Art, Zeilen und das Bild, ab dem jede Bewegung beginnt (`lineFrames`, `sheetFrame`, `markerFrame`). build-kamera des CI rechnet sie aus den Wortzeiten. `spokenCardIssues` prüft die Zeilen wie bei einer stillen Karte, je Zeile ein Bild, Zeilen von oben nach unten, das Blatt nur bei der Zusammenfassung, den Marker nur mit einem Wort zwischen Sternchen und frühestens 24 Bilder nach seiner Zeile, zwischen zwei Bewegungen mindestens 24 Bilder, danach 33 Bilder Stand; dazu Stimme Pflicht, keine Einblendungen.
+- Film: `placeSpokenCard` verlangt dieselbe Art und dieselben Zeilen in Liste und Szenendatei, nimmt Länge und Stimme aus der Szenendatei und die Untertitel aus den Wortzeiten. `cardFrames` hält den Beginn der Bewegungen in der Folge von `frameCardMovements`, `FrameCard` nimmt sie statt des festen Takts und zeichnet den Untertitel darüber. Eine Szenendatei mit Karte an einer Zeile ohne `karte` ist ein Fehler. Gezählt wird eine gesprochene Karte als Rahmenkarte, nicht als gezeichnete Szene.
+- Tests:
+  - Nach dem Abgleich mit dem Nachtrag zur Untertiteldatei: Die Untertitel einer gesprochenen Karte stehen auch in der SRT-Datei (`explainerSrtCues`, im Unit-Fall zu den Props geprüft).
+  - `tests/unit/explainer.test.ts`: 9 neue Fälle (Szenendatei mit Karte, Fehler zu Zeilen, Blatt und Marker, Takt, Länge, Stimme und Einblendungen, Lesen der Szenenliste, Props mit Bildern der Bewegungen und Untertiteln, Zusammenfassung, Abgleich von Liste und Szenendatei); ein vorhandener Fall bekam die neue Meldung für Titel und Abspann. Alle 9 schlugen vor dem Code fehl.
+  - `tests/render/explainer.test.ts`: 2 neue Fälle (Kontrollbilder einer gesprochenen Leitfrage: Zeilen auf ihren Bildern, Marker, Untertitel, kein Fortschritt; Film aus der Szenenliste mit Stimme und Takt aus der Szenendatei). Der erste schlug mit festem Takt fehl.
+
+Geprüft in einer Linux-Umgebung:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 156 von 156 |
+| Python-Tests | 31 von 31 |
+| Unit- und Integrationstests | 1386 bestanden, 1 übersprungen, 3 gescheitert |
+
+Die drei gescheiterten Tests sind dieselben wie im vorigen Nachtrag und liegen an der Umgebung.
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner.

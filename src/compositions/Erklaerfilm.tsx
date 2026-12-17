@@ -237,10 +237,12 @@ const WORDMARK_WIDTH = 560;
 /**
  * Rahmenkarte: Titel, Leitfrage, Zusammenfassung oder Abspann. Jede Zeile kommt mit einer eigenen Bewegung, eins nach dem
  * anderen mit kurzer Pause, zuletzt wächst der Marker. Alles steht mittig in der freien Fläche über den Untertiteln.
+ * Eine gesprochene Karte nennt den Beginn jeder Bewegung selbst (`cardFrames`): Jede Zeile steigt mit ihrem Stichwort.
  */
 const FrameCard: React.FC<{scene: PlacedScene; card: NonNullable<PlacedScene['frameCard']>; design: ExplainerDesign}> = ({scene, card, design}) => {
   const frame = useCurrentFrame();
-  const move = (index: number) => interpolate(frame, [frameCardMoveStart(index), frameCardMoveStart(index) + ENTER_FRAMES], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: HOUSE_EASING});
+  const startOf = (index: number) => scene.cardFrames?.[index] ?? frameCardMoveStart(index);
+  const move = (index: number) => interpolate(frame, [startOf(index), startOf(index) + ENTER_FRAMES], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: HOUSE_EASING});
   const {colors, fonts} = design;
   const middle = (TOP + FREIZONE_TOP) / 2;
   const centered: React.CSSProperties = {position: 'absolute', left: MARGIN_X, right: MARGIN_X, top: middle, transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column'};
@@ -765,7 +767,7 @@ const SceneFilm: React.FC<{scene: PlacedScene; film: ExplainerFilm; design: Expl
 
 /**
  * Fortschritt: Linie über den ganzen Film oberhalb der Freizone, Marker für die laufende Szene, Uhr und Titel oben rechts.
- * Nur über Tafeln: In einer gezeichneten Szene und auf einer Kapitelkarte gehört das Bild ihr allein.
+ * Nur über Tafeln: In einer gezeichneten Szene, auf einer Kapitel- und einer Rahmenkarte gehört das Bild ihr allein.
  */
 const Progress: React.FC<{props: ExplainerProps}> = ({props}) => {
   const frame = useCurrentFrame();
@@ -812,7 +814,11 @@ export const Erklaerfilm: React.FC<ExplainerProps> = (props) => {
       {scenes.map((scene) => (
         <Sequence key={`${scene.id}-${scene.startFrame}`} from={scene.startFrame} durationInFrames={scene.frames} name={`Szene ${scene.id}`}>
           {scene.frameCard ? (
-            <FrameCard scene={scene} card={scene.frameCard} design={props.design} />
+            <AbsoluteFill>
+              <FrameCard scene={scene} card={scene.frameCard} design={props.design} />
+              {/* Nur eine gesprochene Karte hat Untertitel, wie jede Szene mit Stimme. */}
+              <Caption scene={scene} design={props.design} />
+            </AbsoluteFill>
           ) : scene.chapterCard ? (
             <ChapterCard card={scene.chapterCard} design={props.design} />
           ) : scene.film ? (
