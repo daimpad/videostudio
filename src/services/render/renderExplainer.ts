@@ -55,7 +55,7 @@ export interface ExplainerResult {
   scenes: number;
   /** Davon gezeichnete Szenen. */
   drawnScenes: number;
-  /** Davon Rahmenkarten: Titel, Leitfrage, Zusammenfassung, Abspann. */
+  /** Davon Rahmenkarten: Titel, Leitfrage, Zusammenfassung, Abspann, still oder gesprochen. */
   frameCards: number;
   /** Kapitelkarten vor den Szenen. */
   chapterCards: number;
@@ -413,7 +413,8 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
     if (sources.sceneFiles.size > 0 || frameImages.length > 0) {
       media = await startMediaServer(root);
       for (const [name, file] of sources.sceneFiles) {
-        films.set(name, {src: media.fileUrl(file.path), frames: file.data.frames.length, ...(file.data.words ? {words: file.data.words} : {})});
+        const {words, card} = file.data;
+        films.set(name, {src: media.fileUrl(file.path), frames: file.data.frames.length, ...(words ? {words} : {}), ...(card ? {card} : {})});
       }
       for (const image of frameImages) images.set(image.name, media.fileUrl(image.file));
     }
@@ -572,7 +573,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       report: reportFile,
       durationSec: props.durationInFrames / fps,
       scenes: props.scenes.filter((scene) => scene.chapterCard === undefined).length,
-      drawnScenes: props.scenes.filter((scene) => scene.film !== undefined).length,
+      drawnScenes: props.scenes.filter((scene) => scene.film !== undefined && scene.frameCard === undefined).length,
       frameCards: props.scenes.filter((scene) => scene.frameCard !== undefined).length,
       chapterCards: props.scenes.filter((scene) => scene.chapterCard !== undefined).length,
       sounds: placed.length,

@@ -592,6 +592,76 @@ export function overlayMarkerStart(overlay: ExplainerOverlay): number | null {
 }
 
 /**
+ * Gesprochene Rahmenkarte einer Szenendatei: Leitfrage oder Zusammenfassung, die der Sprecher spricht. Die Szene hat keine
+ * Bühne, ihre Bilder sind leeres Papier, die Karte zeichnet das Studio wie eine stille. build-kamera des CI rechnet aus den
+ * Wortzeiten, ab welchem Bild jede Bewegung beginnt: Jede Zeile steigt mit ihrem Stichwort, der Marker wächst nach seiner
+ * Zeile, das Blatt der Zusammenfassung öffnet sich mit dem Schnitt (VIDEO.md des CI, Abschnitt 6).
+ */
+export const explainerSpokenCardSchema = z.strictObject({
+  kind: z.enum(['leitfrage', 'zusammenfassung']),
+  /** Zeilen wie in der Spalte inhalt der Szenenliste, ein Wort zwischen Sternchen trägt den Marker. */
+  lines: z.array(z.string().min(1).max(80)).min(1),
+  /** Bild, ab dem jede Zeile steigt. */
+  lineFrames: z.array(z.number().int().min(0)).min(1),
+  /** Bild, ab dem sich das Blatt der Zusammenfassung öffnet. */
+  sheetFrame: z.number().int().min(0).optional(),
+  /** Bild, ab dem der Marker wächst, wenn ein Wort ihn trägt. */
+  markerFrame: z.number().int().min(0).optional(),
+});
+export type ExplainerSpokenCard = z.infer<typeof explainerSpokenCardSchema>;
+
+/** Mindestabstand zweier Bewegungen einer Rahmenkarte: eine Bewegung und der Stand dazwischen. */
+const FRAME_CARD_STEP_FRAMES = FRAME_CARD_MOVE_FRAMES + FRAME_CARD_PAUSE_FRAMES;
+
+/** Was an einer gesprochenen Rahmenkarte nicht stimmt, als Meldungen in der Sprache der Szenenliste. */
+function spokenCardIssues(card: ExplainerSpokenCard, frameCount: number): string[] {
+  const issues: string[] = [];
+  const asCard = explainerFrameCardSchema.safeParse({kind: card.kind, lines: card.lines});
+  if (!asCard.success) issues.push(...asCard.error.issues.map((issue) => issue.message));
+  const name = FRAME_CARD_NAMES[card.kind];
+  if (card.lineFrames.length !== card.lines.length) {
+    const count = card.lineFrames.length === 1 ? '1 Bild' : `${card.lineFrames.length} Bilder`;
+    issues.push(`Die Karte hat ${card.lines.length} Zeilen und ${count} in lineFrames: Jede Zeile braucht das Bild, ab dem sie steigt.`);
+    return issues;
+  }
+  if (card.kind === 'zusammenfassung' && card.sheetFrame === undefined) issues.push('Die Zusammenfassung steht auf einem Blatt: sheetFrame nennt das Bild, ab dem es sich öffnet.');
+  if (card.kind === 'leitfrage' && card.sheetFrame !== undefined) issues.push(`Die ${name} hat kein Blatt, sheetFrame entfällt.`);
+  const markedLine = card.lines.findIndex((line) => /\*[^*]+\*/.test(line));
+  if (markedLine >= 0 && card.markerFrame === undefined) issues.push('Ein Wort der Karte trägt den Marker: markerFrame nennt das Bild, ab dem er wächst.');
+  if (markedLine < 0 && card.markerFrame !== undefined) issues.push('Kein Wort der Karte trägt den Marker (*Wort*), markerFrame entfällt.');
+  card.lineFrames.forEach((frame, index) => {
+    if (index > 0 && frame < card.lineFrames[index - 1]) {
+      issues.push(`Zeile ${index + 1} steigt auf Bild ${frame}, vor Zeile ${index} (Bild ${card.lineFrames[index - 1]}): Die Zeilen steigen von oben nach unten.`);
+    }
+  });
+  if (markedLine >= 0 && card.markerFrame !== undefined && card.markerFrame < card.lineFrames[markedLine] + FRAME_CARD_STEP_FRAMES) {
+    issues.push(`Der Marker wächst auf Bild ${card.markerFrame}, frühestens ${FRAME_CARD_STEP_FRAMES} Bilder nach seiner Zeile (Bild ${card.lineFrames[markedLine] + FRAME_CARD_STEP_FRAMES}).`);
+  }
+  // Alle Bewegungen nach der Zeit: Zwischen zweien liegt immer eine Bewegung und der Stand, sonst liest die Prüfung fertiger Videos sie als eine.
+  const moves = [
+    ...(card.sheetFrame !== undefined ? [{subject: 'Das Blatt', object: 'dem Blatt', frame: card.sheetFrame}] : []),
+    ...card.lineFrames.map((frame, index) => ({subject: `Zeile ${index + 1}`, object: `Zeile ${index + 1}`, frame})),
+    ...(card.markerFrame !== undefined ? [{subject: 'Der Marker', object: 'dem Marker', frame: card.markerFrame}] : []),
+  ].sort((a, b) => a.frame - b.frame);
+  moves.forEach((move, index) => {
+    const before = moves[index - 1];
+    if (before && move.frame - before.frame < FRAME_CARD_STEP_FRAMES) {
+      issues.push(
+        `${move.subject} beginnt auf Bild ${move.frame}, nur ${move.frame - before.frame} Bilder nach ${before.object}: ` +
+          `Zwischen zwei Bewegungen liegen ${FRAME_CARD_MOVE_FRAMES} Bilder Bewegung und ${FRAME_CARD_PAUSE_FRAMES} Bilder Stand.`,
+      );
+    }
+  });
+  const lastEnd = Math.max(...moves.map((move) => move.frame)) + FRAME_CARD_MOVE_FRAMES;
+  if (lastEnd > frameCount) {
+    issues.push(`Die Karte bewegt sich bis Bild ${lastEnd}, die Szene hat aber nur ${frameCount} Bilder.`);
+  } else if (frameCount - lastEnd < SCENE_END_STILL_FRAMES) {
+    issues.push(`Nach der letzten Bewegung (bis Bild ${lastEnd}) steht die Karte ${frameCount - lastEnd} Bilder, nötig sind ${SCENE_END_STILL_FRAMES} wie am Ende jeder Szene.`);
+  }
+  return issues;
+}
+
+/**
  * Szenendatei: alle Bilder einer gezeichneten Szene als SVG und ihre Klänge. Sie entsteht außerhalb des Studios
  * aus der Szenenbeschreibung (Bühne, Figuren, Dinge, Kamera) und wird hier nur gelesen. Hat die Szene eine Stimme,
  * nennt sie die Stücke der Aufnahme mit dem Bild, auf dem jedes einsetzt, und die Zeiten der gesprochenen Wörter.
@@ -613,6 +683,8 @@ export const explainerSceneFileSchema = z
     words: z.array(explainerWordSchema).optional(),
     /** Einblendungen über den Bildern, in der Reihenfolge ihres Erscheinens. */
     overlays: z.array(explainerOverlaySchema).optional(),
+    /** Gesprochene Rahmenkarte: Die Szene zeigt sie statt ihrer Bilder. */
+    card: explainerSpokenCardSchema.optional(),
   })
   .superRefine((file, context) => {
     const lengthSec = file.frames.length / EXPLAINER_FORMAT.fps;
@@ -673,6 +745,13 @@ export const explainerSceneFileSchema = z
         context.addIssue({code: 'custom', path, message: `Die Wörter stehen nicht in der Reihenfolge, in der sie gesprochen werden („${words[index - 1].text}“ vor „${word.text}“).`});
       }
     });
+    if (file.card) {
+      for (const message of spokenCardIssues(file.card, file.frames.length)) context.addIssue({code: 'custom', path: ['card'], message});
+      if (voice.length === 0) {
+        context.addIssue({code: 'custom', path: ['card'], message: 'Eine gesprochene Rahmenkarte braucht die Stimme. Eine stille Karte steht nur in der Szenenliste (Spalte karte).'});
+      }
+      if ((file.overlays ?? []).length > 0) context.addIssue({code: 'custom', path: ['overlays'], message: 'Eine Rahmenkarte ist das ganze Bild, ohne Einblendungen.'});
+    }
   });
 export type ExplainerSceneFile = z.infer<typeof explainerSceneFileSchema>;
 
@@ -690,6 +769,8 @@ export type ExplainerFilm = z.infer<typeof explainerFilmSchema>;
 /** Was der Film zu einer geladenen Szenendatei braucht: wo er die Bilder abholt und, bei einer Szene mit Stimme, die Wortzeiten für die Untertitel. */
 export interface ExplainerFilmSource extends ExplainerFilm {
   words?: readonly ExplainerWord[];
+  /** Gesprochene Rahmenkarte der Szene. */
+  card?: ExplainerSpokenCard;
 }
 
 export const captionChunkSchema = z.strictObject({text: z.string().min(1), from: z.number().int().min(0), to: z.number().int().min(1)});
@@ -709,6 +790,11 @@ export const placedSceneSchema = z.strictObject({
   chapterCard: explainerChapterSchema.optional(),
   /** Adresse der Wortmarke eines Abspanns. */
   frameImageSrc: z.string().min(1).optional(),
+  /**
+   * Gesprochene Rahmenkarte: Bild, ab dem jede ihrer Bewegungen beginnt, in der Folge von frameCardMovements (Blatt, Zeilen,
+   * Marker). Ohne sie folgen die Bewegungen einer stillen Karte im festen Takt.
+   */
+  cardFrames: z.array(z.number().int().min(0)).optional(),
 });
 export type PlacedScene = z.infer<typeof placedSceneSchema>;
 
@@ -785,7 +871,10 @@ function parseFrameCard(
   if (!(FRAME_CARD_KINDS as readonly string[]).includes(kind)) {
     throw new Error(`Szene ${sceneId}: In der Spalte karte steht „${kind}“. Möglich sind titel, leitfrage, zusammenfassung und abspann.`);
   }
-  if (sceneFile) throw new Error(`Szene ${sceneId}: Eine Rahmenkarte steht für sich und hat keine Szenendatei. Die Spalte szenendatei bleibt dort leer.`);
+  // Leitfrage und Zusammenfassung können gesprochen werden, dann nennt die Szenendatei Stimme und Takt.
+  if (sceneFile && (kind === 'titel' || kind === 'abspann')) {
+    throw new Error(`Szene ${sceneId}: Titel und Abspann bleiben still und haben keine Szenendatei. Die Spalte szenendatei bleibt dort leer.`);
+  }
   const lines = column(cells, 'inhalt').split('|').map((line) => line.trim()).filter(Boolean);
   const parsed = explainerFrameCardSchema.safeParse({kind, lines, ...(sound ? {sound} : {}), ...(image ? {image} : {})});
   if (!parsed.success) throw new Error(`Szene ${sceneId}: ${parsed.error.issues.map((issue) => issue.message).join(' ')}`);
@@ -961,6 +1050,11 @@ export function buildExplainerProps(
       });
       startFrame += CHAPTER_CARD_FRAMES;
     }
+    if (scene.frameCard && scene.sceneFile !== undefined) {
+      placed.push(placeSpokenCard(scene, scene.frameCard, scene.sceneFile, startFrame, films, fps, design));
+      startFrame += placed[placed.length - 1].frames;
+      continue;
+    }
     if (scene.frameCard) {
       const frames = Math.max(1, Math.round(scene.durationSec * fps));
       const needed = frameCardMinFrames(scene.frameCard);
@@ -982,6 +1076,9 @@ export function buildExplainerProps(
     if (scene.sceneFile !== undefined && source === undefined) {
       throw new Error(`Szene ${scene.id}: Die Szenendatei ${scene.sceneFile} wurde nicht geladen.`);
     }
+    if (source?.card) {
+      throw new Error(`Szene ${scene.id}: Die Szenendatei ${scene.sceneFile} ist eine gesprochene Rahmenkarte. In der Spalte karte steht dann leitfrage oder zusammenfassung.`);
+    }
     const film = source ? {src: source.src, frames: source.frames} : undefined;
     const frames = film ? film.frames : Math.max(1, Math.round(scene.durationSec * fps));
     const captions =
@@ -992,6 +1089,37 @@ export function buildExplainerProps(
     startFrame += frames;
   }
   return explainerPropsSchema.parse({title, durationInFrames: startFrame, design, scenes: placed});
+}
+
+/**
+ * Setzt eine gesprochene Rahmenkarte ein: Länge, Stimme und den Beginn jeder Bewegung aus der Szenendatei, die Untertitel aus
+ * den Wortzeiten wie in jeder Szene. Die Szenendatei steht als `film` da, damit ihre Stimme ihren Platz bekommt; gezeichnet
+ * wird die Karte, nicht die Bilder der Szene.
+ */
+function placeSpokenCard(
+  scene: Omit<ExplainerScene, 'chapter'>,
+  frameCard: ExplainerFrameCard,
+  sceneFile: string,
+  startFrame: number,
+  films: ReadonlyMap<string, ExplainerFilmSource>,
+  fps: number,
+  design: ExplainerDesign,
+): PlacedScene {
+  const source = films.get(sceneFile);
+  if (source === undefined) throw new Error(`Szene ${scene.id}: Die Szenendatei ${sceneFile} wurde nicht geladen.`);
+  const card = source.card;
+  if (card === undefined) {
+    throw new Error(`Szene ${scene.id}: Die Szenendatei ${sceneFile} hat keine Karte (card). Eine gesprochene Rahmenkarte entsteht mit build-kamera des CI aus einer Szene mit karte.`);
+  }
+  if (card.kind !== frameCard.kind || card.lines.join(' | ') !== frameCard.lines.join(' | ')) {
+    throw new Error(
+      `Szene ${scene.id}: Die Karte in der Szenenliste und in der Szenendatei ${sceneFile} unterscheidet sich: ` +
+        `${frameCard.kind} „${frameCard.lines.join(' | ')}“ gegen ${card.kind} „${card.lines.join(' | ')}“.`,
+    );
+  }
+  const cardFrames = [...(card.sheetFrame !== undefined ? [card.sheetFrame] : []), ...card.lineFrames, ...(card.markerFrame !== undefined ? [card.markerFrame] : [])];
+  const captions = source.words !== undefined && source.words.length > 0 ? captionsFromWords(source.words, source.frames, fps, design.captionCharsPerLine) : [];
+  return {...scene, startFrame, frames: source.frames, captions, film: {src: source.src, frames: source.frames}, cardFrames};
 }
 
 /**
