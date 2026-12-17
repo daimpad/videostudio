@@ -209,3 +209,33 @@ describe('Medienserver', () => {
     await expect(rawRequest(url)).rejects.toThrow();
   });
 });
+
+describe('Medienserver: einzeln freigegebene Dateien', () => {
+  it('liefert eine freigegebene Datei von außerhalb der Projekte als JSON aus und sonst nichts aus ihrem Ordner', async () => {
+    const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'videostudio szenen ü-'));
+    const file = path.join(outside, 'Brücke 1.szene.json');
+    await fs.writeFile(file, '{"frames": []}');
+    await fs.writeFile(path.join(outside, 'nachbar.json'), '{"geheim": true}');
+    try {
+      const url = server.fileUrl(file);
+      expect(url.startsWith(server.origin)).toBe(true);
+      const response = await rawRequest(url);
+      expect(response.status).toBe(200);
+      expect(response.headers['content-type']).toMatch(/^application\/json/);
+      expect(response.body.toString('utf8')).toBe('{"frames": []}');
+      // Dieselbe Datei bekommt dieselbe Adresse.
+      expect(server.fileUrl(file)).toBe(url);
+      // Unter derselben Nummer gibt es nur genau diese Datei, unter anderen Nummern nichts.
+      expect((await rawRequest(url.replace(/[^/]+$/, 'nachbar.json'))).status).toBe(404);
+      expect((await rawRequest(url.replace(/\/dateien\/\d+\//, '/dateien/99/'))).status).toBe(404);
+      // Ohne Kennwort gibt es auch diese Datei nicht.
+      expect((await rawRequest(`${server.origin}${new URL(url).pathname.replace(/^\/[^/]+/, '/falsch')}`)).status).toBe(404);
+    } finally {
+      await fs.rm(outside, {recursive: true, force: true});
+    }
+  });
+
+  it('nimmt nur absolute Pfade an', () => {
+    expect(() => server.fileUrl('relativ/szene.json')).toThrow(/absolut/);
+  });
+});

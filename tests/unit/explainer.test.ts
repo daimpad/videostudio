@@ -5,7 +5,9 @@ import {
   captionAt,
   captionLines,
   DEFAULT_EXPLAINER_DESIGN,
+  parseSceneFile,
   parseSceneList,
+  placeExplainerSounds,
   sceneAtFrame,
   splitCaptions,
   type ExplainerScene,
@@ -151,5 +153,121 @@ describe('sceneTextPath', () => {
     const base = path.resolve('szenen');
     expect(() => sceneTextPath(base, '../geheim.txt')).toThrow(/außerhalb/);
     expect(() => sceneTextPath(base, path.resolve('/tmp/x.txt'))).toThrow(/außerhalb/);
+  });
+});
+
+/** Ein gezeichnetes Bild der Szene: ein schwarzes Quadrat an der Stelle x. */
+function svgFrame(x: number): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"><rect x="${x}" y="300" width="200" height="200" fill="#000000"/></svg>`;
+}
+
+function sceneFile(frames: number, sounds: {frame: number; id: string; file: string; levelDb: number}[] = []) {
+  return {scene: 'bruecke', fps: 30, width: 1920, height: 1080, frames: Array.from({length: frames}, (_, index) => svgFrame(100 + index)), sounds};
+}
+
+describe('Spalte szenendatei', () => {
+  it('liest die Szenendatei einer Zeile und lässt Zeilen ohne sie Tafeln', () => {
+    const tsv = [`${HEADER}\tszenendatei`, '1\tEinstieg\t20\t9\t4.0\tBrücke\tZeichnen\tAnkunft\t\tszenen/bruecke.szene.json', '2\tAbspann\t10\t0\t\tKennung\tAbblende\tAbspann\t\t'].join('\n');
+    const scenes = parseSceneList(tsv, () => null);
+    expect(scenes[0].sceneFile).toBe('szenen/bruecke.szene.json');
+    expect('sceneFile' in scenes[1]).toBe(false);
+  });
+});
+
+describe('parseSceneFile', () => {
+  it('nimmt eine gültige Szenendatei an', () => {
+    const parsed = parseSceneFile(sceneFile(3, [{frame: 2, id: 'ui_confirm', file: '../klang/ui_confirm.mp3', levelDb: -12}]), 'bruecke.szene.json');
+    expect(parsed.frames).toHaveLength(3);
+    expect(parsed.sounds[0].id).toBe('ui_confirm');
+  });
+
+  it('weist einen Klang hinter dem letzten Bild mit Datei und Kennung ab', () => {
+    expect(() => parseSceneFile(sceneFile(3, [{frame: 3, id: 'ui_confirm', file: 'ui_confirm.mp3', levelDb: -12}]), 'bruecke.szene.json')).toThrow(
+      /bruecke\.szene\.json.*ui_confirm.*Bild 3.*3 Bilder/,
+    );
+  });
+
+  it('weist ein anderes Format und Bilder ohne SVG ab', () => {
+    expect(() => parseSceneFile({...sceneFile(1), width: 1080, height: 1920}, 'hoch.szene.json')).toThrow(/hoch\.szene\.json/);
+    expect(() => parseSceneFile({...sceneFile(1), frames: ['<g/>']}, 'roh.szene.json')).toThrow(/SVG/);
+    expect(() => parseSceneFile({...sceneFile(1), frames: []}, 'leer.szene.json')).toThrow(/leer\.szene\.json/);
+  });
+});
+
+describe('buildExplainerProps mit gezeichneten Szenen', () => {
+  const tafel = scene('1', 1);
+  const gezeichnet: ExplainerScene = {...scene('2', 5, 'Erika Beispiel zeigt auf die Tafel.'), sceneFile: 'szenen/bruecke.szene.json'};
+
+  it('nimmt die Länge aus der Szenendatei und nicht aus der geplanten Dauer', () => {
+    const films = new Map([['szenen/bruecke.szene.json', {src: 'http://127.0.0.1:1/x/bruecke.szene.json', frames: 45}]]);
+    const props = buildExplainerProps('Probe', [tafel, gezeichnet], DEFAULT_EXPLAINER_DESIGN, 30, films);
+    expect(props.scenes.map((s) => [s.startFrame, s.frames])).toEqual([[0, 30], [30, 45]]);
+    expect(props.scenes[1].film).toEqual({src: 'http://127.0.0.1:1/x/bruecke.szene.json', frames: 45});
+    expect('film' in props.scenes[0]).toBe(false);
+    expect(props.scenes[1].captions.at(-1)?.to).toBe(45);
+    expect(props.durationInFrames).toBe(75);
+  });
+
+  it('bricht ab, wenn eine Szenendatei nicht geladen wurde', () => {
+    expect(() => buildExplainerProps('Probe', [gezeichnet])).toThrow(/Szene 2.*szenen\/bruecke\.szene\.json/);
+  });
+});
+
+describe('placeExplainerSounds', () => {
+  it('legt jeden Klang auf das Bild im Film und ordnet nach der Zeit', () => {
+    const files: Record<string, {frame: number; id: string; file: string; levelDb: number}[]> = {
+      'a.szene.json': [
+        {frame: 20, id: 'ui_confirm', file: 'klang/ui_confirm.mp3', levelDb: -12},
+        {frame: 5, id: 'comm_keypoint', file: 'klang/comm_keypoint.mp3', levelDb: -8},
+      ],
+      'b.szene.json': [{frame: 0, id: 'ui_confirm', file: 'klang/ui_confirm.mp3', levelDb: -12}],
+    };
+    const films = new Map([
+      ['a.szene.json', {src: 'http://127.0.0.1:1/a', frames: 40}],
+      ['b.szene.json', {src: 'http://127.0.0.1:1/b', frames: 10}],
+    ]);
+    const props = buildExplainerProps(
+      'Probe',
+      [scene('1', 1), {...scene('2', 9), sceneFile: 'a.szene.json'}, {...scene('3', 9), sceneFile: 'b.szene.json'}],
+      DEFAULT_EXPLAINER_DESIGN,
+      30,
+      films,
+    );
+    const placed = placeExplainerSounds(props, (file) => files[file]);
+    expect(placed.map((sound) => [sound.sceneId, sound.id, sound.startFrame, sound.sceneFile])).toEqual([
+      ['2', 'comm_keypoint', 35, 'a.szene.json'],
+      ['2', 'ui_confirm', 50, 'a.szene.json'],
+      ['3', 'ui_confirm', 70, 'b.szene.json'],
+    ]);
+    expect(placed[0]).toMatchObject({file: 'klang/comm_keypoint.mp3', levelDb: -8});
+  });
+});
+
+describe('explainerSoundTracks', () => {
+  it('setzt den Klang relativ zur Stimme und lässt ihn höchstens bis zum Ende des Films laufen', async () => {
+    const {explainerSoundTracks} = await import('../../src/services/render/renderExplainer');
+    const tracks = explainerSoundTracks(
+      [
+        {sceneId: '2', sceneFile: 'a.szene.json', id: 'comm_keypoint', file: 'k.mp3', startFrame: 30, levelDb: -8},
+        {sceneId: '2', sceneFile: 'a.szene.json', id: 'transition_chapter', file: 'u.mp3', startFrame: 75, levelDb: -12},
+      ],
+      (sound) => (sound.id === 'comm_keypoint' ? {path: '/bib/k.mp3', channels: 1, durationSec: 0.6, lufs: -20.8} : {path: '/bib/u.mp3', channels: 2, durationSec: 1.4, lufs: -20.4}),
+      -14,
+      90,
+      30,
+    );
+    // Ziel: Stimme -14 LUFS, Klang 8 dB darunter, also -22 LUFS. Die Datei hat -20,8, sie wird um 1,2 dB leiser.
+    expect(tracks[0]).toEqual({file: '/bib/k.mp3', channels: 1, startSec: 1, fromSec: 0, durationSec: 0.6, gainDb: -1.2, fadeInSec: 0, fadeOutSec: 0});
+    // Der zweite Klang beginnt 0,5 s vor dem Ende des Films und wird dort abgeschnitten.
+    expect(tracks[1]).toMatchObject({file: '/bib/u.mp3', channels: 2, startSec: 2.5, durationSec: 0.5, gainDb: -5.6});
+  });
+});
+
+describe('sceneFilePath', () => {
+  it('nimmt eine Szenendatei im Ordner der Szenenliste an und weist eine außerhalb ab', async () => {
+    const {sceneFilePath} = await import('../../src/services/render/renderExplainer');
+    const base = path.resolve('szenen');
+    expect(sceneFilePath(base, 'gezeichnet/bruecke.szene.json')).toBe(path.join(base, 'gezeichnet', 'bruecke.szene.json'));
+    expect(() => sceneFilePath(base, '../fremd.szene.json')).toThrow(/Szenendatei .*außerhalb/);
   });
 });

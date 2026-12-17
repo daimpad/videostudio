@@ -48,11 +48,13 @@ Schnitte bei render, still und preview:
                                          (bei render nur zusammen mit --draft)
   --uncut                                Ohne Schnitte, auch wenn ein Plan freigegeben ist
 
-Erklärfilm im Querformat (1920 x 1080, ohne Ton), Vorschau aus Szenenplan und Sprechertext:
+Erklärfilm im Querformat (1920 x 1080), Vorschau aus Szenenplan und Sprechertext:
   studio erklaer <szenenliste.tsv> [--name "Name"] [--draft]
                                          Eine Tafel je Szene, Sprechertext als Untertitel, Dauer aus dem Szenenplan.
-                                         Die Textdateien der Szenen liegen relativ zur Szenenliste. Ergebnis unter
-                                         output/<name>/, die Angaben dazu unter analysis/<name>/.
+                                         Nennt die Spalte szenendatei eine gezeichnete Szene, spielt der Film deren
+                                         Bilder und Klänge (Klänge direkt aus den genannten Dateien, ohne Kopie).
+                                         Text- und Szenendateien liegen relativ zur Szenenliste. Ergebnis unter
+                                         output/<name>/, Angaben und Bericht dazu unter analysis/<name>/.
 
 Montage aus mehreren Clips (die Clips bleiben Projekte, die Schnittliste steht in projects/<name>/montage.json):
 ${MONTAGE_USAGE}
@@ -427,7 +429,9 @@ async function commandExplainer(args: string[]): Promise<number> {
   const minutes = Math.floor(result.durationSec / 60);
   const seconds = Math.round(result.durationSec % 60);
   console.log(`Vorschau: ${result.output}`);
-  console.log(`${result.scenes} Szenen, ${minutes}:${String(seconds).padStart(2, '0')} Minuten. Angaben: ${result.props}`);
+  const drawn = result.drawnScenes > 0 ? ` (${result.drawnScenes} gezeichnet, ${result.sounds === 1 ? '1 Klang' : `${result.sounds} Klänge`})` : '';
+  console.log(`${result.scenes} Szenen${drawn}, ${minutes}:${String(seconds).padStart(2, '0')} Minuten. Angaben: ${result.props}`);
+  console.log(`Bericht: ${result.report}`);
   return 0;
 }
 

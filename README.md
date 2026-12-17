@@ -202,6 +202,7 @@ Alle Befehle laufen im Projektordner.
 | `montage check <montage>` | prüft nur: Grenzen in Wörtern, fehlende Clips, Bereiche außerhalb des Clips, fehlendes oder unlesbares Tonmaterial. Fehlercode 1, wenn ein Fehler dabei ist |
 | `montage approve <montage>` | gibt die Schnittliste frei. Erst danach entsteht ein fertiges Video |
 | `montage list` | zeigt alle Montagen mit dem Stand ihrer Freigabe |
+| `erklaer <szenenliste.tsv> [--name "<name>"] [--draft]` | Vorschau eines [Erklärfilms](#erklärfilm-aus-der-szenenliste) im Querformat nach `output/<name>/`: Tafeln, gezeichnete Szenen und deren Klänge |
 | `npm run studio` | öffnet das Remotion Studio ohne Projekt: Gestaltungsvorschau mit Beispieltext, ohne Video |
 
 `render`, `still` und `preview` kennen zwei Angaben zum Schnitt: `--cut-preview` zeigt die geplanten Schnitte als gekennzeichnete Vorschau, `--uncut` rendert ohne Schnitte. Was ohne Angabe gilt, steht unter [Schnittplan](#schnittplan).
@@ -209,6 +210,14 @@ Alle Befehle laufen im Projektordner.
 `preview`, `still`, `render` und `qc` nehmen statt eines Projekts auch eine Montage. Die beiden Angaben zum Schnitt gibt es dort nicht, weil eine Montage keinen Schnittplan hat.
 
 `studio.cmd` gibt es, weil PowerShell bei `npm run import -- …` die Trennzeichen `--` verschluckt und Optionen dann nicht ankommen.
+
+### Erklärfilm aus der Szenenliste
+
+`erklaer` liest eine Szenenliste (TSV) mit den Spalten `szene`, `abschnitt`, `dauer_geplant_s`, `bild`, `animation`, `inhalt`, auf Wunsch `datei_vertonung` (Sprechertext als Textdatei) und `szenendatei`. Eine Zeile ohne Szenendatei wird eine Tafel mit Inhalt, Bild- und Animationsbeschreibung, so lang wie geplant. Nennt eine Zeile eine Szenendatei, spielt der Film statt der Tafel deren Bilder, so lang, wie die Szene Bilder hat. Text- und Szenendateien müssen im Ordner der Szenenliste liegen.
+
+Eine Szenendatei (`*.szene.json`) entsteht außerhalb des Studios aus einer Szenenbeschreibung mit Bühne, Figuren, Dingen und Kamera. Sie enthält je Bild ein vollständiges SVG (1920 × 1080, 30 fps) und die Klänge der Szene: Bild, Kennung, Tondatei relativ zur Szenendatei und Pegel relativ zur Stimme (`levelDb`, zum Beispiel −12). Das Studio liest die Tondateien beim Rendern direkt dort, wo sie liegen, und kopiert sie nicht. Fehlt eine, bricht der Lauf vor dem Rendern ab. Jeder Klang wird gemessen (Lautheit mit 1 s angehängter Stille) und so gemischt, wie er unter einer Stimme mit der Ziellautheit (`export.loudness.targetLufs`) läge. Solange der Film keine Stimme hat, wird die Lautheit nur gemessen, nicht eingestellt.
+
+Neben dem Video liegen unter `analysis/<name>/` die Angaben (`…props.json`) und der Bericht (`…bericht.json`) mit Szenen, Klängen (Datei, Größe, Prüfsumme, Stelle, Pegel) und gemessener Lautheit. Das Video wird wie jeder Export an der fertigen Datei geprüft (Format, Bildrate, Länge, Tonspur).
 
 ### Was der Import macht
 
