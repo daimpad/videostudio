@@ -1328,3 +1328,39 @@ Nach einem Prototyp mit einer echten Aufnahme festgelegt: Je Szene gibt es eine 
 - Tests: `tests/unit/explainer.test.ts` (15 neue Fälle), `tests/render/explainer.test.ts` (2 neue: Stimme mit gedehnter Pause und Klang darin, Untertitel aus Wortzeiten, Mono-Messung 3,01 dB, Verhältnis Klang zu Stimme auf 0,5 dB, Lautheit −14 LUFS linear, Aufnahme unverändert; Abbruch bei fehlender Aufnahme ohne Video). 14 der 15 neuen Unit-Tests schlugen vor der Änderung fehl, der fünfzehnte hält fest, dass Szenendateien ohne Stimme gültig bleiben; die beiden Render-Tests sind nach dem Code entstanden.
 
 Geprüft in einer Linux-Umgebung: Typprüfung ohne Fehler; Render-Tests 143 von 143; Python-Tests 31 von 31 (System-Python mit pytest); Unit- und Integrationstests 1320 bestanden, 10 gescheitert, dieselben 10 wie auf dem Stand davor (Python-Umgebung unter `python/.venv`, `netstat` und FFmpeg 7 fehlen dort). **Nicht geprüft:** Lauf auf dem Windows-Rechner.
+
+### Nachtrag zu Phase 8: Wortzeiten ohne Zeitmarken, umgesetzt am 17. Dezember 2026
+
+Festgelegt: Liegen zu einer Aufnahme Zeitmarken der Vertonung vor, gelten sie. Sonst misst das Studio die Wortzeiten mit Whisper. Die Pausen messen die Werkzeuge, die die Szenendatei erzeugen, in jedem Fall am Ton nach.
+
+- `studio wortzeiten <aufnahme> [--name "<name>"]` (`measureWordTimes` in `src/services/transcribe/wordTimes.ts`):
+  - transkribiert eine Aufnahme ohne Projekt mit dem Modell aus `whisper`
+  - schreibt `analysis/wortzeiten/<name>.woerter.json`, ein erneuter Lauf ersetzt die Datei
+  - die Aufnahme wird nur gelesen, der Ton für Whisper liegt im Temp-Ordner und wird danach gelöscht
+  - eine Datei ohne Tonspur, eine fehlende Aufnahme und eine fehlende Python-Umgebung enden mit einer Meldung, die sagt, was zu tun ist
+  - ohne erkannte Wörter wird nichts geschrieben
+- Format (`wordTimesFileSchema` in `src/shared/wordTimes.ts`):
+  - die Form der Zeitmarken von ElevenLabs (`words: [{text, type, start, end}]`, Sekunden auf Millisekunden), damit Werkzeuge außerhalb des Studios beide Quellen gleich lesen
+  - dazu Modell, Sprache, Zeitpunkt sowie Dateiname, Größe und Prüfsumme der Aufnahme
+  - der Text ist das Erkannte, ohne führende Leerzeichen
+- Gemessen an einer echten Vertonung (14 Aufnahmen, 548 Wörter, 50 Sätze):
+  - Whisper setzt den Wortanfang nach einer Pause im Mittel 287 ms zu früh und schließt Pausen oft ganz.
+  - Werden die Pausen aus dem Ton genommen (Stille ab 150 ms) und nur ihrer Wortgrenze zugeordnet, sind 109 von 110 Pausen auf 5 ms dieselben wie mit den Zeitmarken der Vertonung. Ebenso alle Satzpausen in Bildern.
+  - Wortanfänge im Satz liegen mit Whisper meist 1 bis 3 Bilder früher.
+  - Der Lauf an einer Aufnahme von 16 s mit `large-v3-turbo` fand 47 Wörter. Die Aufnahme war danach auf das Bit unverändert.
+- Tests:
+  - `tests/unit/wordTimes.test.ts` (7 Fälle) schlug vor dem Code fehl, weil das Modul fehlte.
+  - `tests/integration/wordTimes.test.ts` (5 Fälle) ist vor dem Code geschrieben, aber erst danach gelaufen. Ein echter Lauf mit dem Modell `base` an einem Sinuston prüft, dass ohne Sprache nichts geschrieben wird. Dazu die Meldungen und das Speichern mit Prüfsumme, bei unveränderter Aufnahme.
+
+Geprüft in einer Linux-Umgebung, diesmal mit einer Python-Umgebung unter `python/.venv` (faster-whisper 1.2.1, PyAV 18.1.1):
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 143 von 143 |
+| Python-Tests | 31 von 31 |
+| Unit- und Integrationstests | 1339 bestanden, 1 übersprungen, 3 gescheitert |
+
+Die drei gescheiterten Tests liegen an der Umgebung: Zwei brauchen FFmpeg 7, dort ist 6.1 installiert (`-/af`, `-/filter_complex`), einer braucht `netstat`. Die Tests zu Transkription, Abhören und Untertitel-Parität, die vorher an der fehlenden Python-Umgebung scheiterten, bestehen jetzt.
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner.
