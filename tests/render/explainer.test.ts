@@ -11,7 +11,7 @@ import {buildMeasureArgs, parseLoudnormReport} from '../../src/services/render/l
 import {fingerprintFile} from '../../src/services/files';
 import {startMediaServer} from '../../src/services/media/server';
 import {renderExplainer, type ExplainerReport} from '../../src/services/render/renderExplainer';
-import {buildExplainerProps, CHAPTER_CARD_FRAMES, CHAPTER_SOUND_LEVEL_DB, DEFAULT_EXPLAINER_DESIGN, EXPLAINER_COMPOSITION_ID, type ExplainerProps} from '../../src/shared/explainer';
+import {buildExplainerProps, CHAPTER_CARD_FRAMES, CHAPTER_SOUND_LEVEL_DB, CHAPTER_TITLE_FRAME, DEFAULT_EXPLAINER_DESIGN, EXPLAINER_COMPOSITION_ID, type ExplainerProps} from '../../src/shared/explainer';
 import {average, isDark, isWhite, readMonoSamples, readRegion, toneLevel} from './helpers';
 import {testConfig} from '../testConfig';
 
@@ -551,8 +551,10 @@ describe('Erklaerfilm mit Kapitelkarte', () => {
     const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
     expect(composition.durationInFrames).toBe(60 + CHAPTER_CARD_FRAMES);
     const opening = path.join(temp, 'karte-oeffnet.png');
+    const pause = path.join(temp, 'karte-pause.png');
     const standing = path.join(temp, 'karte-steht.png');
     await renderStill({composition, serveUrl, output: opening, inputProps, frame: 30 + 2});
+    await renderStill({composition, serveUrl, output: pause, inputProps, frame: 30 + CHAPTER_TITLE_FRAME});
     await renderStill({composition, serveUrl, output: standing, inputProps, frame: 30 + CHAPTER_CARD_FRAMES - 1});
 
     // Die Schrittzahl steht links (x 120 bis 216) mittig in der freien Fläche über den Untertiteln (y 432 bis 528).
@@ -560,6 +562,10 @@ describe('Erklaerfilm mit Kapitelkarte', () => {
     expect(isDark(average(await readRegion(opening, {x: 124, y: 434, width: 14, height: 6})))).toBe(true);
     expect(isDark(average(await readRegion(opening, {x: 124, y: 520, width: 14, height: 6})))).toBe(false);
     expect((await readRegion(opening, {x: 256, y: 440, width: 400, height: 80})).filter(isDark).length).toBe(0);
+
+    // In der Pause steht die Zahl ganz, der Zwischentitel steigt erst mit dem nächsten Bild.
+    expect(isDark(average(await readRegion(pause, {x: 124, y: 434, width: 14, height: 90})))).toBe(true);
+    expect((await readRegion(pause, {x: 256, y: 440, width: 400, height: 80})).filter(isDark).length).toBe(0);
 
     // Am Ende steht die ganze Zahl, rechts daneben der Zwischentitel in dunkler Schrift.
     expect(isDark(average(await readRegion(standing, {x: 124, y: 434, width: 14, height: 90})))).toBe(true);

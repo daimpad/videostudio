@@ -5,6 +5,7 @@ import {AbsoluteFill, cancelRender, continueRender, delayRender, Easing, Img, in
 import {
   captionAt,
   captionLines,
+  CHAPTER_TITLE_FRAME,
   FRAME_CARD_CLAIM,
   frameCardMovements,
   frameCardMoveStart,
@@ -160,14 +161,14 @@ const CHAPTER_NUMBER_SIZE = 96;
 
 /**
  * Kapitelkarte: Schrittzahl weiß auf Schwarz und Zwischentitel an der linken Satzkante, mittig in der freien Fläche über
- * den Untertiteln. Die Zahl öffnet sich von oben, danach steigt der Titel aus seiner Zeile, ohne Deckkraft. Dann steht die
- * Karte bis zum harten Schnitt.
+ * den Untertiteln. Die Zahl öffnet sich von oben, nach einer Pause wie auf den Rahmenkarten steigt der Titel aus seiner
+ * Zeile, ohne Deckkraft. Dann steht die Karte bis zum harten Schnitt.
  */
 const ChapterCard: React.FC<{card: NonNullable<PlacedScene['chapterCard']>; design: ExplainerDesign}> = ({card, design}) => {
   const frame = useCurrentFrame();
   const step = (from: number) => interpolate(frame, [from, from + ENTER_FRAMES], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: HOUSE_EASING});
   const number = step(0);
-  const title = step(ENTER_FRAMES);
+  const title = step(CHAPTER_TITLE_FRAME);
   const {colors, fonts} = design;
   const middle = (TOP + FREIZONE_TOP) / 2;
   return (
