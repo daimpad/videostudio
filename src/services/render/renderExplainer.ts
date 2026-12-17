@@ -8,6 +8,7 @@ import {
   DEFAULT_EXPLAINER_DESIGN,
   EXPLAINER_COMPOSITION_ID,
   EXPLAINER_FORMAT,
+  explainerSrtCues,
   parseSceneFile,
   parseSceneList,
   placeExplainerSounds,
@@ -20,6 +21,7 @@ import {
 } from '../../shared/explainer';
 import type {ExportReport} from '../../shared/exportReport';
 import {slugify} from '../../shared/slug';
+import {toSrt} from '../../shared/srt';
 import {run} from '../exec';
 import {probeFile, probeFrameDurations} from '../ffmpeg/probe';
 import {fingerprintFile, finalizeFile, partialPath, writeJsonAtomic} from '../files';
@@ -42,6 +44,8 @@ export interface ExplainerRequest {
   name?: string;
   /** Halbe Auflösung, schneller. */
   draft?: boolean;
+  /** false: Untertitel nur in der SRT-Datei, nicht im Bild (Web-Fassung). Standard: im Bild. */
+  captionsInPicture?: boolean;
   onProgress?: (percent: number) => void;
 }
 
@@ -50,6 +54,8 @@ export interface ExplainerResult {
   props: string;
   /** Bericht mit Szenen, Klängen (Datei, Prüfsumme, Pegel) und gemessener Lautheit. */
   report: string;
+  /** Untertitel als SRT neben dem Film, null bei einem Film ohne Untertitel. */
+  subtitles: string | null;
   durationSec: number;
   /** Szenen aus der Szenenliste, mit Rahmenkarten, ohne Kapitelkarten. */
   scenes: number;
@@ -366,6 +372,8 @@ export interface ExplainerReport {
    * Lautheit der fertigen Datei. Eingestellt wird sie nur, wenn der Film eine Stimme hat und kein Entwurf ist: dann wie beim
    * Export einer Montage (Begrenzer vor der Lautheit, zwei Durchgänge), die Angaben dazu stehen unter `applied`.
    */
+  /** Untertitel: im Bild oder nur in der Datei, SRT neben dem Film (null ohne Untertitel), Zahl der Einträge. */
+  captions: {inPicture: boolean; srt: string | null; cues: number};
   loudness: {
     targetLufs: number;
     measuredLufs: number | null;
@@ -403,6 +411,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
   const output = path.join(outputDir, versionedName(prefix, version, 'mp4'));
   const propsFile = path.join(analysisDir, versionedName(prefix, version, 'props.json'));
   const reportFile = path.join(analysisDir, versionedName(prefix, version, 'bericht.json'));
+  const captionsInPicture = request.captionsInPicture ?? true;
 
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'videostudio-erklaer-'));
   let media: MediaServer | null = null;
@@ -417,7 +426,10 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       }
       for (const image of frameImages) images.set(image.name, media.fileUrl(image.file));
     }
-    const props = buildExplainerProps(title, sources.scenes, DEFAULT_EXPLAINER_DESIGN, fps, films, images);
+    const built = buildExplainerProps(title, sources.scenes, DEFAULT_EXPLAINER_DESIGN, fps, films, images);
+    const props = captionsInPicture ? built : {...built, captionsInPicture: false};
+    const cues = explainerSrtCues(props, fps);
+    const subtitles = cues.length > 0 ? path.join(outputDir, versionedName(prefix, version, 'srt')) : null;
     const pieces = placeExplainerVoice(props, (name) => sources.sceneFiles.get(name)?.data.voice ?? []);
     const placed = placeExplainerSounds(props, (name) => sources.sceneFiles.get(name)?.data.sounds ?? []);
     const voiceMeasured = await measureVoice(config, pieces, sources);
@@ -558,6 +570,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
           gainDb: tracks[index].gainDb,
         };
       }),
+      captions: {inPicture: captionsInPicture, srt: subtitles, cues: cues.length},
       loudness,
       warnings,
     };
@@ -566,10 +579,16 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
     await writeJsonAtomic(propsFile, props);
     await writeJsonAtomic(reportFile, report);
     await finalizeFile(finished, output);
+    if (subtitles) {
+      const srt = path.join(tempDir, 'untertitel.srt');
+      await fs.writeFile(srt, toSrt(cues), 'utf8');
+      await finalizeFile(srt, subtitles);
+    }
     return {
       output,
       props: propsFile,
       report: reportFile,
+      subtitles,
       durationSec: props.durationInFrames / fps,
       scenes: props.scenes.filter((scene) => scene.chapterCard === undefined).length,
       drawnScenes: props.scenes.filter((scene) => scene.film !== undefined).length,

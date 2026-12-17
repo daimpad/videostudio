@@ -1528,3 +1528,25 @@ Geprüft in einer Linux-Umgebung:
 Die drei gescheiterten Tests sind dieselben wie im vorigen Nachtrag und liegen an der Umgebung.
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner.
+
+### Nachtrag zu Phase 8: Untertitel als Datei und Web-Fassung, umgesetzt am 17. Dezember 2026
+
+Die Erklärfilme erscheinen auf einer Webseite, die Untertitel selbst einblendet, auf der englischen Seite englische. Eingebrannte deutsche Untertitel stünden darunter. Entschieden vom Nutzer am 17. Dezember 2026: Der Erklärfilm bekommt eine Fassung ohne Untertitel im Bild, die Untertitel liegen als SRT daneben.
+
+- `explainerSrtCues` (`src/shared/explainer.ts`) macht aus den Untertitelstücken aller Szenen SRT-Einträge: dieselben Stücke und Zeilenumbrüche wie im Bild (`captionLines`), Zeiten in Sekunden ab Beginn des Films. Kapitel- und Rahmenkarten tragen nichts bei.
+- `renderExplainer` schreibt neben jeden Film `<name>-vorschau-vNNN.srt` über `finalizeFile`, ohne Untertitel keine Datei. Der Bericht nennt unter `captions`, ob die Untertitel im Bild stehen, die Datei und die Zahl der Einträge.
+- `captionsInPicture: false` in den Props, auf der Kommandozeile `--ohne-untertitel`: Die Komposition gibt jeder Szene leere `captions`, die Untertitel stehen nur in der Datei. Fehlt das Feld, bleibt alles wie bisher.
+- Tests: `tests/unit/explainer.test.ts` (2 Fälle zu `explainerSrtCues`), `tests/render/explainer.test.ts` (Freizone ohne Untertitel leer; SRT neben dem Film mit Inhalt und Nummer, Web-Fassung mit derselben Datei, Angaben und Bericht). Der Render-Test der Freizone schlug ohne die Änderung an der Komposition fehl (4262 dunkle Bildpunkte).
+
+Geprüft in einer Linux-Umgebung:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 154 von 154 |
+| Python-Tests | 31 von 31 |
+| Unit- und Integrationstests | 4 gescheitert, alle übrigen bestanden |
+
+Die vier gescheiterten Tests scheitern auf `main` genauso und liegen an der Umgebung: zwei brauchen FFmpeg 7 (`-/af`, die Umgebung hat 6.1), dazu die Umgebungsprüfung und die Prüfung der Netzwerkadressen der Oberfläche.
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner.
