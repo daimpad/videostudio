@@ -35,6 +35,8 @@ const CONTENT_TYPES: Record<string, string> = {
   '.webp': 'image/webp',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
+  // Die Wortmarke im Abspann eines Erklärfilms. Ohne diesen Typ zeichnet der Browser eine SVG-Datei nicht als Bild.
+  '.svg': 'image/svg+xml',
   '.json': 'application/json; charset=utf-8',
 };
 

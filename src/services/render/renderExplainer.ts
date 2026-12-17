@@ -51,10 +51,12 @@ export interface ExplainerResult {
   /** Bericht mit Szenen, Klängen (Datei, Prüfsumme, Pegel) und gemessener Lautheit. */
   report: string;
   durationSec: number;
-  /** Szenen aus der Szenenliste, ohne Kapitelkarten. */
+  /** Szenen aus der Szenenliste, mit Rahmenkarten, ohne Kapitelkarten. */
   scenes: number;
   /** Davon gezeichnete Szenen. */
   drawnScenes: number;
+  /** Davon Rahmenkarten: Titel, Leitfrage, Zusammenfassung, Abspann. */
+  frameCards: number;
   /** Kapitelkarten vor den Szenen. */
   chapterCards: number;
   sounds: number;
@@ -97,7 +99,7 @@ export interface ExplainerSources {
   scenes: ExplainerScene[];
   /** Szenendateien nach ihrem Namen in der Szenenliste. */
   sceneFiles: Map<string, LoadedSceneFile>;
-  /** Ordner der Szenenliste: Der Klang einer Kapitelkarte steht relativ zu ihm. */
+  /** Ordner der Szenenliste: Klang und Bild einer Kapitel- oder Rahmenkarte stehen relativ zu ihm. */
   listDir: string;
 }
 
@@ -259,7 +261,7 @@ async function measureSounds(config: StudioConfig, sounds: readonly PlacedExplai
         sceneId: sound.sceneId,
         subject: `Den Klang ${sound.id}`,
         genitive: `des Klangs ${sound.id}`,
-        hint: `Die Klänge werden beim Rendern direkt aus der Bibliothek gelesen: Bitte den Pfad ${sound.sceneFile === undefined ? 'in der Spalte kapitel_klang der Szenenliste' : 'in der Szenendatei'} und die Bibliothek prüfen.`,
+        hint: `Die Klänge werden beim Rendern direkt aus der Bibliothek gelesen: Bitte den Pfad ${sound.sceneFile === undefined ? 'in der Spalte kapitel_klang oder karte_klang der Szenenliste' : 'in der Szenendatei'} und die Bibliothek prüfen.`,
       }),
     );
   }
@@ -285,12 +287,43 @@ async function measureVoice(config: StudioConfig, pieces: readonly PlacedExplain
   return measured;
 }
 
+/** Ein Bild einer Rahmenkarte, die Wortmarke im Abspann. */
+interface FrameImage {
+  sceneId: string;
+  /** Wie in der Spalte karte_bild, relativ zur Szenenliste. */
+  name: string;
+  file: string;
+  sizeBytes: number;
+  sha256: string;
+}
+
+/**
+ * Prüft die Bilder der Rahmenkarten und bildet ihre Prüfsummen, bevor gerendert wird. Gelesen werden sie dort, wo sie liegen,
+ * etwa die Wortmarke aus dem CI, nie kopiert.
+ */
+async function readFrameImages(sources: Pick<ExplainerSources, 'scenes' | 'listDir'>): Promise<FrameImage[]> {
+  const images: FrameImage[] = [];
+  for (const scene of sources.scenes) {
+    const name = scene.frameCard?.image;
+    if (name === undefined) continue;
+    const file = path.resolve(sources.listDir, name);
+    const stat = await fs.stat(file).catch(() => null);
+    if (!stat?.isFile()) {
+      throw new Error(`Szene ${scene.id}: Die Wortmarke gibt es nicht unter ${file}. Sie wird beim Rendern direkt gelesen, nie kopiert: Bitte den Pfad in der Spalte karte_bild der Szenenliste prüfen.`);
+    }
+    images.push({sceneId: scene.id, name, file, ...(await fingerprintFile(file))});
+  }
+  return images;
+}
+
 /** Bericht eines Laufs unter analysis/<name>/. */
 export interface ExplainerReport {
   createdAt: string;
   draft: boolean;
   durationSec: number;
   scenes: {id: string; startFrame: number; frames: number; sceneFile: string | null}[];
+  /** Bilder der Rahmenkarten mit Prüfsumme, gelesen, wo sie liegen. */
+  images: {sceneId: string; file: string; sizeBytes: number; sha256: string}[];
   /** Stücke der Stimme: Aufnahme mit Prüfsumme, Stück, Stelle im Film und Anpassung auf die Ziellautheit. */
   voice: {
     sceneId: string;
@@ -336,7 +369,7 @@ const NOTE_ADJUSTED = 'Die Lautheit wurde auf das Ziel eingestellt, Stimme und K
 
 /**
  * Rendert die Vorschau eines Erklärfilms nach output/<name>/<name>-vorschau-vNNN.mp4: Tafeln, gezeichnete Szenen,
- * deren Stimme und Klänge. Stimme und Klänge mischt FFmpeg, gelesen direkt aus den Dateien, die die Szenendateien nennen,
+ * Kapitel- und Rahmenkarten, Stimme und Klänge. Stimme und Klänge mischt FFmpeg, gelesen direkt aus den Dateien, die die Szenendateien nennen,
  * nie kopiert. Die Lautheit wird eingestellt, wenn der Film eine Stimme hat und kein Entwurf ist, sonst nur gemessen.
  * Angaben und Bericht liegen mit derselben Nummer unter analysis/<name>/. Vorhandene Dateien werden nie ersetzt.
  */
@@ -360,14 +393,17 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'videostudio-erklaer-'));
   let media: MediaServer | null = null;
   try {
+    const frameImages = await readFrameImages(sources);
     const films = new Map<string, ExplainerFilmSource>();
-    if (sources.sceneFiles.size > 0) {
+    const images = new Map<string, string>();
+    if (sources.sceneFiles.size > 0 || frameImages.length > 0) {
       media = await startMediaServer(root);
       for (const [name, file] of sources.sceneFiles) {
         films.set(name, {src: media.fileUrl(file.path), frames: file.data.frames.length, ...(file.data.words ? {words: file.data.words} : {})});
       }
+      for (const image of frameImages) images.set(image.name, media.fileUrl(image.file));
     }
-    const props = buildExplainerProps(title, sources.scenes, DEFAULT_EXPLAINER_DESIGN, fps, films);
+    const props = buildExplainerProps(title, sources.scenes, DEFAULT_EXPLAINER_DESIGN, fps, films, images);
     const pieces = placeExplainerVoice(props, (name) => sources.sceneFiles.get(name)?.data.voice ?? []);
     const placed = placeExplainerSounds(props, (name) => sources.sceneFiles.get(name)?.data.sounds ?? []);
     const voiceMeasured = await measureVoice(config, pieces, sources);
@@ -477,6 +513,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       draft,
       durationSec: props.durationInFrames / fps,
       scenes: props.scenes.map((scene) => ({id: scene.id, startFrame: scene.startFrame, frames: scene.frames, sceneFile: scene.sceneFile ?? null})),
+      images: frameImages.map(({sceneId, file, sizeBytes, sha256}) => ({sceneId, file, sizeBytes, sha256})),
       voice: pieces.map((piece, index) => {
         const fact = voiceMeasured.get(audioPath(piece, sources))!;
         return {
@@ -521,6 +558,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       durationSec: props.durationInFrames / fps,
       scenes: props.scenes.filter((scene) => scene.chapterCard === undefined).length,
       drawnScenes: props.scenes.filter((scene) => scene.film !== undefined).length,
+      frameCards: props.scenes.filter((scene) => scene.frameCard !== undefined).length,
       chapterCards: props.scenes.filter((scene) => scene.chapterCard !== undefined).length,
       sounds: placed.length,
       voicePieces: pieces.length,

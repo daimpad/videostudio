@@ -232,7 +232,21 @@ describe('mixSound: Entwurf', () => {
     // Abgeschnitten hätte der Ton einen deutlichen Oberton bei 3 kHz (gemessen: 17 % des Grundtons). Begrenzt bleibt er rein.
     expect(toneLevel(left, 1, 2, 1000)).toBeCloseTo(1, 1);
     expect(toneLevel(left, 1, 2, 3000) / toneLevel(left, 1, 2, 1000)).toBeLessThan(0.01);
-    expect((await probeFile(output)).info.audio).toMatchObject({codec: 'pcm_s16le', sampleRate: RATE, channels: 2});
+    expect((await probeFile(output)).info.audio).toMatchObject({codec: 'pcm_f32le', sampleRate: RATE, channels: 2});
+  });
+
+  it('bleibt Ton in voller Länge, auch wenn die Mischung mit einem gleichmäßigen Ton beginnt', async () => {
+    // FFmpeg prüft eine 16-Bit-WAV-Datei darauf, ob in ihr S/PDIF-Daten stecken. Ein Sinuston ab dem ersten Abtastwert
+    // wiederholt sich alle 48 Werte und kann so aussehen: Gelesen wurde die Mischung dann als MPEG-Ton mit 32 kHz und
+    // war beim Kodieren nur noch 3,6 statt 9 s lang (gemessen mit FFmpeg 6.1 am Klang einer Rahmenkarte).
+    const tone = file('sinus-am-anfang.wav');
+    await run('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=1000:duration=0.6:sample_rate=48000', '-ac', '2', tone]);
+
+    const {left, output} = await mix('entwurf-sinus.wav', {base: null, durationSec: 9, draft: true, tracks: [track(tone, {durationSec: 0.6, gainDb: 0.32})]});
+
+    expect((await probeFile(output)).info.audio).toMatchObject({sampleRate: RATE, channels: 2});
+    expect(left).toHaveLength(9 * RATE);
+    expect(toneLevel(left, 0.1, 0.5, 1000)).toBeGreaterThan(0.05);
   });
 
   it('lässt den Originalton bis zur Vollaussteuerung, wie er ist', async () => {

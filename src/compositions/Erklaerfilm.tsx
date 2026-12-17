@@ -1,8 +1,20 @@
 import {loadFont} from '@remotion/fonts';
 import type React from 'react';
 import {useEffect, useState} from 'react';
-import {AbsoluteFill, cancelRender, continueRender, delayRender, Easing, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
-import {captionAt, captionLines, sceneAtFrame, type ExplainerDesign, type ExplainerFilm, type ExplainerProps, type PlacedScene} from '../shared/explainer';
+import {AbsoluteFill, cancelRender, continueRender, delayRender, Easing, Img, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
+import {
+  captionAt,
+  captionLines,
+  FRAME_CARD_CLAIM,
+  frameCardMovements,
+  frameCardMoveStart,
+  sceneAtFrame,
+  type ExplainerDesign,
+  type ExplainerFilm,
+  type ExplainerProps,
+  type PlacedScene,
+} from '../shared/explainer';
+import {openClip, riseTransform} from '../shared/explainerMotion';
 
 const requested = new Set<string>();
 
@@ -186,6 +198,149 @@ const ChapterCard: React.FC<{card: NonNullable<PlacedScene['chapterCard']>; desi
   );
 };
 
+/** Teile einer Zeile: Text und, zwischen zwei Sternchen, das Wort mit dem Marker. */
+function markedParts(line: string): {text: string; marked: boolean}[] {
+  return line.split(/(\*[^*]+\*)/).filter(Boolean).map((part) => (part.startsWith('*') && part.endsWith('*') ? {text: part.slice(1, -1), marked: true} : {text: part, marked: false}));
+}
+
+/** Eine Zeile mit Marker: Der Marker wächst von links unter dem Wort, er ist die eine grüne Stelle der Karte. */
+const MarkedLine: React.FC<{line: string; marker: number; color: string}> = ({line, marker, color}) => (
+  <>
+    {markedParts(line).map((part, index) =>
+      part.marked ? (
+        // Oben ausgerichtet, sonst macht der Kasten um das Wort die Zeile höher als die Zeilen ohne Marker.
+        <span key={index} style={{position: 'relative', display: 'inline-block', verticalAlign: 'top'}}>
+          <span style={{position: 'absolute', left: -6, right: -6, top: '16%', bottom: '6%', background: color, transformOrigin: 'left center', transform: `scaleX(${marker})`}} />
+          <span style={{position: 'relative'}}>{part.text}</span>
+        </span>
+      ) : (
+        <span key={index}>{part.text}</span>
+      ),
+    )}
+  </>
+);
+
+/** Eine Zeile steigt aus ihrem Zeilenkasten, ohne Deckkraft. */
+const RisingLine: React.FC<{progress: number; children: React.ReactNode}> = ({progress, children}) => (
+  <div style={{overflow: 'hidden', paddingRight: 12}}>
+    <div style={{transform: riseTransform(progress)}}>{children}</div>
+  </div>
+);
+
+/** Kantenlänge eines Zahlquadrats der Zusammenfassung: etwas höher als eine Zeile Text (32 px, Zeilenabstand 1,4). */
+const SUMMARY_NUMBER_SIZE = 48;
+/** Breite der Wortmarke im Abspann. */
+const WORDMARK_WIDTH = 560;
+
+/**
+ * Rahmenkarte: Titel, Leitfrage, Zusammenfassung oder Abspann. Jede Zeile kommt mit einer eigenen Bewegung, eins nach dem
+ * anderen mit kurzer Pause, zuletzt wächst der Marker. Alles steht mittig in der freien Fläche über den Untertiteln.
+ */
+const FrameCard: React.FC<{scene: PlacedScene; card: NonNullable<PlacedScene['frameCard']>; design: ExplainerDesign}> = ({scene, card, design}) => {
+  const frame = useCurrentFrame();
+  const move = (index: number) => interpolate(frame, [frameCardMoveStart(index), frameCardMoveStart(index) + ENTER_FRAMES], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: HOUSE_EASING});
+  const {colors, fonts} = design;
+  const middle = (TOP + FREIZONE_TOP) / 2;
+  const centered: React.CSSProperties = {position: 'absolute', left: MARGIN_X, right: MARGIN_X, top: middle, transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column'};
+  const label: React.CSSProperties = {fontFamily: fonts.label, fontWeight: 700, fontSize: 24, lineHeight: 1.5, letterSpacing: '0.12em', textTransform: 'uppercase', color: colors.ink};
+  const marker = (index: number) => <MarkedLine key={index} line={card.lines[index]} marker={move(frameCardMovements(card) - 1)} color={colors.marker} />;
+
+  if (card.kind === 'titel') {
+    const [designation, ...title] = card.lines;
+    return (
+      <div style={{...centered, gap: 28}}>
+        <RisingLine progress={move(0)}>
+          <div style={label}>{designation}</div>
+        </RisingLine>
+        <div>
+          {title.map((_, index) => (
+            <RisingLine key={index} progress={move(1 + index)}>
+              <div style={{fontFamily: fonts.display, fontWeight: 700, fontSize: 128, lineHeight: 1.08, color: colors.ink}}>{marker(1 + index)}</div>
+            </RisingLine>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  if (card.kind === 'leitfrage') {
+    return (
+      <div style={centered}>
+        {card.lines.map((_, index) => (
+          <RisingLine key={index} progress={move(index)}>
+            <div style={{fontFamily: fonts.display, fontWeight: 700, fontSize: 96, lineHeight: 1.12, color: colors.ink}}>{marker(index)}</div>
+          </RisingLine>
+        ))}
+      </div>
+    );
+  }
+  if (card.kind === 'zusammenfassung') {
+    // Das Blatt ist so breit wie seine Punkte, Schrift nach VIDEO.md, Abschnitt 5: Text 32 px, Zahlen wie Bezeichnungen.
+    return (
+      <div
+        style={{
+          position: 'absolute',
+          left: MARGIN_X,
+          top: middle,
+          maxWidth: 1920 - 2 * MARGIN_X,
+          transform: 'translateY(-50%)',
+          boxSizing: 'border-box',
+          padding: '48px 64px 48px 48px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 24,
+          background: colors.sheet,
+          border: `${EDGE}px solid ${colors.ink}`,
+          boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`,
+          clipPath: openClip(move(0), SHADOW),
+        }}
+      >
+        {card.lines.map((_, index) => (
+          <RisingLine key={index} progress={move(1 + index)}>
+            <div style={{display: 'flex', alignItems: 'center', gap: 24}}>
+              <div
+                style={{
+                  width: SUMMARY_NUMBER_SIZE,
+                  height: SUMMARY_NUMBER_SIZE,
+                  flex: 'none',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  background: colors.ink,
+                  color: colors.sheet,
+                  fontFamily: fonts.label,
+                  fontWeight: 700,
+                  fontSize: 24,
+                }}
+              >
+                {index + 1}
+              </div>
+              <div style={{fontFamily: fonts.text, fontWeight: 400, fontSize: 32, lineHeight: 1.4, color: colors.ink, whiteSpace: 'nowrap'}}>{marker(index)}</div>
+            </div>
+          </RisingLine>
+        ))}
+      </div>
+    );
+  }
+  // Abspann: Die Wortmarke öffnet sich von oben, darunter steigen der Claim und die Zeilen.
+  return (
+    <div style={{...centered, alignItems: 'center', gap: 36}}>
+      {scene.frameImageSrc ? <Img src={scene.frameImageSrc} style={{width: WORDMARK_WIDTH, display: 'block', clipPath: openClip(move(0))}} /> : null}
+      <RisingLine progress={move(1)}>
+        <div style={{fontFamily: fonts.display, fontWeight: 700, fontSize: 64, lineHeight: 1.2, color: colors.ink}}>{FRAME_CARD_CLAIM}</div>
+      </RisingLine>
+      {card.lines.length > 0 ? (
+        <div style={{display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, marginTop: 12}}>
+          {card.lines.map((line, index) => (
+            <RisingLine key={index} progress={move(2 + index)}>
+              <div style={label}>{line}</div>
+            </RisingLine>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
 /** Bilder der Szenendateien, je Adresse einmal geladen. */
 const loadedFilms = new Map<string, string[]>();
 const pendingFilms = new Map<string, Promise<string[]>>();
@@ -241,7 +396,7 @@ const Progress: React.FC<{props: ExplainerProps}> = ({props}) => {
   const {fps} = useVideoConfig();
   const {design, scenes, durationInFrames, title} = props;
   const current = sceneAtFrame(props, frame);
-  if (current.film || current.chapterCard) return null;
+  if (current.film || current.chapterCard || current.frameCard) return null;
   const width = 1920 - 2 * MARGIN_X;
   const scale = width / durationInFrames;
   return (
@@ -268,14 +423,19 @@ const Progress: React.FC<{props: ExplainerProps}> = ({props}) => {
   );
 };
 
-/** Vorschau eines Erklärfilms: eine Tafel oder die gezeichnete Szene, Untertitel aus dem Sprechertext, Fortschritt am unteren Rand. */
+/**
+ * Vorschau eines Erklärfilms: eine Tafel, die gezeichnete Szene, eine Kapitel- oder Rahmenkarte, Untertitel aus dem Sprechertext,
+ * Fortschritt am unteren Rand.
+ */
 export const Erklaerfilm: React.FC<ExplainerProps> = (props) => {
   loadExplainerFonts(props.design.fontFiles);
   return (
     <AbsoluteFill style={{background: props.design.colors.background}}>
       {props.scenes.map((scene) => (
         <Sequence key={`${scene.id}-${scene.startFrame}`} from={scene.startFrame} durationInFrames={scene.frames} name={`Szene ${scene.id}`}>
-          {scene.chapterCard ? (
+          {scene.frameCard ? (
+            <FrameCard scene={scene} card={scene.frameCard} design={props.design} />
+          ) : scene.chapterCard ? (
             <ChapterCard card={scene.chapterCard} design={props.design} />
           ) : scene.film ? (
             <SceneFilm scene={scene} film={scene.film} design={props.design} />

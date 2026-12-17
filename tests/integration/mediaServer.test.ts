@@ -235,6 +235,21 @@ describe('Medienserver: einzeln freigegebene Dateien', () => {
     }
   });
 
+  it('liefert eine freigegebene SVG-Datei als SVG, damit der Browser sie als Bild zeichnet', async () => {
+    const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'videostudio marke ü-'));
+    const file = path.join(outside, 'Wort Marke.SVG');
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 1"><rect width="3" height="1"/></svg>';
+    await fs.writeFile(file, svg);
+    try {
+      const response = await rawRequest(server.fileUrl(file));
+      expect(response.status).toBe(200);
+      expect(response.headers['content-type']).toBe('image/svg+xml');
+      expect(response.body.toString('utf8')).toBe(svg);
+    } finally {
+      await fs.rm(outside, {recursive: true, force: true});
+    }
+  });
+
   it('nimmt nur absolute Pfade an', () => {
     expect(() => server.fileUrl('relativ/szene.json')).toThrow(/absolut/);
   });

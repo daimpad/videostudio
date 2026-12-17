@@ -186,6 +186,75 @@ describe('Erklaerfilm mit Kapitelkarte', () => {
   });
 });
 
+describe('Erklaerfilm mit Rahmenkarten', () => {
+  // Signal-Grün #00FF9C, die weiße Fläche eines Blattes (#FFFFFF) gegen den Papiergrund (#FFFEE5).
+  const isSignal = (p: {r: number; g: number; b: number}) => p.g > 200 && p.r < 90 && p.b > 110 && p.b < 210;
+  const isSheet = (p: {r: number; g: number; b: number}) => p.r > 245 && p.g > 245 && p.b > 245;
+  const wordmark =
+    'data:image/svg+xml;base64,' +
+    Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100"><rect width="300" height="100" fill="#000"/><rect x="320" y="60" width="40" height="40" fill="#00FF9C"/></svg>').toString('base64');
+  const card = (id: string, durationSec: number, frameCard: NonNullable<ExplainerProps['scenes'][number]['frameCard']>) =>
+    ({id, section: 'Rahmen', durationSec, picture: '', animation: '', content: '', text: '', frameCard});
+  const stills = async (cardProps: ExplainerProps, frames: number[]) => {
+    const inputProps = cardProps as unknown as Record<string, unknown>;
+    const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
+    const files: string[] = [];
+    for (const frame of frames) {
+      const file = path.join(temp, `rahmen-${cardProps.scenes[0].id}-${frame}.png`);
+      await renderStill({composition, serveUrl, output: file, inputProps, frame});
+      files.push(file);
+    }
+    return files;
+  };
+  const free = async (file: string) => {
+    // Kein Untertitel in der Freizone, keine Linie des Fortschritts bei y 820.
+    expect((await readRegion(file, {x: 120, y: 890, width: 1680, height: 160})).filter(isDark).length).toBe(0);
+    expect((await readRegion(file, {x: 120, y: 819, width: 1680, height: 3})).filter(isDark).length).toBe(0);
+  };
+
+  it('baut den Titel Zeile für Zeile auf, setzt danach den Marker und zeigt weder Untertitel noch Fortschritt', async () => {
+    // Bewegungen: Bezeichnung ab Bild 0, Titel ab 24, Marker ab 48 (je 15 Bilder, 9 Bilder Pause).
+    const cardProps = buildExplainerProps('Probe', [card('T', 4, {kind: 'titel', lines: ['Brücken bauen · Teil 1 von 3', '*Planen*.']})]);
+    const [early, title, end] = await stills(cardProps, [2, 41, 119]);
+    const titleBand = {x: 120, y: 450, width: 900, height: 130};
+    expect((await readRegion(early, titleBand)).filter(isDark).length).toBe(0);
+    expect((await readRegion(title, titleBand)).filter(isDark).length).toBeGreaterThan(3000);
+    expect((await readRegion(title, titleBand)).filter(isSignal).length).toBe(0);
+    expect((await readRegion(end, titleBand)).filter(isSignal).length).toBeGreaterThan(5000);
+    // Die Bezeichnung steht darüber in kleiner Schrift.
+    expect((await readRegion(end, {x: 120, y: 380, width: 900, height: 40})).filter(isDark).length).toBeGreaterThan(300);
+    await free(end);
+  });
+
+  it('öffnet das Blatt der Zusammenfassung von oben, so breit wie seine Punkte, mit hartem Schatten und drei Zahlquadraten', async () => {
+    const cardProps = buildExplainerProps('Probe', [card('Z', 4, {kind: 'zusammenfassung', lines: ['Ufer vermessen', 'Pfeiler setzen', 'Geländer prüfen']})]);
+    const [early, end] = await stills(cardProps, [2, 119]);
+    // Drei Zeilen zu 48 px mit 24 px Abstand und 48 px Rand: Das Blatt reicht etwa von y 333 bis 627, mittig über den Untertiteln.
+    // Am Anfang ist es oben offen und unten noch Papier.
+    expect(isSheet(average(await readRegion(early, {x: 300, y: 345, width: 40, height: 10})))).toBe(true);
+    expect(isSheet(average(await readRegion(early, {x: 300, y: 605, width: 40, height: 10})))).toBe(false);
+    expect(isSheet(average(await readRegion(end, {x: 300, y: 605, width: 40, height: 10})))).toBe(true);
+    // Harter Schatten unter dem Blatt, rechts davon Papier: Das Blatt ist nicht breiter als seine Punkte.
+    expect(isDark(average(await readRegion(end, {x: 300, y: 630, width: 40, height: 6})))).toBe(true);
+    expect(isSheet(average(await readRegion(end, {x: 1200, y: 480, width: 40, height: 10})))).toBe(false);
+    // Drei Zahlquadrate zu 48 × 48 px, weiß auf Schwarz.
+    expect((await readRegion(end, {x: 171, y: 345, width: 48, height: 270})).filter(isDark).length).toBeGreaterThan(5500);
+    await free(end);
+  });
+
+  it('zeigt im Abspann die Wortmarke aus der Datei, darunter den Claim, und das Grün trägt die Wortmarke', async () => {
+    const cardProps = buildExplainerProps('Probe', [card('A', 4, {kind: 'abspann', lines: ['beispiel.de', 'Weiter mit Teil 2 · Bauen'], image: 'w.svg'})], DEFAULT_EXPLAINER_DESIGN, 30, new Map(), new Map([['w.svg', wordmark]]));
+    const [early, end] = await stills(cardProps, [2, 119]);
+    expect((await readRegion(early, {x: 0, y: 0, width: 1920, height: 860})).filter(isSignal).length).toBe(0);
+    const green = (await readRegion(end, {x: 0, y: 0, width: 1920, height: 860})).filter(isSignal).length;
+    // Das grüne Quadrat der Test-Wortmarke: 40 von 400 Einheiten bei 560 px Breite, also 56 × 56 px.
+    expect(green).toBeGreaterThan(2500);
+    expect(green).toBeLessThan(3600);
+    expect((await readRegion(end, {x: 640, y: 470, width: 640, height: 90})).filter(isDark).length).toBeGreaterThan(1500);
+    await free(end);
+  });
+});
+
 describe('renderExplainer mit gezeichneter Szene und Klang', () => {
   let root: string;
   let library: string;
@@ -258,6 +327,39 @@ describe('renderExplainer mit gezeichneter Szene und Klang', () => {
     await fs.writeFile(chapterList, (await fs.readFile(chapterList, 'utf8')).replace('ton 1000.wav', 'fehlt.mp3'), 'utf8');
     await expect(renderExplainer({root, config: await loadStudioConfig(root), sceneList: chapterList, draft: true})).rejects.toThrow(
       /Szene K1: Den Klang fehlt gibt es nicht .* Spalte kapitel_klang/,
+    );
+  });
+
+  it('rendert Rahmenkarten mit Signet und Wortmarke, liest beide nur und nennt die Wortmarke im Bericht', async () => {
+    const marke = path.join(temp, 'marke');
+    await fs.mkdir(marke, {recursive: true});
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100"><rect width="300" height="100" fill="#000"/><rect x="320" y="60" width="40" height="40" fill="#00FF9C"/></svg>';
+    await fs.writeFile(path.join(marke, 'wort marke.svg'), svg, 'utf8');
+    const frameList = path.join(temp, 'serie', 'rahmen_szenenliste.tsv');
+    await fs.writeFile(
+      frameList,
+      'szene\tabschnitt\tdauer_geplant_s\tbild\tanimation\tinhalt\tkarte\tkarte_klang\tkarte_bild\n' +
+        'T\tTitel\t4\t\t\tBrücken bauen · Teil 1 von 3 | *Planen*.\ttitel\t../bibliothek/ton 1000.wav\t\n' +
+        '1\tUfer\t1\tTafel\t\tAm Ufer\t\t\t\n' +
+        'A\tAbspann\t4\t\t\tbeispiel.de\tabspann\t\t../marke/wort marke.svg\n',
+      'utf8',
+    );
+    const result = await renderExplainer({root, config: await loadStudioConfig(root), sceneList: frameList, draft: true});
+    expect([result.scenes, result.frameCards, result.sounds, result.durationSec]).toEqual([3, 2, 1, 9]);
+    const samples = await readMonoSamples(result.output);
+    expect(samples.length / 48000).toBeCloseTo(9, 1);
+    expect(toneLevel(samples, 0.05, 0.5, 1000)).toBeGreaterThan(100 * toneLevel(samples, 1, 3.9, 1000));
+    const report = JSON.parse(await fs.readFile(result.report, 'utf8')) as ExplainerReport;
+    const file = path.join(marke, 'wort marke.svg');
+    const {sizeBytes, sha256} = await fingerprintFile(file);
+    expect(report.images).toEqual([{sceneId: 'A', file, sizeBytes, sha256}]);
+    expect(report.sounds[0]).toMatchObject({sceneId: 'T', id: 'ton 1000', levelDb: -8, startSec: 0});
+    expect(await fs.readFile(file, 'utf8')).toBe(svg);
+    expect(await fs.readdir(marke)).toEqual(['wort marke.svg']);
+
+    await fs.writeFile(frameList, (await fs.readFile(frameList, 'utf8')).replace('wort marke.svg', 'fehlt.svg'), 'utf8');
+    await expect(renderExplainer({root, config: await loadStudioConfig(root), sceneList: frameList, draft: true})).rejects.toThrow(
+      /Szene A: Die Wortmarke gibt es nicht unter .*fehlt\.svg.*Spalte karte_bild/,
     );
   });
 

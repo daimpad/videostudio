@@ -46,7 +46,11 @@ export interface SoundMixRequest {
   tracks: SoundMixTrack[];
   /** Zieldatei (WAV). */
   output: string;
-  /** Entwurf: Spitzen werden begrenzt, geschrieben wird in 16 Bit. Sonst bleibt die Mischung in 32 Bit für die Lautheit. */
+  /**
+   * Entwurf: Spitzen werden begrenzt. Geschrieben wird immer in 32 Bit Gleitkomma, im fertigen Video für die Lautheit, im
+   * Entwurf, weil FFmpeg eine 16-Bit-WAV-Datei auf S/PDIF-Daten prüft und eine Mischung, die mit einem gleichmäßigen Ton
+   * beginnt, sonst als MPEG-Ton liest und kürzt.
+   */
   draft: boolean;
 }
 
@@ -140,7 +144,7 @@ export function buildSoundMixArgs(request: SoundMixRequest, scriptFile: string):
       ...request.tracks.flatMap((track) => ['-i', track.file]),
       ...(inline ? ['-filter_complex', graph] : ['-/filter_complex', scriptFile]),
       '-map', '[out]',
-      '-c:a', request.draft ? 'pcm_s16le' : 'pcm_f32le',
+      '-c:a', 'pcm_f32le',
       '-ar', String(MIX_SAMPLE_RATE),
       request.output,
     ],
