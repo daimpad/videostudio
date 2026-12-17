@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import type {SrtCue} from './srt';
 import {formatIssues} from './validation';
 
 /**
@@ -803,6 +804,11 @@ export const explainerPropsSchema = z.strictObject({
   durationInFrames: z.number().int().min(1),
   design: explainerDesignSchema,
   scenes: z.array(placedSceneSchema).min(1),
+  /**
+   * false: Die Untertitel stehen nicht im Bild, nur in der SRT-Datei neben dem Film (Web-Fassung, deren Seite die
+   * Untertitel selbst einblendet). Fehlt das Feld, stehen sie im Bild wie bisher.
+   */
+  captionsInPicture: z.boolean().optional(),
 });
 export type ExplainerProps = z.infer<typeof explainerPropsSchema>;
 
@@ -1188,6 +1194,21 @@ export function sceneAtFrame(props: Pick<ExplainerProps, 'scenes'>, frame: numbe
 }
 
 /** Der Untertitel, der in einem Bild der Szene steht, oder null. */
+/**
+ * Die Untertitel des ganzen Films als SRT-Einträge: dieselben Stücke und Zeilenumbrüche wie im Bild, die Zeiten in
+ * Sekunden ab Beginn des Films. Kapitelkarten und stille Rahmenkarten haben keine Untertitel und tragen nichts bei,
+ * eine gesprochene Leitfrage oder Zusammenfassung trägt ihre bei wie jede Szene mit Stimme.
+ */
+export function explainerSrtCues(props: Pick<ExplainerProps, 'scenes' | 'design'>, fps: number = EXPLAINER_FORMAT.fps): SrtCue[] {
+  return props.scenes.flatMap((scene) =>
+    scene.captions.map((chunk) => ({
+      start: (scene.startFrame + chunk.from) / fps,
+      end: (scene.startFrame + chunk.to) / fps,
+      lines: captionLines(chunk.text, props.design.captionCharsPerLine),
+    })),
+  );
+}
+
 export function captionAt(scene: Pick<PlacedScene, 'captions'>, frameInScene: number): CaptionChunk | null {
   return scene.captions.find((chunk) => frameInScene >= chunk.from && frameInScene < chunk.to) ?? null;
 }

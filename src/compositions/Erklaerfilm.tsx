@@ -807,9 +807,11 @@ const Progress: React.FC<{props: ExplainerProps}> = ({props}) => {
  */
 export const Erklaerfilm: React.FC<ExplainerProps> = (props) => {
   loadExplainerFonts(props.design.fontFiles);
+  // Ohne Untertitel im Bild (Web-Fassung) zeichnet keine Szene ihre Untertitel, sie stehen nur in der SRT-Datei.
+  const scenes = props.captionsInPicture === false ? props.scenes.map((scene) => ({...scene, captions: []})) : props.scenes;
   return (
     <AbsoluteFill style={{background: props.design.colors.background}}>
-      {props.scenes.map((scene) => (
+      {scenes.map((scene) => (
         <Sequence key={`${scene.id}-${scene.startFrame}`} from={scene.startFrame} durationInFrames={scene.frames} name={`Szene ${scene.id}`}>
           {scene.frameCard ? (
             <AbsoluteFill>

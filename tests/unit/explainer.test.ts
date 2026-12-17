@@ -7,6 +7,7 @@ import {
   captionAt,
   captionLines,
   captionsFromWords,
+  explainerSrtCues,
   DEFAULT_EXPLAINER_DESIGN,
   FRAME_CARD_CLAIM,
   FRAME_CARD_PAUSE_FRAMES,
@@ -152,6 +153,23 @@ describe('sceneAtFrame und captionAt', () => {
     expect(captionAt(first, 0)?.text).toBe('Erster Satz hier.');
     expect(captionAt(first, 29)?.text).toBe('Zweiter Satz dort.');
     expect(captionAt(first, 30)).toBeNull();
+  });
+});
+
+describe('explainerSrtCues', () => {
+  it('macht aus den Untertiteln aller Szenen SRT-Einträge in Sekunden des ganzen Films, umgebrochen wie im Bild', () => {
+    const props = buildExplainerProps('Probe', [scene('1', 1, 'Erster Satz hier. Zweiter Satz dort.'), scene('2', 2, 'Erika Beispiel liest den Pegel ab.')], {...DEFAULT_EXPLAINER_DESIGN, captionCharsPerLine: 20});
+    const [first, second] = props.scenes;
+    expect(explainerSrtCues(props)).toEqual([
+      ...first.captions.map((chunk) => ({start: chunk.from / 30, end: chunk.to / 30, lines: captionLines(chunk.text, 20)})),
+      ...second.captions.map((chunk) => ({start: (30 + chunk.from) / 30, end: (30 + chunk.to) / 30, lines: captionLines(chunk.text, 20)})),
+    ]);
+    expect(explainerSrtCues(props).map((cue) => cue.lines)).toEqual([['Erster Satz hier.'], ['Zweiter Satz dort.'], ['Erika Beispiel liest', 'den Pegel ab.']]);
+  });
+
+  it('nimmt Kapitelkarten und Szenen ohne Text nicht auf', () => {
+    const props = buildExplainerProps('Probe', [{...scene('1', 1, 'Ein Satz.'), chapter: {number: '1', title: 'Planen'}}, scene('2', 1)]);
+    expect(explainerSrtCues(props)).toEqual([{start: CHAPTER_CARD_FRAMES / 30, end: (CHAPTER_CARD_FRAMES + 30) / 30, lines: ['Ein Satz.']}]);
   });
 });
 
@@ -947,6 +965,8 @@ describe('Gesprochene Rahmenkarten', () => {
     // Untertitel wie in jeder Szene, aus den Wortzeiten.
     expect(placed.captions).toEqual(captionsFromWords(spoken, 180, 30, DEFAULT_EXPLAINER_DESIGN.captionCharsPerLine));
     expect(placed.captions.length).toBeGreaterThan(0);
+    // Sie stehen auch in der Untertiteldatei neben dem Film.
+    expect(explainerSrtCues(props)[0].start).toBe((30 + placed.captions[0].from) / 30);
     expect(placeExplainerVoice(props, () => voice)).toEqual([{sceneId: 'L', sceneFile: 'szenen/l.szene.json', file: '../vertonung/clip-01_s01.mp3', fromSec: 0, toSec: 3, startFrame: 30}]);
     // Eine stille Karte hat keine eigenen Bilder für ihre Bewegungen.
     const still = parse(row('L', 'Wo steht die Brücke?', 'leitfrage', '').replace('\tRahmen\t1\t', '\tRahmen\t2\t'));
