@@ -13,12 +13,15 @@ import {
   FRAME_SOUND_LEVEL_DB,
   frameCardMinFrames,
   frameCardMovements,
+  OVERLAY_MOVE_FRAMES,
+  overlayMarkerStart,
   parseSceneFile,
   parseSceneList,
   placeExplainerSounds,
   placeExplainerVoice,
   sceneAtFrame,
   splitCaptions,
+  type ExplainerOverlay,
   type ExplainerScene,
   type ExplainerWord,
 } from '../../src/shared/explainer';
@@ -325,6 +328,49 @@ describe('parseSceneFile mit Stimme', () => {
     expect(() => parseSceneFile({...sceneFile(100), voice, words: late}, 'd.szene.json')).toThrow(/zeigt\..*3,5 s/);
     const backwards = words(['Erika', 1.1, 0.8]);
     expect(() => parseSceneFile({...sceneFile(100), voice, words: backwards}, 'e.szene.json')).toThrow(/Erika/);
+  });
+});
+
+describe('parseSceneFile mit Einblendungen', () => {
+  const overlays: ExplainerOverlay[] = [
+    {id: 'ort', kind: 'bezeichnung', frame: 18, x: 120, y: 120, anchor: 'oben-links', text: 'Fluss-Brücke'},
+    {id: 'pfeiler', kind: 'bezeichnung', frame: 33, x: 960, y: 300, anchor: 'unten-mitte', text: 'Pfeiler'},
+    {id: 'pegel', kind: 'karte', frame: 48, x: 1100, y: 120, anchor: 'oben-links', label: 'Pegel', title: '*4,20 m*', lines: ['am Morgen']},
+    {id: 'frage', kind: 'zeile', frame: 63, x: 120, y: 400, anchor: 'oben-links', text: 'Wer prüft?', number: 1},
+    {id: 'planen', kind: 'schritt', frame: 78, x: 360, y: 500, anchor: 'oben-links', number: 1, text: 'Planen'},
+    {id: 'achse', kind: 'linie', frame: 93, x: 120, y: 700, anchor: 'oben-links', to: [1800, 700], dashed: true},
+  ];
+
+  it('nimmt die fünf Arten mit ihren Feldern an', () => {
+    const parsed = parseSceneFile({...sceneFile(150), overlays}, 'bruecke.szene.json');
+    expect(parsed.overlays?.map((overlay) => overlay.kind)).toEqual(['bezeichnung', 'bezeichnung', 'karte', 'zeile', 'schritt', 'linie']);
+    expect(parseSceneFile(sceneFile(3), 'still.szene.json').overlays).toBeUndefined();
+  });
+
+  it('verlangt je Art ihr Feld', () => {
+    const without = (index: number, field: string) => overlays.map((overlay, i) => (i === index ? Object.fromEntries(Object.entries(overlay).filter(([key]) => key !== field)) : overlay));
+    expect(() => parseSceneFile({...sceneFile(150), overlays: without(0, 'text')}, 'a.szene.json')).toThrow(/a\.szene\.json.*Einblendung ort.*bezeichnung braucht text/);
+    expect(() => parseSceneFile({...sceneFile(150), overlays: without(2, 'title')}, 'b.szene.json')).toThrow(/Einblendung pegel.*karte braucht title/);
+    expect(() => parseSceneFile({...sceneFile(150), overlays: without(4, 'number')}, 'c.szene.json')).toThrow(/Einblendung planen.*schritt braucht number/);
+    expect(() => parseSceneFile({...sceneFile(150), overlays: without(5, 'to')}, 'd.szene.json')).toThrow(/Einblendung achse.*linie braucht to/);
+  });
+
+  it('weist zwei Marker in einer Einblendung, ein Bild hinter dem Ende und doppelte Kennungen ab', () => {
+    const twice = [{...overlays[2], lines: ['*am* Morgen']}];
+    expect(() => parseSceneFile({...sceneFile(150), overlays: twice}, 'a.szene.json')).toThrow(/Einblendung pegel.*höchstens ein Marker/);
+    expect(() => parseSceneFile({...sceneFile(90), overlays}, 'kurz.szene.json')).toThrow(/kurz\.szene\.json.*Einblendung achse.*Bild 93.*90 Bilder/);
+    expect(() => parseSceneFile({...sceneFile(150), overlays: [overlays[0], {...overlays[1], id: 'ort'}]}, 'c.szene.json')).toThrow(/Einblendung ort.*zweimal/);
+  });
+
+  it('kennt keine anderen Arten und Felder', () => {
+    expect(() => parseSceneFile({...sceneFile(150), overlays: [{...overlays[0], kind: 'label'}]}, 'a.szene.json')).toThrow(/a\.szene\.json/);
+    expect(() => parseSceneFile({...sceneFile(150), overlays: [{...overlays[0], color: '#00FF9C'}]}, 'b.szene.json')).toThrow(/b\.szene\.json/);
+  });
+
+  it('lässt den Marker nach dem Erscheinen und einer Pause wie auf den Rahmenkarten wachsen', () => {
+    expect(OVERLAY_MOVE_FRAMES).toBe(15);
+    expect(overlayMarkerStart(overlays[2])).toBe(48 + 15 + FRAME_CARD_PAUSE_FRAMES);
+    expect(overlayMarkerStart(overlays[0])).toBeNull();
   });
 });
 

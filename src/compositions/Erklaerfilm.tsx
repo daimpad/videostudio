@@ -8,9 +8,11 @@ import {
   FRAME_CARD_CLAIM,
   frameCardMovements,
   frameCardMoveStart,
+  overlayMarkerStart,
   sceneAtFrame,
   type ExplainerDesign,
   type ExplainerFilm,
+  type ExplainerOverlay,
   type ExplainerProps,
   type PlacedScene,
 } from '../shared/explainer';
@@ -340,21 +342,143 @@ const FrameCard: React.FC<{scene: PlacedScene; card: NonNullable<PlacedScene['fr
   );
 };
 
-/** Bilder der Szenendateien, je Adresse einmal geladen. */
-const loadedFilms = new Map<string, string[]>();
-const pendingFilms = new Map<string, Promise<string[]>>();
+/** Eine geladene Szenendatei: die Bilder und die Einblendungen darüber. */
+interface LoadedFilm {
+  frames: string[];
+  overlays: ExplainerOverlay[];
+}
 
-function loadFilm(src: string): Promise<string[]> {
+/** Kantenlänge der Schrittzahl eines Schritts, wie auf der Kapitelkarte. */
+const STEP_NUMBER_SIZE = 96;
+/** Kantenlänge der Schrittzahl vor einer Zeile: so hoch wie die Zeile (Zilla Slab 64 px). */
+const LINE_NUMBER_SIZE = 64;
+/** Größte Breite einer Karte: Stichworte, keine Absätze. */
+const OVERLAY_CARD_MAX_WIDTH = 760;
+
+const OVERLAY_ANCHOR: Record<ExplainerOverlay['anchor'], string | undefined> = {
+  'oben-links': undefined,
+  'oben-mitte': 'translateX(-50%)',
+  'unten-mitte': 'translate(-50%, -100%)',
+};
+
+/** Schrittzahl weiß auf Schwarz, öffnet sich von oben. */
+const NumberSquare: React.FC<{number: number; size: number; progress: number; design: ExplainerDesign}> = ({number, size, progress, design}) => (
+  <div
+    style={{
+      width: size,
+      height: size,
+      flex: 'none',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      background: design.colors.ink,
+      color: design.colors.sheet,
+      fontFamily: design.fonts.label,
+      fontWeight: 700,
+      fontSize: size / 2,
+      clipPath: openClip(progress),
+    }}
+  >
+    {number}
+  </div>
+);
+
+/**
+ * Einblendung über einer gezeichneten Szene (VIDEO.md des CI, Abschnitt 6, Einblendungen). Ab ihrem Bild erscheint sie
+ * in einer Bewegung auf der Hauskurve: Bezeichnung und Zeile steigen aus ihrer Zeile, Karte und Schrittzahl öffnen sich
+ * von oben, die Linie wird gezogen. Ein Marker wächst danach in einer zweiten Bewegung. Nie über Deckkraft.
+ */
+const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: ExplainerDesign}> = ({overlay, frame, design}) => {
+  if (frame < overlay.frame) return null;
+  const move = (from: number) => interpolate(frame, [from, from + ENTER_FRAMES], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: HOUSE_EASING});
+  const {colors, fonts} = design;
+  const enter = move(overlay.frame);
+  const markerStart = overlayMarkerStart(overlay);
+  const marker = markerStart === null ? 0 : move(markerStart);
+  const line = (text: string) => <MarkedLine line={text} marker={marker} color={colors.marker} />;
+  const place: React.CSSProperties = {position: 'absolute', left: overlay.x, top: overlay.y, transform: OVERLAY_ANCHOR[overlay.anchor]};
+  const label: React.CSSProperties = {fontFamily: fonts.label, fontWeight: 700, fontSize: 24, lineHeight: 1.5, letterSpacing: '0.12em', textTransform: 'uppercase', color: colors.ink, whiteSpace: 'nowrap'};
+  switch (overlay.kind) {
+    case 'linie': {
+      const [toX, toY] = overlay.to ?? [overlay.x, overlay.y];
+      return (
+        <svg style={{position: 'absolute', left: 0, top: 0}} width={1920} height={1080}>
+          <line x1={overlay.x} y1={overlay.y} x2={overlay.x + (toX - overlay.x) * enter} y2={overlay.y + (toY - overlay.y) * enter} stroke={colors.ink} strokeWidth={RULE} strokeDasharray={overlay.dashed ? '8 8' : undefined} />
+        </svg>
+      );
+    }
+    case 'karte':
+      return (
+        <div style={{...place, clipPath: openClip(enter, SHADOW)}}>
+          <div
+            style={{
+              background: colors.sheet,
+              border: `${EDGE}px solid ${colors.ink}`,
+              boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`,
+              padding: '28px 36px 32px',
+              maxWidth: OVERLAY_CARD_MAX_WIDTH,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+          >
+            {overlay.label ? <div style={label}>{line(overlay.label)}</div> : null}
+            <div style={{fontFamily: fonts.display, fontWeight: 700, fontSize: 64, lineHeight: 1.1, color: colors.ink}}>{line(overlay.title ?? '')}</div>
+            {(overlay.lines ?? []).map((text, index) => (
+              <div key={index} style={{fontFamily: fonts.text, fontSize: 32, lineHeight: 1.4, color: colors.ink}}>
+                {line(text)}
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    case 'schritt':
+      return (
+        <div style={{...place, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16}}>
+          <NumberSquare number={overlay.number ?? 0} size={STEP_NUMBER_SIZE} progress={enter} design={design} />
+          {overlay.text ? (
+            <RisingLine progress={enter}>
+              <div style={label}>{line(overlay.text)}</div>
+            </RisingLine>
+          ) : null}
+        </div>
+      );
+    case 'zeile':
+      return (
+        <div style={{...place, display: 'flex', alignItems: 'center', gap: 24}}>
+          {overlay.number !== undefined ? <NumberSquare number={overlay.number} size={LINE_NUMBER_SIZE} progress={enter} design={design} /> : null}
+          <RisingLine progress={enter}>
+            <div style={{fontFamily: fonts.display, fontWeight: 700, fontSize: 64, lineHeight: 1.2, color: colors.ink, whiteSpace: 'nowrap'}}>{line(overlay.text ?? '')}</div>
+          </RisingLine>
+        </div>
+      );
+    case 'bezeichnung':
+      return (
+        <div style={place}>
+          <RisingLine progress={enter}>
+            <div style={{...label, background: colors.sheet, border: `${RULE}px solid ${colors.ink}`, padding: '6px 14px'}}>{line(overlay.text ?? '')}</div>
+          </RisingLine>
+        </div>
+      );
+  }
+};
+
+/** Bilder der Szenendateien, je Adresse einmal geladen. */
+const loadedFilms = new Map<string, LoadedFilm>();
+const pendingFilms = new Map<string, Promise<LoadedFilm>>();
+
+function loadFilm(src: string): Promise<LoadedFilm> {
   let pending = pendingFilms.get(src);
   if (!pending) {
     pending = fetch(src)
       .then((response) => {
         if (!response.ok) throw new Error(`Die Szenendatei ließ sich nicht laden (HTTP ${response.status}).`);
-        return response.json() as Promise<{frames: string[]}>;
+        return response.json() as Promise<{frames: string[]; overlays?: ExplainerOverlay[]}>;
       })
       .then((data) => {
-        loadedFilms.set(src, data.frames);
-        return data.frames;
+        const film = {frames: data.frames, overlays: data.overlays ?? []};
+        loadedFilms.set(src, film);
+        return film;
       });
     pendingFilms.set(src, pending);
   }
@@ -364,23 +488,27 @@ function loadFilm(src: string): Promise<string[]> {
 /** Gezeichnete Szene: zeigt Bild für Bild das SVG aus der Szenendatei, darüber den Untertitel. */
 const SceneFilm: React.FC<{scene: PlacedScene; film: ExplainerFilm; design: ExplainerDesign}> = ({scene, film, design}) => {
   const frame = useCurrentFrame();
-  const [frames, setFrames] = useState<string[] | null>(() => loadedFilms.get(film.src) ?? null);
+  const [loaded, setLoaded] = useState<LoadedFilm | null>(() => loadedFilms.get(film.src) ?? null);
   const [handle] = useState(() => (loadedFilms.has(film.src) ? null : delayRender(`Szene ${scene.id} laden`)));
   useEffect(() => {
     if (handle === null) return;
     loadFilm(film.src).then(
-      (loaded) => {
-        setFrames(loaded);
+      (result) => {
+        setLoaded(result);
         continueRender(handle);
       },
       (error: unknown) => cancelRender(error),
     );
   }, [film.src, handle]);
-  if (!frames) return null;
+  if (!loaded) return null;
+  const {frames} = loaded;
   const svg = frames[Math.min(Math.max(frame, 0), frames.length - 1)];
   return (
     <AbsoluteFill>
       <div style={{position: 'absolute', left: 0, top: 0, width: 1920, height: 1080}} dangerouslySetInnerHTML={{__html: svg}} />
+      {loaded.overlays.map((overlay) => (
+        <Overlay key={overlay.id} overlay={overlay} frame={frame} design={design} />
+      ))}
       <Caption scene={scene} design={design} />
     </AbsoluteFill>
   );

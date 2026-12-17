@@ -156,6 +156,75 @@ describe('Erklaerfilm mit gezeichneter Szene', () => {
   });
 });
 
+describe('Erklaerfilm mit Einblendungen', () => {
+  const isSignal = (p: {r: number; g: number; b: number}) => p.g > 200 && p.r < 90 && p.b > 110 && p.b < 210;
+  const isSheet = (p: {r: number; g: number; b: number}) => p.r > 245 && p.g > 245 && p.b > 245;
+  const paper = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"><rect width="1920" height="1080" fill="#FFFEE5"/></svg>';
+  // Bezeichnung oben links und über einem Ding (Mitte der Unterkante bei x 960, y 640), Karte mit Marker ab Bild 15
+  // (Marker ab 15 + 15 + 9 = 39), Schritt ab Bild 30 (Mitte der Oberkante bei x 960, y 200), Linie ab Bild 54.
+  const overlays = [
+    {id: 'ort', kind: 'bezeichnung', frame: 0, x: 120, y: 120, anchor: 'oben-links', text: 'Fluss-Brücke'},
+    {id: 'pfeiler', kind: 'bezeichnung', frame: 0, x: 960, y: 640, anchor: 'unten-mitte', text: 'Pfeiler'},
+    {id: 'pegel', kind: 'karte', frame: 15, x: 1100, y: 120, anchor: 'oben-links', label: 'Pegel', title: '*4,20 m*'},
+    {id: 'planen', kind: 'schritt', frame: 30, x: 960, y: 200, anchor: 'oben-mitte', number: 1, text: 'Planen'},
+    {id: 'achse', kind: 'linie', frame: 54, x: 120, y: 760, anchor: 'oben-links', to: [1800, 760]},
+  ];
+
+  it('lässt jede Einblendung ab ihrem Bild erscheinen, ohne Deckkraft, und den Marker danach wachsen', async () => {
+    const file = path.join(temp, 'einblendung', 'pegel.szene.json');
+    await fs.mkdir(path.dirname(file), {recursive: true});
+    await fs.writeFile(file, JSON.stringify({scene: 'pegel', fps: 30, width: 1920, height: 1080, frames: Array.from({length: 120}, () => paper), sounds: [], overlays}), 'utf8');
+    const media = await startMediaServer(temp);
+    try {
+      const filmProps = buildExplainerProps(
+        'Probe',
+        [{id: '1', section: 'Pegel', durationSec: 4, picture: '', animation: '', content: '', text: '', sceneFile: 'pegel.szene.json'}],
+        DEFAULT_EXPLAINER_DESIGN,
+        30,
+        new Map([['pegel.szene.json', {src: media.fileUrl(file), frames: 120}]]),
+      );
+      const inputProps = filmProps as unknown as Record<string, unknown>;
+      const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
+      const still = async (frame: number) => {
+        const output = path.join(temp, `einblendung-${frame}.png`);
+        await renderStill({composition, serveUrl, output, inputProps, frame});
+        return output;
+      };
+      const [before, opening, growing, drawing, end] = [await still(14), await still(17), await still(44), await still(57), await still(119)];
+      const free = {x: 0, y: 0, width: 1920, height: 860};
+
+      // Vor ihrem Bild ist die Karte nicht da; nach zwei Bildern ist sie oben offen, unten noch nicht (Hauskurve: 29 %).
+      expect((await readRegion(before, {x: 1100, y: 120, width: 400, height: 200})).filter((p) => isDark(p) || isSheet(p)).length).toBe(0);
+      expect(isDark(average(await readRegion(opening, {x: 1110, y: 120, width: 200, height: 2})))).toBe(true);
+      expect(isSheet(average(await readRegion(opening, {x: 1110, y: 200, width: 40, height: 10})))).toBe(false);
+      expect(isSheet(average(await readRegion(end, {x: 1110, y: 200, width: 40, height: 10})))).toBe(true);
+
+      // Der Marker wächst ab Bild 39 von links: nach fünf Bildern teilweise, am Ende ganz. Er ist die eine grüne Stelle.
+      const green = async (output: string) => (await readRegion(output, free)).filter(isSignal).length;
+      expect(await green(opening)).toBe(0);
+      expect(await green(growing)).toBeGreaterThan(500);
+      expect(await green(growing)).toBeLessThan(await green(end));
+      expect((await readRegion(end, {x: 1100, y: 120, width: 700, height: 300})).filter(isSignal).length).toBe(await green(end));
+
+      // Die Linie wird von links gezogen.
+      expect(isDark(average(await readRegion(drawing, {x: 130, y: 759, width: 40, height: 2})))).toBe(true);
+      expect(isDark(average(await readRegion(drawing, {x: 1740, y: 759, width: 40, height: 2})))).toBe(false);
+      expect(isDark(average(await readRegion(end, {x: 1740, y: 759, width: 40, height: 2})))).toBe(true);
+
+      // Bezeichnungen: weißes Feld mit Kante und dunkler Schrift, oben links und über dem Ding (unten bündig bei y 640).
+      expect((await readRegion(end, {x: 120, y: 120, width: 300, height: 52})).filter(isDark).length).toBeGreaterThan(400);
+      expect((await readRegion(end, {x: 900, y: 590, width: 120, height: 50})).filter(isDark).length).toBeGreaterThan(300);
+      expect((await readRegion(end, {x: 900, y: 644, width: 120, height: 20})).filter(isDark).length).toBe(0);
+      // Schritt: Zahlquadrat 96 px mittig über x 960, ab y 200, erst ab Bild 30.
+      expect(isDark(average(await readRegion(end, {x: 918, y: 204, width: 10, height: 88})))).toBe(true);
+      expect(isDark(average(await readRegion(growing, {x: 918, y: 204, width: 10, height: 88})))).toBe(true);
+      expect((await readRegion(opening, {x: 912, y: 200, width: 96, height: 96})).filter(isDark).length).toBe(0);
+    } finally {
+      await media.close();
+    }
+  });
+});
+
 describe('Erklaerfilm mit Kapitelkarte', () => {
   it('öffnet die Schrittzahl von oben, lässt danach den Zwischentitel steigen und zeigt weder Untertitel noch Fortschritt', async () => {
     const cardProps = buildExplainerProps('Probe', [
