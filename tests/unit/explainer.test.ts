@@ -155,6 +155,19 @@ describe('sceneAtFrame und captionAt', () => {
   });
 });
 
+describe('withExplainerEncoder', () => {
+  it('stellt x264 ohne B-Bilder und ohne Makroblock-Baum ein, die Ausgabedatei bleibt am Ende', async () => {
+    const {withExplainerEncoder} = await import('../../src/services/render/renderExplainer');
+    expect(withExplainerEncoder(['-i', '-', '-c:v', 'libx264', '-crf', '18', '-y', 'bild.mp4'])).toEqual(['-i', '-', '-c:v', 'libx264', '-crf', '18', '-y', '-bf', '0', '-x264-params', 'mbtree=0', 'bild.mp4']);
+  });
+
+  it('lässt das Kopieren in den Container unverändert', async () => {
+    const {withExplainerEncoder} = await import('../../src/services/render/renderExplainer');
+    const copy = ['-i', 'vorher.mp4', '-an', '-c:v', 'copy', '-y', '-f', 'mp4', 'nachher.mp4'];
+    expect(withExplainerEncoder(copy)).toEqual(copy);
+  });
+});
+
 describe('sceneTextPath', () => {
   it('nimmt eine Datei im Ordner der Szenenliste an', async () => {
     const {sceneTextPath} = await import('../../src/services/render/renderExplainer');

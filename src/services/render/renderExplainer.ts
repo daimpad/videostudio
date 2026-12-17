@@ -151,6 +151,20 @@ export interface SoundFacts {
 export const VOICE_FADE_SEC = 0.01;
 
 /**
+ * Einstellungen des Kodierers für den Erklärfilm: keine B-Bilder und kein Makroblock-Baum. Mit beiden bessert x264 die Kanten
+ * einer Fläche nach, wenn ihre Bewegung längst steht, und die Prüfung fertiger Videos (pruefe-video.py des CI) liest das als
+ * Bewegung: Am Probefilm mit gestapeltem Balken dauerten Bewegungen von 15 Bildern so bis zu 43 Bilder, weil das Nachbessern
+ * die Pause von 9 Bildern zur nächsten überbrückte. Ohne B-Bilder blieben 12 und 8 geänderte Bildpunkte im ersten und zweiten
+ * Bild danach, ohne beides 5 (gezählt wird ab 8). Die Datei wird um 4 % größer (gleiche crf, verlustfreie Fassung als Quelle).
+ */
+export const EXPLAINER_X264 = ['-bf', '0', '-x264-params', 'mbtree=0'] as const;
+
+/** Hängt die Einstellungen vor die Ausgabedatei an, nur wo Remotion mit x264 kodiert (nicht beim Kopieren in den Container). */
+export function withExplainerEncoder(args: string[]): string[] {
+  return args.includes('libx264') ? [...args.slice(0, -1), ...EXPLAINER_X264, args[args.length - 1]] : args;
+}
+
+/**
  * Macht aus den Stücken der Stimme Tonspuren der Mischung. Jede Aufnahme kommt auf die Ziellautheit, alle ihre Stücke
  * um denselben Betrag. Ein Stück spielt an dem Bild, das die Szenendatei nennt.
  */
@@ -436,6 +450,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       jpegQuality: draft ? 80 : 95,
       crf: draft ? 28 : 18,
       scale: draft ? 0.5 : 1,
+      ffmpegOverride: ({args}) => withExplainerEncoder(args),
       concurrency: config.export.concurrency,
       chromiumOptions: browserOptions(config),
       overwrite: true,
