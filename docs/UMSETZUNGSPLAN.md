@@ -1445,3 +1445,27 @@ Die drei gescheiterten Tests sind dieselben wie im vorigen Nachtrag und liegen a
 Probefilm mit Titel, Leitfrage, vier gezeichneten Szenen mit Stimme und Einblendungen (eine mit Bühne, drei ohne), Zusammenfassung und Abspann: 1:30, −14,0 LUFS, Spitze −1,1 dBTP, Prüfung fertiger Videos des CI ohne Fehler und ohne Hinweis.
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner. Eine Bezeichnung an einem Ding folgt keiner Kamerafahrt; das CI lässt nach ihr keine Fahrt zu.
+
+### Nachtrag zu Phase 8: Tabelle und Balkenbild, umgesetzt am 17. Dezember 2026
+
+Die Filme der Serien zeigen Tabellen, die Spalte für Spalte beim Wort entstehen, und Balken. Entschieden: Beides sind Einblendungen. Die Tabelle hat Linien wie im Design-System, die Balken stehen waagerecht auf einem Blatt. Das Werkzeug des CI rechnet Spaltenbreiten, Balkenlängen und das Bild jedes Teils aus gemessenen Zeichenbreiten, das Studio zeichnet nur.
+
+- Szenendatei: `kind: "tabelle"` mit `table` (Kopf, Zeilen, Lücken, Spaltenbreiten, Bilder für Kopf und Felder), `kind: "balken"` mit `bars` (Bezeichnung, Wert, wie er im Bild steht, Länge, Bild) und auf Wunsch `markedBar`. Ein Marker nennt sein Bild als `markerFrame`. Das Schema weist ab: Felder, die nicht zu den Spalten passen, mehrzeilige Felder, ein Prüfzeichen mit Text, zwei Marker, Lücken außerhalb der Tabelle, Teile vor ihrem Blatt, einen Marker vor seinem Teil, Marker ohne Bild und umgekehrt, Tabelle oder Balken an einer anderen Art, Texte anderer Arten an Tabelle oder Balken und Teile nach dem Ende der Szene.
+- Aussehen nach VIDEO.md, Abschnitt 5: Blatt mit Kante und hartem Schatten; Tabelle mit Kopf in Space Mono 24 px, Linie 3 px unter dem Kopf, Haarlinien 2 px zwischen den Zeilen, keine senkrechten Linien, Felder in Inter 32 px, Prüfzeichen in Tinte, Lücke gestrichelt; Balken weiß mit Kante, Bezeichnung darüber, Wert rechts.
+- Bewegung nach VIDEO.md, Abschnitt 6: Das Blatt öffnet sich von oben. Ein Teil mit eigenem Bild steigt in seiner Zelle, ein Balken wächst von links, sein Wert steht hart, wenn der Balken steht. Der Platz jedes Balkens steht von Anfang an fest, damit das Blatt beim Wachsen seine Breite behält.
+- Tests:
+  - `tests/unit/explainer.test.ts`: 8 neue Fälle. Alle 8 schlugen vor dem Code fehl.
+  - `tests/render/explainer.test.ts`: 1 neuer Fall mit Kontrollbildern (Blatt öffnet von oben, Kopflinie und Haarlinie, keine senkrechte Linie, Spalte fehlt vor ihrem Bild und steigt dann, Prüfzeichen mittig, Lücke gestrichelt, Marker im Feld als einzige grüne Stelle, Balken wächst von links, Wert erst, wenn der Balken steht, Balken weiß, Marker am Wert, Blatt behält seine Breite). Bilder mit `ERKLAERFILM_STILLS=<ordner>` behalten.
+
+Geprüft in einer Linux-Umgebung (Python-Umgebung wie im vorigen Nachtrag):
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 151 von 151 |
+| Python-Tests | 31 von 31 |
+| Unit- und Integrationstests | 1366 bestanden, 1 übersprungen, 3 gescheitert |
+
+Die drei gescheiterten Tests sind dieselben wie im vorigen Nachtrag und liegen an der Umgebung (FFmpeg 6.1 statt 7, `netstat` fehlt).
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner.

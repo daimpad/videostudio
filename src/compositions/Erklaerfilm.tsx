@@ -354,6 +354,12 @@ const STEP_NUMBER_SIZE = 96;
 const LINE_NUMBER_SIZE = 64;
 /** Größte Breite einer Karte: Stichworte, keine Absätze. */
 const OVERLAY_CARD_MAX_WIDTH = 760;
+/**
+ * Maße von Tabelle und Balkenbild in Bildpunkten, wie in project/kamera/regeln.json des CI (einblendungen): build-kamera
+ * rechnet daraus Spaltenbreiten, Balkenlängen und den Platz im Bild, hier wird nur gezeichnet.
+ */
+const TABLE = {head: 72, row: 80, pad: 24, gapInset: 8, sign: 40} as const;
+const BARS = {padTop: 32, padSide: 40, padBottom: 36, label: 36, labelGap: 4, height: 48, gap: 40, valueGap: 24} as const;
 
 const OVERLAY_ANCHOR: Record<ExplainerOverlay['anchor'], string | undefined> = {
   'oben-links': undefined,
@@ -385,8 +391,10 @@ const NumberSquare: React.FC<{number: number; size: number; progress: number; de
 
 /**
  * Einblendung über einer gezeichneten Szene (VIDEO.md des CI, Abschnitt 6, Einblendungen). Ab ihrem Bild erscheint sie
- * in einer Bewegung auf der Hauskurve: Bezeichnung und Zeile steigen aus ihrer Zeile, Karte und Schrittzahl öffnen sich
- * von oben, die Linie wird gezogen. Ein Marker wächst danach in einer zweiten Bewegung. Nie über Deckkraft.
+ * in einer Bewegung auf der Hauskurve: Bezeichnung und Zeile steigen aus ihrer Zeile, Karte, Tabelle, Balkenbild und
+ * Schrittzahl öffnen sich von oben, die Linie wird gezogen. In Tabelle und Balkenbild steigt jedes Feld ab seinem Bild
+ * in seiner Zelle, jeder Balken wächst ab seinem Bild von links, sein Wert steht hart, wenn der Balken steht. Ein Marker
+ * wächst danach in einer eigenen Bewegung. Nie über Deckkraft.
  */
 const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: ExplainerDesign}> = ({overlay, frame, design}) => {
   if (frame < overlay.frame) return null;
@@ -460,6 +468,100 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
           </RisingLine>
         </div>
       );
+    case 'tabelle': {
+      const table = overlay.table;
+      if (!table) return null;
+      // Ein Teil, der mit dem Blatt kommt, steigt nicht: Das Blatt deckt ihn beim Öffnen auf.
+      const rise = (from: number) => (from <= overlay.frame ? 1 : move(from));
+      const cell = (from: number, height: number, width: number, centered: boolean, content: React.ReactNode) => (
+        <div style={{width, height, overflow: 'hidden', flex: 'none', position: 'relative'}}>
+          {frame >= from ? (
+            <div style={{position: 'absolute', inset: 0, transform: riseTransform(rise(from)), display: 'flex', alignItems: 'center', justifyContent: centered ? 'center' : 'flex-start', padding: `0 ${TABLE.pad}px`}}>
+              {content}
+            </div>
+          ) : null}
+        </div>
+      );
+      const isGap = (row: number, column: number) => table.gaps.some(([r, c]) => r === row && c === column);
+      return (
+        <div style={{...place, clipPath: openClip(enter, SHADOW)}}>
+          <div style={{background: colors.sheet, border: `${EDGE}px solid ${colors.ink}`, boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`, width: 'max-content'}}>
+            <div style={{display: 'flex', borderBottom: `${EDGE}px solid ${colors.ink}`}}>
+              {table.head.map((text, column) => (
+                <div key={column}>{cell(table.headFrames[column], TABLE.head, table.widths[column], false, <div style={label}>{line(text)}</div>)}</div>
+              ))}
+            </div>
+            {table.rows.map((row, r) => (
+              <div key={r} style={{display: 'flex', borderTop: r > 0 ? `${RULE}px solid ${colors.ink}` : undefined}}>
+                {row.map((text, c) => {
+                  const from = table.cellFrames[r][c];
+                  const width = table.widths[c];
+                  const content =
+                    text === '✓' ? (
+                      <svg width={TABLE.sign} height={TABLE.sign} viewBox="0 0 40 40" style={{display: 'block'}}>
+                        <path d="M7 21 L16 30 L33 10" fill="none" stroke={colors.ink} strokeWidth={EDGE} strokeLinecap="square" />
+                      </svg>
+                    ) : (
+                      <div style={{fontFamily: fonts.text, fontSize: 32, lineHeight: 1.4, color: colors.ink, whiteSpace: 'nowrap'}}>{line(text)}</div>
+                    );
+                  return (
+                    <div key={c} style={{position: 'relative'}}>
+                      {cell(from, TABLE.row, width, text === '✓' || text === '–', content)}
+                      {isGap(r, c) && frame >= from ? (
+                        <div style={{position: 'absolute', inset: 0, overflow: 'hidden'}}>
+                          <svg width={width} height={TABLE.row} style={{position: 'absolute', left: 0, top: 0, transform: riseTransform(rise(from))}}>
+                            <rect x={TABLE.gapInset} y={TABLE.gapInset} width={width - 2 * TABLE.gapInset} height={TABLE.row - 2 * TABLE.gapInset} fill="none" stroke={colors.ink} strokeWidth={RULE} strokeDasharray="8 8" />
+                          </svg>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+    case 'balken': {
+      const bars = overlay.bars ?? [];
+      return (
+        <div style={{...place, clipPath: openClip(enter, SHADOW)}}>
+          <div
+            style={{
+              background: colors.sheet,
+              border: `${EDGE}px solid ${colors.ink}`,
+              boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`,
+              padding: `${BARS.padTop}px ${BARS.padSide}px ${BARS.padBottom}px`,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: BARS.gap,
+              width: 'max-content',
+            }}
+          >
+            {bars.map((bar, index) => {
+              const stands = frame >= bar.frame + ENTER_FRAMES;
+              return (
+                <div key={index}>
+                  <div style={{...label, height: BARS.label}}>{bar.label}</div>
+                  <div style={{display: 'flex', alignItems: 'center', gap: BARS.valueGap, marginTop: BARS.labelGap, height: BARS.height}}>
+                    {/* Der Platz des ganzen Balkens steht fest, damit das Blatt beim Wachsen seine Breite behält. */}
+                    <div style={{width: bar.length, height: BARS.height, flex: 'none'}}>
+                      {frame >= bar.frame ? (
+                        <div style={{width: Math.round(bar.length * move(bar.frame)), height: BARS.height, background: colors.sheet, border: `${EDGE}px solid ${colors.ink}`, boxSizing: 'border-box'}} />
+                      ) : null}
+                    </div>
+                    <div style={{fontFamily: fonts.text, fontSize: 32, lineHeight: 1.4, color: colors.ink, whiteSpace: 'nowrap', visibility: stands ? 'visible' : 'hidden'}}>
+                      <MarkedLine line={overlay.markedBar === index ? `*${bar.value}*` : bar.value} marker={marker} color={colors.marker} />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
   }
 };
 
