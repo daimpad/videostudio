@@ -9,9 +9,10 @@ import {run} from '../exec';
 import {probeFile, probeFrameDurations} from '../ffmpeg/probe';
 import {finalizeFile, partialPath} from '../files';
 import {applyCutFades} from './cutFades';
-import {buildFinalizeArgs, buildMeasureArgs, isSilent, loudnormFilter, nextPeakCeiling, parseLoudnormReport, type LoudnessMeasurement} from './loudness';
+import {buildFinalizeArgs, buildMeasureArgs, isSilent, parseLoudnormReport, type LoudnessMeasurement} from './loudness';
+import {finishWithLoudness} from './loudnessPass';
 import {nextVersionIn, versionedName} from './outputNames';
-import {holdPeaks, peakHoldWarning, type LinearBlock} from './peakHold';
+import {peakHoldWarning} from './peakHold';
 import {browserOptions, bundleComposition} from './prepare';
 import {RENDER_RETRY, retryTransient} from './retry';
 import {mixSound, type SoundMixTrack} from './soundMix';
@@ -79,9 +80,6 @@ export interface RenderCoreResult {
 }
 
 const MAX_BROWSER_MESSAGES = 20;
-/** So oft wird der Ton höchstens kodiert, um die Spitzengrenze auch an der fertigen Datei einzuhalten. */
-const MAX_ENCODE_PASSES = 3;
-const finiteOrNull = (value: number) => (Number.isFinite(value) ? value : null);
 
 /**
  * Rendert eine Komposition als MP4 (H.264, AAC). Jeder Lauf bekommt eine neue Nummer, vorhandene Dateien werden nie überschrieben.
@@ -206,53 +204,23 @@ export async function renderComposition(request: RenderCoreRequest): Promise<Ren
         }
       }
       partial = partialPath(output);
-      const finalizeWith = (filter: string | null) =>
-        run(config.tools.ffmpeg, buildFinalizeArgs({video: intermediate, audio, output: partial!, audioBitrateKbps: config.export.audioBitrateKbps, filter}));
       if (measurement === null) {
-        await finalizeWith(null);
+        await run(config.tools.ffmpeg, buildFinalizeArgs({video: intermediate, audio, output: partial, audioBitrateKbps: config.export.audioBitrateKbps, filter: null}));
       } else {
-        // Die AAC-Kodierung hebt einzelne Spitzen leicht an. Deshalb wird die fertige Datei nachgemessen und der Ton,
-        // falls nötig, mit einer tieferen Grenze noch einmal kodiert. Das Bild wird dabei jedes Mal nur kopiert.
-        let ceiling = target.truePeakDb;
-        let blockedBy: LinearBlock | null = null;
-        for (let pass = 1; ; pass++) {
-          const passTarget = {...target, truePeakDb: ceiling};
-          // Nur die Mischung einer Montage bekommt die Vorstufe. Ein einzelnes Video und eine Montage ohne Tongestaltung gehen den abgenommenen Weg.
-          const held = sound !== null && audio !== null ? await holdPeaks(config.tools.ffmpeg, audio, passTarget, measurement) : null;
-          blockedBy = held?.blockedBy ?? null;
-          const stage = held?.filter ?? null;
-          const loudnorm = loudnormFilter(passTarget, held?.measurement ?? measurement);
-          const applied = parseLoudnormReport((await finalizeWith(stage === null ? loudnorm : `${stage},${loudnorm}`)).stderr);
-          if (!applied) {
-            throw new Error('Die Lautheit wurde angepasst, FFmpeg hat aber kein Ergebnis dazu gemeldet.');
-          }
-          const file = parseLoudnormReport((await run(config.tools.ffmpeg, buildMeasureArgs(partial, target))).stderr);
-          if (!file) {
-            throw new Error('Die Lautheit der fertigen Datei konnte nicht gemessen werden: FFmpeg hat keinen Messbericht geliefert.');
-          }
-          // Mit Vorstufe sieht loudnorm den schon begrenzten Ton. Im Bericht steht als Eingang, was gemischt wurde.
-          const input = held?.applied ? measurement : applied;
-          loudness = {
-            targetLufs: target.targetLufs,
-            inputLufs: finiteOrNull(input.inputI),
-            inputTruePeakDb: finiteOrNull(input.inputTp),
-            outputLufs: finiteOrNull(applied.outputI),
-            outputTruePeakDb: finiteOrNull(applied.outputTp),
-            normalization: applied.normalizationType,
-            truePeakLimitDb: target.truePeakDb,
-            fileLufs: finiteOrNull(file.inputI),
-            fileTruePeakDb: finiteOrNull(file.inputTp),
-            peakCeilingDb: ceiling,
-            encodePasses: pass,
-            ...(held?.applied ? {peakHold: held.applied} : {}),
-          };
-          const lower = nextPeakCeiling(ceiling, file.inputTp, target.truePeakDb);
-          if (lower === null || pass === MAX_ENCODE_PASSES) break;
-          ceiling = lower;
-        }
-        if (sound !== null && loudness !== null && loudness.normalization !== 'linear') {
+        const pass = await finishWithLoudness({
+          ffmpeg: config.tools.ffmpeg,
+          video: intermediate,
+          audio: audio!,
+          output: partial,
+          audioBitrateKbps: config.export.audioBitrateKbps,
+          target,
+          measurement,
+          holdPeaks: sound !== null,
+        });
+        loudness = pass.loudness;
+        if (sound !== null && loudness.normalization !== 'linear') {
           // Sagt die Vorstufe nichts, hat loudnorm anders entschieden als vorausgerechnet: Dann waren es die Spitzen.
-          warnings.push(peakHoldWarning(blockedBy ?? 'spitzen', measurement, target));
+          warnings.push(peakHoldWarning(pass.blockedBy ?? 'spitzen', measurement, target));
         }
       }
       await finalizeFile(partial, output);

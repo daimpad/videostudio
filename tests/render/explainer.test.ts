@@ -7,6 +7,7 @@ import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import {loadStudioConfig} from '../../src/services/config';
 import {run} from '../../src/services/exec';
 import {probeFile} from '../../src/services/ffmpeg/probe';
+import {buildMeasureArgs, parseLoudnormReport} from '../../src/services/render/loudness';
 import {fingerprintFile} from '../../src/services/files';
 import {startMediaServer} from '../../src/services/media/server';
 import {renderExplainer, type ExplainerReport} from '../../src/services/render/renderExplainer';
@@ -207,6 +208,95 @@ describe('renderExplainer mit gezeichneter Szene und Klang', () => {
     await fs.writeFile(path.join(temp, 'serie', 'szenen', 'bruecke.szene.json'), sceneFileJson(30, [{frame: 0, id: 'fehlt', file: '../../bibliothek/fehlt.mp3', levelDb: -8}]), 'utf8');
     const before = await fs.readdir(path.join(root, 'output', 'probe')).catch(() => []);
     await expect(renderExplainer({root, config: await loadStudioConfig(root), sceneList: list, draft: true})).rejects.toThrow(/Szene 2: Den Klang fehlt gibt es nicht/);
+    expect(await fs.readdir(path.join(root, 'output', 'probe')).catch(() => [])).toEqual(before);
+  });
+});
+
+describe('renderExplainer mit Stimme', () => {
+  let root: string;
+  let folder: string;
+  let recording: string;
+  let list: string;
+
+  /** Szenendatei mit Stimme: zwei Stücke, die Pause dazwischen auf 1,2 s gedehnt, ein Klang darin. */
+  function voicedSceneFile(file: string): string {
+    const scene = JSON.parse(sceneFileJson(120, [{frame: 50, id: 'klang', file: '../klang/ton 1000.wav', levelDb: -12}])) as Record<string, unknown>;
+    return JSON.stringify({
+      ...scene,
+      voice: [
+        {file, fromSec: 0, toSec: 1.65, frame: 0},
+        {file, fromSec: 1.65, toSec: 3, frame: 75},
+      ],
+      words: [
+        {text: 'Erika', startSec: 0.3, endSec: 0.8},
+        {text: 'zeigt.', startSec: 0.8, endSec: 1.3},
+        {text: 'Die', startSec: 2.85, endSec: 3.25},
+        {text: 'Brücke.', startSec: 3.25, endSec: 3.65},
+      ],
+    });
+  }
+
+  beforeAll(async () => {
+    root = path.join(temp, 'wurzel-stimme');
+    await fs.mkdir(path.join(root, 'config'), {recursive: true});
+    await fs.cp(path.join(repoRoot, 'assets'), path.join(root, 'assets'), {recursive: true});
+    await fs.writeFile(path.join(root, 'config', 'studio.json'), JSON.stringify(testConfig), 'utf8');
+    folder = path.join(temp, 'serie-stimme');
+    await fs.mkdir(path.join(folder, 'szenen'), {recursive: true});
+    await fs.mkdir(path.join(folder, 'vertonung'), {recursive: true});
+    await fs.mkdir(path.join(folder, 'klang'), {recursive: true});
+    // Die Aufnahme ist mono wie die Vertonung der Serien: zwei „Sätze“ als 440-Hz-Ton, dazwischen 0,7 s Stille.
+    recording = path.join(folder, 'vertonung', 'clip-01_s01.wav');
+    await run('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'aevalsrc=0.3*sin(2*PI*440*t)*(between(t\\,0.3\\,1.3)+between(t\\,2.0\\,2.8)):s=48000:d=3', '-ac', '1', recording]);
+    await run('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=1000:duration=0.4:sample_rate=48000', '-ac', '1', path.join(folder, 'klang', 'ton 1000.wav')]);
+    list = path.join(folder, 'probe_szenenliste.tsv');
+    await fs.writeFile(list, 'szene\tabschnitt\tdauer_geplant_s\tbild\tanimation\tinhalt\tszenendatei\n1\tBrücke\t4\t\t\t\tszenen/bruecke.szene.json\n', 'utf8');
+  });
+
+  it('legt die Stücke der Aufnahme auf ihre Bilder, nimmt die Untertitel aus den Wortzeiten und stellt die Lautheit ein', async () => {
+    await fs.writeFile(path.join(folder, 'szenen', 'bruecke.szene.json'), voicedSceneFile('../vertonung/clip-01_s01.wav'), 'utf8');
+    const before = await fingerprintFile(recording);
+    const result = await renderExplainer({root, config: await loadStudioConfig(root), sceneList: list});
+    expect([result.voicePieces, result.sounds, result.loudnessAdjusted, result.durationSec]).toEqual([2, 1, true, 4]);
+
+    const samples = await readMonoSamples(result.output);
+    const sentence = toneLevel(samples, 0.4, 1.2, 440);
+    // Der zweite Satz beginnt erst bei 2,85 s statt bei 2,0 s: Die Pause ist gedehnt, dort bleibt es still.
+    expect(toneLevel(samples, 2.15, 2.75, 440)).toBeLessThan(sentence / 100);
+    expect(toneLevel(samples, 2.95, 3.55, 440)).toBeGreaterThan(sentence * 0.9);
+    // Der Klang liegt in der Pause.
+    const klang = toneLevel(samples, 1.75, 2.0, 1000);
+    expect(klang).toBeGreaterThan(sentence / 10);
+
+    const report = JSON.parse(await fs.readFile(result.report, 'utf8')) as ExplainerReport;
+    expect(report.voice.map((piece) => [piece.startSec, piece.fromSec, piece.toSec])).toEqual([[0, 0, 1.65], [2.5, 1.65, 3]]);
+    expect(report.voice[0]).toMatchObject({sceneId: '1', file: recording, sha256: before.sha256, sizeBytes: before.sizeBytes});
+    // Gemessen wird, wie gemischt wird: Die Mono-Aufnahme liegt auf beiden Kanälen und ist dort 3 dB lauter.
+    const mono = parseLoudnormReport((await run('ffmpeg', buildMeasureArgs(recording, testConfig.export.loudness))).stderr)!;
+    expect(report.voice[0].fileLufs - mono.inputI).toBeCloseTo(3.01, 1);
+    expect(report.voice[0].gainDb).toBeCloseTo(-14 - report.voice[0].fileLufs, 2);
+    // Klang und Stimme behalten in der fertigen Datei das Verhältnis aus dem Bericht.
+    const klangSource = toneLevel(await readMonoSamples(path.join(folder, 'klang', 'ton 1000.wav')), 0.1, 0.3, 1000);
+    const voiceSource = toneLevel(await readMonoSamples(recording), 0.4, 1.2, 440);
+    const expected = dB(klangSource / voiceSource) + report.sounds[0].gainDb - report.voice[0].gainDb;
+    expect(Math.abs(dB(klang / sentence) - expected)).toBeLessThan(0.5);
+
+    expect(report.loudness).toMatchObject({targetLufs: -14, adjusted: true});
+    expect(report.loudness?.applied?.normalization).toBe('linear');
+    expect(Math.abs((report.loudness?.measuredLufs ?? 0) + 14)).toBeLessThan(0.5);
+    expect(report.loudness?.measuredTruePeakDb ?? 0).toBeLessThanOrEqual(-0.9);
+
+    const saved = JSON.parse(await fs.readFile(result.props, 'utf8')) as ExplainerProps;
+    expect(saved.scenes[0].captions.map((caption) => [caption.text, caption.from])).toEqual([['Erika zeigt.', 9], ['Die Brücke.', 86]]);
+    // Die Aufnahme bleibt, wie sie war: nur gelesen, nichts kopiert.
+    expect((await fingerprintFile(recording)).sha256).toBe(before.sha256);
+    expect(await fs.readdir(path.join(folder, 'vertonung'))).toEqual(['clip-01_s01.wav']);
+  });
+
+  it('bricht vor dem Rendern ab, wenn eine Aufnahme fehlt', async () => {
+    await fs.writeFile(path.join(folder, 'szenen', 'bruecke.szene.json'), voicedSceneFile('../vertonung/fehlt.wav'), 'utf8');
+    const before = await fs.readdir(path.join(root, 'output', 'probe')).catch(() => []);
+    await expect(renderExplainer({root, config: await loadStudioConfig(root), sceneList: list, draft: true})).rejects.toThrow(/Szene 1: Die Aufnahme \.\.\/vertonung\/fehlt\.wav gibt es nicht/);
     expect(await fs.readdir(path.join(root, 'output', 'probe')).catch(() => [])).toEqual(before);
   });
 });
