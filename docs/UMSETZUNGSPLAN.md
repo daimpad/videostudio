@@ -1469,3 +1469,29 @@ Geprüft in einer Linux-Umgebung (Python-Umgebung wie im vorigen Nachtrag):
 Die drei gescheiterten Tests sind dieselben wie im vorigen Nachtrag und liegen an der Umgebung (FFmpeg 6.1 statt 7, `netstat` fehlt).
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner.
+
+### Nachtrag zu Phase 8: Gestapelter Balken und Liniendiagramm, umgesetzt am 17. Dezember 2026
+
+Die Serien zeigen Kosten als gestapelten Balken, aus dem ein Abschnitt herausgenommen wird, Stunden, die sich zwischen Angeboten verschieben, und Messverläufe als Linie. Entschieden: Beides sind Einblendungen wie Tabelle und Balkenbild. Die Bezeichnungen der Abschnitte hängen als Treppe unter dem Balken, das Liniendiagramm hat Achsen links und unten und zeigt nur den Wert, der zählt, und ein Wechsel der Werte ist ein eigener Schritt. Das Werkzeug des CI rechnet alle Breiten, Zeilen, Lagen und Bilder, das Studio zeichnet nur.
+
+- Szenendatei: `kind: "stapelbalken"` mit `stack` (Abschnitte mit Breite und Zeile je Stand, auf Wunsch Werte, gestrichelt, Bild; Bilder der Wechsel; Breite und Höhe des Blatts) und auf Wunsch `markedSection`, `kind: "liniendiagramm"` mit `chart` (Achsenfeld, Linien mit Punkten, Lage der Bezeichnung am Ende und Schritten bis zu einem Punkt, Einheit, Zeitpunkte, Breite und Höhe des Blatts) und auf Wunsch `markedPoint`. Ein Marker nennt sein Bild als `markerFrame`. Das Schema weist unter anderem ab: Stände, die nicht zu den Wechseln passen, eine Zeile ohne Breite, Abschnitte vor dem Blatt oder vor einem Abschnitt links davon, einen Wechsel, bevor alle stehen, einen herausgenommenen Abschnitt, der zurückkommt, den Marker an einem Abschnitt, der herausgenommen wird, mehr als drei Linien, Linien mit verschieden vielen Punkten, Schritte zurück oder nicht bis ans Ende, den Wert, bevor die Linie seinen Punkt erreicht, und Marker oder Zeilenumbrüche in Bezeichnungen.
+- Aussehen nach VIDEO.md, Abschnitt 5: Blatt mit Kante und hartem Schatten. Abschnitte sind weiß mit Kante, ein offener gestrichelt. Die Bezeichnungen hängen in Space Mono 24 px an Leitlinien. Das Liniendiagramm hat Achsen in 2 px, Linien in 3 px mit spitzen Ecken und keine Skala mit Zahlen. Der Wert, der zählt, steht in Inter 32 px über einem Quadrat in Tinte.
+- Bewegung nach VIDEO.md, Abschnitt 6: Das Blatt öffnet sich von oben. Abschnitte wachsen von links, ihre Leitlinie wird gezogen und ihre Bezeichnung steigt. Ein Wechsel gleitet in 15 Bildern auf der Hauskurve, Breiten und Zeilen zugleich; die Bezeichnung eines herausgenommenen Abschnitts geht hart. Eine Linie wird Schritt für Schritt gezogen, der Wert steht hart, wenn die Linie seinen Punkt erreicht, der Marker wächst danach.
+- Tests:
+  - `tests/unit/explainer.test.ts`: 8 neue Fälle. Alle 8 schlugen vor dem Code fehl.
+  - `tests/render/explainer.test.ts`: 2 neue Fälle mit Kontrollbildern.
+    - Gestapelter Balken: Blatt leer nach dem Öffnen, Abschnitte von links, Leitlinie am Beginn, Abschnitte weiß, Marker an der Bezeichnung als einzige grüne Stelle, Bezeichnung rückt nach dem Wechsel eine Zeile höher, gestrichelter Abschnitt, Bezeichnung geht hart mit dem Wechsel, Abschnitt danach fort, Blatt behält Breite und Höhe.
+    - Liniendiagramm: Achsen links und unten, Einheit, Zeitpunkt, keine Skala und keine Hilfslinien, Linie erst mit ihrem Schritt und nur bis zu ihrem Punkt, Wert hart mit Quadrat, Marker am Wert als einzige grüne Stelle, Bezeichnungen am Ende erst mit dem letzten Schritt.
+
+Geprüft in einer Linux-Umgebung (Python-Umgebung wie im vorigen Nachtrag):
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 153 von 153 |
+| Python-Tests | 31 von 31 |
+| Unit- und Integrationstests | 1374 bestanden, 1 übersprungen, 3 gescheitert |
+
+Die drei gescheiterten Tests sind dieselben wie im vorigen Nachtrag und liegen an der Umgebung (FFmpeg 6.1 statt 7, `netstat` fehlt).
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner.

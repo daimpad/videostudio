@@ -223,14 +223,37 @@ const SCENE_TIME_TOLERANCE_SEC = 0.001;
 const seconds = (value: number) => `${String(Number(value.toFixed(2))).replace('.', ',')} s`;
 
 /** Arten einer Einblendung und das Feld, das jede braucht. */
-const OVERLAY_REQUIRED = {bezeichnung: 'text', karte: 'title', zeile: 'text', schritt: 'number', linie: 'to', tabelle: 'table', balken: 'bars'} as const;
+const OVERLAY_REQUIRED = {
+  bezeichnung: 'text',
+  karte: 'title',
+  zeile: 'text',
+  schritt: 'number',
+  linie: 'to',
+  tabelle: 'table',
+  balken: 'bars',
+  stapelbalken: 'stack',
+  liniendiagramm: 'chart',
+} as const;
 export type ExplainerOverlayKind = keyof typeof OVERLAY_REQUIRED;
 
 /** Eine Bewegung einer Einblendung: Erscheinen oder Marker, auf der Hauskurve in 500 ms. */
 export const OVERLAY_MOVE_FRAMES = FRAME_CARD_MOVE_FRAMES;
 
-/** Felder, die nur Tabelle oder Balkenbild haben, und die Felder der übrigen Arten, die diese beiden nicht haben. */
-const OVERLAY_ONLY: Record<string, readonly ExplainerOverlayKind[]> = {table: ['tabelle'], bars: ['balken'], markedBar: ['balken'], markerFrame: ['tabelle', 'balken']};
+/** Arten mit Blatt, Teilen und eigenem Bild des Markers: Tabelle, Balkenbild, gestapelter Balken, Liniendiagramm. */
+const GRAPHIC_KINDS = ['tabelle', 'balken', 'stapelbalken', 'liniendiagramm'] as const satisfies readonly ExplainerOverlayKind[];
+const isGraphic = (kind: ExplainerOverlayKind) => (GRAPHIC_KINDS as readonly ExplainerOverlayKind[]).includes(kind);
+
+/** Felder, die nur diese Arten haben, und die Felder der übrigen Arten, die diese nicht haben. */
+const OVERLAY_ONLY: Record<string, readonly ExplainerOverlayKind[]> = {
+  table: ['tabelle'],
+  bars: ['balken'],
+  markedBar: ['balken'],
+  stack: ['stapelbalken'],
+  markedSection: ['stapelbalken'],
+  chart: ['liniendiagramm'],
+  markedPoint: ['liniendiagramm'],
+  markerFrame: GRAPHIC_KINDS,
+};
 const OVERLAY_TEXT_FIELDS = ['text', 'label', 'title', 'lines', 'number', 'to', 'dashed'] as const;
 
 /** Ein Zeichen, das allein in seinem Feld steht und als Zeichen in Tinte gezeichnet wird (Prüfzeichen). */
@@ -261,6 +284,72 @@ const explainerBarSchema = z.strictObject({
   frame: frameSchema,
 });
 export type ExplainerBar = z.infer<typeof explainerBarSchema>;
+
+/**
+ * Ein Abschnitt eines gestapelten Balkens: Bezeichnung, Breite in Bildpunkten und Zeile seiner Bezeichnung unter dem
+ * Balken je Stand (Breite 0 und Zeile null: in diesem Stand herausgenommen), auf Wunsch der Wert je Stand, wie er im
+ * Bild steht, gestrichelt oder nicht und das Bild, ab dem er wächst.
+ */
+const explainerStackSectionSchema = z.strictObject({
+  label: z.string().min(1),
+  widths: z.array(z.number().int().min(0)).min(1),
+  rows: z.array(z.number().int().min(0).nullable()).min(1),
+  values: z.array(z.string().min(1).nullable()).optional(),
+  dashed: z.boolean(),
+  frame: frameSchema,
+});
+export type ExplainerStackSection = z.infer<typeof explainerStackSectionSchema>;
+
+/**
+ * Gestapelter Balken (VIDEO.md des CI, Abschnitte 5 und 6): Abschnitte, die von links wachsen, die Bilder, ab denen sie
+ * auf den nächsten Stand gleiten (ein Wechsel je Stand nach dem ersten), und Breite und Höhe des Blatts mit Kante.
+ */
+const explainerStackSchema = z.strictObject({
+  sections: z.array(explainerStackSectionSchema).min(2),
+  changeFrames: z.array(frameSchema),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+});
+export type ExplainerStack = z.infer<typeof explainerStackSchema>;
+
+const pointSchema = z.tuple([z.number(), z.number()]);
+
+/** Eine Linie des Liniendiagramms: Bezeichnung am Ende, Punkte im Blatt, Mitte der Bezeichnung und Schritte bis zu einem Punkt. */
+const explainerChartLineSchema = z.strictObject({
+  label: z.string().min(1),
+  points: z.array(pointSchema).min(2),
+  labelY: z.number(),
+  steps: z.array(z.strictObject({to: z.number().int().min(1), frame: frameSchema})).min(1),
+});
+export type ExplainerChartLine = z.infer<typeof explainerChartLineSchema>;
+
+/** Höchstens so viele Linien in einem Liniendiagramm (regeln.json des CI, liniendiagramm.linien_hoechstens). */
+export const CHART_MAX_LINES = 3;
+
+/**
+ * Liniendiagramm (VIDEO.md des CI, Abschnitte 5 und 6): Achsenfeld [links, oben, Breite, Höhe] im Blatt, Linien,
+ * Einheit über dem Feld, Zeitpunkte unter der Achse (Mitte des Teilstrichs, linker Rand der Bezeichnung) und Breite
+ * und Höhe des Blatts mit Kante. Alle Lagen rechnet build-kamera des CI.
+ */
+const explainerChartSchema = z.strictObject({
+  field: z.tuple([z.number(), z.number(), z.number().positive(), z.number().positive()]),
+  lines: z.array(explainerChartLineSchema).min(1),
+  unit: z.string().min(1).optional(),
+  axis: z.array(z.strictObject({x: z.number(), left: z.number(), label: z.string().min(1)})),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+});
+export type ExplainerChart = z.infer<typeof explainerChartSchema>;
+
+/** Der Wert am markierten Punkt einer Linie: wie er im Bild steht, Mitte und Oberkante, Bild, ab dem er hart steht. */
+const explainerMarkedPointSchema = z.strictObject({
+  line: z.number().int().min(0),
+  point: z.number().int().min(0),
+  value: z.string().min(1),
+  x: z.number(),
+  y: z.number(),
+  frame: frameSchema,
+});
 
 /**
  * Einblendung über einer gezeichneten Szene (VIDEO.md des CI, Abschnitt 6, Einblendungen): Bezeichnung, Karte, Zeile,
@@ -297,7 +386,15 @@ export const explainerOverlaySchema = z
     bars: z.array(explainerBarSchema).min(1).optional(),
     /** Index des Balkens, dessen Wert den Marker trägt. */
     markedBar: z.number().int().min(0).optional(),
-    /** Bild, ab dem der Marker einer Tabelle oder eines Balkenbilds wächst. */
+    /** Gestapelter Balken mit Breiten, Zeilen und Bildern je Stand. */
+    stack: explainerStackSchema.optional(),
+    /** Index des Abschnitts, dessen Bezeichnung (oder Wert) den Marker trägt. */
+    markedSection: z.number().int().min(0).optional(),
+    /** Liniendiagramm mit allen Lagen und den Bildern seiner Schritte. */
+    chart: explainerChartSchema.optional(),
+    /** Der Wert, der zählt, an seinem Punkt; er trägt den Marker. */
+    markedPoint: explainerMarkedPointSchema.optional(),
+    /** Bild, ab dem der Marker einer Tabelle, eines Balkenbilds, eines gestapelten Balkens oder eines Liniendiagramms wächst. */
     markerFrame: frameSchema.optional(),
   })
   .superRefine((overlay, context) => {
@@ -310,10 +407,10 @@ export const explainerOverlaySchema = z
     }
     for (const [field, kinds] of Object.entries(OVERLAY_ONLY)) {
       if (overlay[field as keyof typeof overlay] !== undefined && !kinds.includes(overlay.kind)) {
-        context.addIssue({code: 'custom', path: [field], message: `Einblendung ${overlay.id}: ${overlay.kind} hat kein ${field}, das haben nur ${kinds.join(' und ')}.`});
+        context.addIssue({code: 'custom', path: [field], message: `Einblendung ${overlay.id}: ${overlay.kind} hat kein ${field}, das ${kinds.length === 1 ? 'hat nur' : 'haben nur'} ${kinds.join(', ')}.`});
       }
     }
-    if (overlay.kind === 'tabelle' || overlay.kind === 'balken') {
+    if (isGraphic(overlay.kind)) {
       for (const field of OVERLAY_TEXT_FIELDS) {
         if (overlay[field] !== undefined) {
           context.addIssue({code: 'custom', path: [field], message: `Einblendung ${overlay.id}: ${overlay.kind} hat kein ${field}.`});
@@ -325,6 +422,12 @@ export const explainerOverlaySchema = z
     }
     for (const message of overlay.bars ? barIssues(overlay.frame, overlay.bars, overlay.markedBar, overlay.markerFrame) : []) {
       context.addIssue({code: 'custom', path: ['bars'], message: `Einblendung ${overlay.id}: ${message}`});
+    }
+    for (const message of overlay.stack ? stackIssues(overlay.frame, overlay.stack, overlay.markedSection, overlay.markerFrame) : []) {
+      context.addIssue({code: 'custom', path: ['stack'], message: `Einblendung ${overlay.id}: ${message}`});
+    }
+    for (const message of overlay.chart ? chartIssues(overlay.frame, overlay.chart, overlay.markedPoint, overlay.markerFrame) : []) {
+      context.addIssue({code: 'custom', path: ['chart'], message: `Einblendung ${overlay.id}: ${message}`});
     }
   });
 export type ExplainerOverlay = z.infer<typeof explainerOverlaySchema>;
@@ -366,6 +469,95 @@ function barIssues(frame: number, bars: readonly ExplainerBar[], markedBar: numb
   return issues;
 }
 
+/** Eine Bezeichnung im Bild ist ein Stichwort in einer Zeile; der Marker sitzt am Abschnitt oder am Punkt, nicht im Text. */
+function labelIssues(texts: readonly string[], marker: string): string[] {
+  return texts.flatMap((text) => [
+    ...(text.includes('\n') ? [`„${text.split('\n')[0]} …“: eine Bezeichnung ist ein Stichwort in einer Zeile.`] : []),
+    ...(text.includes('*') ? [`„${text}“: der Marker steht nicht im Text, sondern über ${marker}.`] : []),
+  ]);
+}
+
+/**
+ * Befunde zu einem gestapelten Balken: je Abschnitt Breite und Zeile für jeden Stand, ohne Breite keine Zeile,
+ * Abschnitte von links nach rechts nach dem Blatt, Wechsel erst, wenn alle stehen, nacheinander, Herausgenommenes
+ * kommt nicht zurück, Marker an einem Abschnitt, der bleibt, erst wenn er steht.
+ */
+function stackIssues(frame: number, stack: ExplainerStack, markedSection: number | undefined, markerFrame: number | undefined): string[] {
+  const issues: string[] = [];
+  const states = stack.changeFrames.length + 1;
+  const counts = new Set(stack.sections.flatMap((section) => [section.widths.length, section.rows.length]));
+  if (counts.size === 1 && !counts.has(states)) issues.push(`Der Balken hat ${[...counts][0]} Stände, aber ${stack.changeFrames.length} Wechsel.`);
+  stack.sections.forEach((section, index) => {
+    const name = `Abschnitt „${section.label}“`;
+    const expected = counts.size === 1 ? [...counts][0] : states;
+    if (section.widths.length !== expected) issues.push(`${name} hat ${section.widths.length} Breiten für ${expected} Stände.`);
+    if (section.rows.length !== expected) issues.push(`${name} hat ${section.rows.length} Zeilen für ${expected} Stände.`);
+    if (section.values && section.values.length !== expected) issues.push(`${name} hat ${section.values.length} Werte für ${expected} Stände.`);
+    section.widths.forEach((width, state) => {
+      if (state < section.rows.length && (width === 0) !== (section.rows[state] === null)) {
+        issues.push(`${name} hat in Stand ${state} ${width === 0 ? 'ohne Breite eine Zeile' : 'eine Breite, aber keine Zeile'}; ohne Breite hat er keine Zeile.`);
+      }
+      if (state > 0 && width > 0 && section.widths[state - 1] === 0) issues.push(`${name} ist in Stand ${state - 1} herausgenommen und kommt nicht zurück.`);
+    });
+    if (section.widths[0] === 0) issues.push(`${name} hat im ersten Stand keine Breite.`);
+    if (section.frame < frame) issues.push(`${name} wächst ab Bild ${section.frame}, vor dem Blatt (Bild ${frame}).`);
+    const before = stack.sections[index - 1];
+    if (before && section.frame < before.frame) issues.push(`${name} wächst ab Bild ${section.frame}, vor Abschnitt „${before.label}“ (Bild ${before.frame}); der Balken wächst von links nach rechts.`);
+  });
+  issues.push(...labelIssues(stack.sections.map((section) => section.label), 'markedSection'));
+  const last = stack.sections.reduce((latest, section) => (section.frame > latest.frame ? section : latest), stack.sections[0]);
+  stack.changeFrames.forEach((at, index) => {
+    const earliest = index === 0 ? last.frame + OVERLAY_MOVE_FRAMES : stack.changeFrames[index - 1] + OVERLAY_MOVE_FRAMES;
+    if (at < earliest) {
+      issues.push(index === 0 ? `Der Wechsel auf Bild ${at} kommt zu früh: Abschnitt „${last.label}“ steht erst ab Bild ${earliest}.` : `Wechsel ${index} auf Bild ${at} kommt vor dem Ende des Wechsels davor (Bild ${earliest}).`);
+    }
+  });
+  if (markedSection !== undefined && markedSection >= stack.sections.length) {
+    issues.push(`Marker an Abschnitt ${markedSection}, der Balken hat ${stack.sections.length} Abschnitte.`);
+  }
+  const marked = markedSection !== undefined ? stack.sections[markedSection] : undefined;
+  if (marked?.widths.includes(0)) issues.push(`Der Marker sitzt an Abschnitt „${marked.label}“, der herausgenommen wird.`);
+  // Der Marker wächst nach der letzten Bewegung seines Abschnitts: Erscheinen oder ein Wechsel, der seine Breite ändert.
+  const moves = marked ? [marked.frame, ...stack.changeFrames.filter((_, index) => marked.widths[index + 1] !== marked.widths[index])] : [];
+  issues.push(...markerIssues(marked ? Math.max(...moves) : undefined, markerFrame, 'markedSection'));
+  return issues;
+}
+
+/**
+ * Befunde zu einem Liniendiagramm: höchstens drei Linien mit gleich vielen Punkten, jede zieht sich nach dem Blatt
+ * Schritt für Schritt weiter bis ans Ende, der Wert am Punkt steht erst, wenn die Linie ihn erreicht, der Marker danach.
+ */
+function chartIssues(frame: number, chart: ExplainerChart, markedPoint: z.infer<typeof explainerMarkedPointSchema> | undefined, markerFrame: number | undefined): string[] {
+  const issues: string[] = [];
+  if (chart.lines.length > CHART_MAX_LINES) issues.push(`Ein Liniendiagramm hat höchstens ${CHART_MAX_LINES} Linien, dieses ${chart.lines.length}.`);
+  const count = chart.lines[0].points.length;
+  for (const line of chart.lines) {
+    const name = `Linie „${line.label}“`;
+    if (line.points.length !== count) issues.push(`${name} hat ${line.points.length} Punkte, die erste Linie ${count}.`);
+    let reached = 0;
+    let previous = frame;
+    for (const step of line.steps) {
+      if (step.frame < frame) issues.push(`${name} zieht sich ab Bild ${step.frame}, vor dem Blatt (Bild ${frame}).`);
+      else if (step.frame < previous) issues.push(`${name} zieht sich ab Bild ${step.frame}, vor ihrem Schritt davor (Bild ${previous}).`);
+      if (step.to <= reached) issues.push(`${name} zieht sich bis Punkt ${step.to}, steht aber schon bis Punkt ${reached}.`);
+      reached = Math.max(reached, step.to);
+      previous = Math.max(previous, step.frame);
+    }
+    if (reached !== line.points.length - 1) issues.push(`${name} endet bei Punkt ${reached}; ihr letzter Schritt zieht sie bis Punkt ${line.points.length - 1}.`);
+  }
+  issues.push(...labelIssues([...chart.lines.map((line) => line.label), ...chart.axis.map((tick) => tick.label), ...(chart.unit ? [chart.unit] : [])], 'markedPoint'));
+  const line = markedPoint ? chart.lines[markedPoint.line] : undefined;
+  if (markedPoint && (!line || markedPoint.point >= line.points.length)) {
+    issues.push(`Marker an Punkt ${markedPoint.point} der Linie ${markedPoint.line}, den es nicht gibt.`);
+  }
+  const reaching = markedPoint && line ? line.steps.find((step) => step.to >= markedPoint.point) : undefined;
+  if (markedPoint && reaching && markedPoint.frame < reaching.frame + OVERLAY_MOVE_FRAMES) {
+    issues.push(`Der Wert ${markedPoint.value} steht ab Bild ${markedPoint.frame}, die Linie erreicht seinen Punkt erst ab Bild ${reaching.frame + OVERLAY_MOVE_FRAMES}.`);
+  }
+  issues.push(...markerIssues(markedPoint ? (reaching?.frame ?? markedPoint.frame) : undefined, markerFrame, 'markedPoint'));
+  return issues;
+}
+
 /** Marker und sein Bild gehören zusammen; der Marker wächst frühestens, wenn sein Teil steht, nach einer Pause wie auf den Rahmenkarten. */
 function markerIssues(partFrame: number | undefined, markerFrame: number | undefined, marker: string): string[] {
   if (partFrame === undefined) return markerFrame === undefined ? [] : [`markerFrame ohne Marker (${marker}).`];
@@ -376,7 +568,14 @@ function markerIssues(partFrame: number | undefined, markerFrame: number | undef
 
 /** Letztes Bild, in dem eine Einblendung noch etwas zeigt, das neu beginnt: Erscheinen, Teile, Marker. */
 export function overlayLastStart(overlay: ExplainerOverlay): number {
-  const starts = [overlay.frame, ...(overlay.table ? [...overlay.table.headFrames, ...overlay.table.cellFrames.flat()] : []), ...(overlay.bars ?? []).map((bar) => bar.frame)];
+  const starts = [
+    overlay.frame,
+    ...(overlay.table ? [...overlay.table.headFrames, ...overlay.table.cellFrames.flat()] : []),
+    ...(overlay.bars ?? []).map((bar) => bar.frame),
+    ...(overlay.stack ? [...overlay.stack.sections.map((section) => section.frame), ...overlay.stack.changeFrames] : []),
+    ...(overlay.chart ? overlay.chart.lines.flatMap((line) => line.steps.map((step) => step.frame)) : []),
+    ...(overlay.markedPoint ? [overlay.markedPoint.frame] : []),
+  ];
   const marker = overlayMarkerStart(overlay);
   return Math.max(...starts, ...(marker === null ? [] : [marker]));
 }
@@ -388,7 +587,7 @@ function overlayTexts(overlay: {text?: string; label?: string; title?: string; l
 
 /** Bild, mit dem der Marker einer Einblendung zu wachsen beginnt: nach dem Erscheinen und einer Pause wie auf den Rahmenkarten. Ohne Marker null. */
 export function overlayMarkerStart(overlay: ExplainerOverlay): number | null {
-  if (overlay.kind === 'tabelle' || overlay.kind === 'balken') return overlay.markerFrame ?? null;
+  if (isGraphic(overlay.kind)) return overlay.markerFrame ?? null;
   return hasMarker({lines: overlayTexts(overlay)}) ? overlay.frame + OVERLAY_MOVE_FRAMES + FRAME_CARD_PAUSE_FRAMES : null;
 }
 
