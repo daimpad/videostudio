@@ -6,6 +6,8 @@ import {formatIssues} from './validation';
  * Die Szenenliste kommt als Tabelle (TSV) aus der Drehbucharbeit, die Texte je Szene als eigene Dateien.
  * Die Vorschau zeigt jede Szene als Tafel mit Abschnitt, Inhalt, Bild- und Animationsbeschreibung
  * und dem Sprechertext als Untertitel. So lassen sich Ablauf und Dauern prüfen, bevor gezeichnet und vertont wird.
+ * Nennt eine Zeile in der Spalte szenendatei eine gezeichnete Szene, spielt der Film statt der Tafel deren Bilder
+ * und legt ihre Klänge an. So wächst die Vorschau Zeile für Zeile zum Film.
  * Pixelwerte beziehen sich auf 1920 x 1080.
  */
 
@@ -75,8 +77,62 @@ export const explainerSceneSchema = z.strictObject({
   content: z.string(),
   /** Sprechertext der Szene, leer bei Szenen ohne Text. */
   text: z.string(),
+  /** Gezeichnete Szene aus der Spalte szenendatei, relativ zur Szenenliste. Ohne sie ist die Szene eine Tafel. */
+  sceneFile: z.string().min(1).optional(),
 });
 export type ExplainerScene = z.infer<typeof explainerSceneSchema>;
+
+/** Ein Klang einer gezeichneten Szene. Die Tondatei wird beim Rendern gelesen, nie kopiert. */
+export const explainerSoundSchema = z.strictObject({
+  /** Bild der Szene, auf dem der Klang einsetzt. */
+  frame: z.number().int().min(0),
+  /** Kennung des Klangs, etwa aus der Klangbibliothek. */
+  id: z.string().min(1).max(64),
+  /** Tondatei relativ zur Szenendatei. */
+  file: z.string().min(1),
+  /** Lautheit relativ zur Stimme in dB, zum Beispiel -8 an einer Schlüsselstelle, -12 im Lauf. */
+  levelDb: z.number().min(-40).max(0),
+});
+export type ExplainerSound = z.infer<typeof explainerSoundSchema>;
+
+/**
+ * Szenendatei: alle Bilder einer gezeichneten Szene als SVG und ihre Klänge. Sie entsteht außerhalb des Studios
+ * aus der Szenenbeschreibung (Bühne, Figuren, Dinge, Kamera) und wird hier nur gelesen.
+ */
+export const explainerSceneFileSchema = z
+  .strictObject({
+    /** Kennung der Szene. */
+    scene: z.string().min(1).max(64),
+    fps: z.literal(EXPLAINER_FORMAT.fps),
+    width: z.literal(EXPLAINER_FORMAT.width),
+    height: z.literal(EXPLAINER_FORMAT.height),
+    /** Ein vollständiges SVG je Bild. */
+    frames: z.array(z.string().regex(/^<svg[\s>]/, 'Jedes Bild ist ein vollständiges SVG und beginnt mit <svg')).min(1),
+    sounds: z.array(explainerSoundSchema),
+  })
+  .superRefine((file, context) => {
+    file.sounds.forEach((sound, index) => {
+      if (sound.frame >= file.frames.length) {
+        context.addIssue({
+          code: 'custom',
+          path: ['sounds', index, 'frame'],
+          message: `Der Klang ${sound.id} setzt auf Bild ${sound.frame} ein, die Szene hat aber nur ${file.frames.length} Bilder.`,
+        });
+      }
+    });
+  });
+export type ExplainerSceneFile = z.infer<typeof explainerSceneFileSchema>;
+
+/** Prüft eine gelesene Szenendatei. `name` steht in der Fehlermeldung. */
+export function parseSceneFile(data: unknown, name: string): ExplainerSceneFile {
+  const parsed = explainerSceneFileSchema.safeParse(data);
+  if (!parsed.success) throw new Error(`Die Szenendatei ${name} ist ungültig: ${formatIssues(parsed.error)}`);
+  return parsed.data;
+}
+
+/** Wo der Film die Bilder einer gezeichneten Szene abholt und wie viele es sind. */
+export const explainerFilmSchema = z.strictObject({src: z.string().min(1), frames: z.number().int().min(1)});
+export type ExplainerFilm = z.infer<typeof explainerFilmSchema>;
 
 export const captionChunkSchema = z.strictObject({text: z.string().min(1), from: z.number().int().min(0), to: z.number().int().min(1)});
 export type CaptionChunk = z.infer<typeof captionChunkSchema>;
@@ -87,6 +143,8 @@ export const placedSceneSchema = z.strictObject({
   frames: z.number().int().min(1),
   /** Untertitel, Bilder bezogen auf den Beginn der Szene. */
   captions: z.array(captionChunkSchema),
+  /** Bilder einer gezeichneten Szene. Ohne sie zeigt der Film die Tafel. */
+  film: explainerFilmSchema.optional(),
 });
 export type PlacedScene = z.infer<typeof placedSceneSchema>;
 
@@ -103,7 +161,7 @@ const REQUIRED_COLUMNS = ['szene', 'abschnitt', 'dauer_geplant_s', 'bild', 'anim
 /**
  * Liest die Szenenliste. Erwartet eine Kopfzeile mit mindestens den Spalten szene, abschnitt, dauer_geplant_s,
  * bild, animation und inhalt. Die Spalte datei_vertonung nennt die Textdatei der Szene; readText liefert deren Inhalt
- * oder null, wenn es sie nicht gibt.
+ * oder null, wenn es sie nicht gibt. Die Spalte szenendatei nennt, wo es sie gibt, die gezeichnete Szene.
  */
 export function parseSceneList(tsv: string, readText: (relativePath: string) => string | null): ExplainerScene[] {
   const lines = tsv.replace(/^﻿/, '').split(/\r?\n/).filter((line) => line.trim() !== '');
@@ -124,6 +182,7 @@ export function parseSceneList(tsv: string, readText: (relativePath: string) => 
     }
     const file = column(cells, 'datei_vertonung');
     const text = file ? (readText(file) ?? '') : '';
+    const sceneFile = column(cells, 'szenendatei');
     const parsed = explainerSceneSchema.safeParse({
       id,
       section: column(cells, 'abschnitt'),
@@ -132,6 +191,7 @@ export function parseSceneList(tsv: string, readText: (relativePath: string) => 
       animation: column(cells, 'animation'),
       content: column(cells, 'inhalt'),
       text: text.replace(/\s+/g, ' ').trim(),
+      ...(sceneFile ? {sceneFile} : {}),
     });
     if (!parsed.success) throw new Error(`Szene ${id || row + 1}: ${formatIssues(parsed.error)}`);
     return parsed.data;
@@ -192,17 +252,51 @@ export function splitCaptions(text: string, frames: number, charsPerLine: number
   return placed;
 }
 
-/** Legt die Szenen hintereinander auf ganze Bilder. Jede Szene ist mindestens ein Bild lang. */
-export function buildExplainerProps(title: string, scenes: ExplainerScene[], design: ExplainerDesign = DEFAULT_EXPLAINER_DESIGN, fps: number = EXPLAINER_FORMAT.fps): ExplainerProps {
+/**
+ * Legt die Szenen hintereinander auf ganze Bilder. Jede Szene ist mindestens ein Bild lang.
+ * Eine gezeichnete Szene ist so lang wie ihre Bilder, die geplante Dauer gilt dann nicht. `films` nennt zu jeder
+ * Szenendatei aus der Szenenliste, wo der Film ihre Bilder abholt.
+ */
+export function buildExplainerProps(
+  title: string,
+  scenes: ExplainerScene[],
+  design: ExplainerDesign = DEFAULT_EXPLAINER_DESIGN,
+  fps: number = EXPLAINER_FORMAT.fps,
+  films: ReadonlyMap<string, ExplainerFilm> = new Map(),
+): ExplainerProps {
   if (scenes.length === 0) throw new Error('Ein Erklärfilm braucht mindestens eine Szene.');
   let startFrame = 0;
   const placed = scenes.map((scene) => {
-    const frames = Math.max(1, Math.round(scene.durationSec * fps));
-    const result: PlacedScene = {...scene, startFrame, frames, captions: splitCaptions(scene.text, frames, design.captionCharsPerLine)};
+    const film = scene.sceneFile === undefined ? undefined : films.get(scene.sceneFile);
+    if (scene.sceneFile !== undefined && film === undefined) {
+      throw new Error(`Szene ${scene.id}: Die Szenendatei ${scene.sceneFile} wurde nicht geladen.`);
+    }
+    const frames = film ? film.frames : Math.max(1, Math.round(scene.durationSec * fps));
+    const result: PlacedScene = {...scene, startFrame, frames, captions: splitCaptions(scene.text, frames, design.captionCharsPerLine), ...(film ? {film} : {})};
     startFrame += frames;
     return result;
   });
   return explainerPropsSchema.parse({title, durationInFrames: startFrame, design, scenes: placed});
+}
+
+/** Ein Klang an seiner Stelle im Film. `file` steht noch so da wie in der Szenendatei. */
+export interface PlacedExplainerSound extends Omit<ExplainerSound, 'frame'> {
+  sceneId: string;
+  sceneFile: string;
+  /** Bild im Film, auf dem der Klang einsetzt. */
+  startFrame: number;
+}
+
+/** Legt die Klänge aller gezeichneten Szenen auf ihre Bilder im Film, nach der Zeit geordnet. */
+export function placeExplainerSounds(props: Pick<ExplainerProps, 'scenes'>, soundsOf: (sceneFile: string) => readonly ExplainerSound[]): PlacedExplainerSound[] {
+  const placed: PlacedExplainerSound[] = [];
+  for (const scene of props.scenes) {
+    if (scene.sceneFile === undefined || scene.film === undefined) continue;
+    for (const {frame, ...sound} of soundsOf(scene.sceneFile)) {
+      placed.push({...sound, sceneId: scene.id, sceneFile: scene.sceneFile, startFrame: scene.startFrame + frame});
+    }
+  }
+  return placed.sort((a, b) => a.startFrame - b.startFrame);
 }
 
 /** Die Szene, die in einem Bild des Films steht. */

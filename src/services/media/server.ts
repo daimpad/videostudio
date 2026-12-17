@@ -14,7 +14,8 @@ import {isInside, projectPaths} from '../paths';
  *
  * Schutz, weil hier privates Videomaterial liegt:
  * - lauscht nur auf 127.0.0.1, ist also aus dem Netz nicht erreichbar
- * - gibt ausschließlich Dateien aus projects/<projekt>/media/ und projects/<montage>/material/ heraus, nur lesend
+ * - gibt ausschließlich Dateien aus projects/<projekt>/media/ und projects/<montage>/material/ heraus, nur lesend,
+ *   dazu einzelne Dateien, die der laufende Dienst ausdrücklich freigibt (fileUrl), etwa die Szenendateien eines Erklärfilms
  * - jede Sitzung hat ein zufälliges Kennwort in der Adresse
  * - Browserzugriff von fremden Webseiten wird nicht freigegeben
  */
@@ -34,6 +35,7 @@ const CONTENT_TYPES: Record<string, string> = {
   '.webp': 'image/webp',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
+  '.json': 'application/json; charset=utf-8',
 };
 
 export interface MediaServer {
@@ -43,6 +45,8 @@ export interface MediaServer {
   workingVideoUrl(slug: string): string;
   /** Adresse einer Tondatei aus dem Materialordner einer Montage, gültig bis close(). */
   materialUrl(slug: string, file: string): string;
+  /** Gibt genau diese Datei (absoluter Pfad) frei und liefert ihre Adresse, gültig bis close(). Sonst nichts aus ihrem Ordner. */
+  fileUrl(file: string): string;
   close(): Promise<void>;
 }
 
@@ -105,9 +109,25 @@ function resolveMediaFile(root: string, token: string, requestUrl: string): stri
   return isInside(dir, file) ? file : null;
 }
 
+/** Löst den Pfad einer Anfrage zu einer einzeln freigegebenen Datei auf oder liefert `null`. */
+function resolveRegisteredFile(token: string, requestUrl: string, registered: readonly string[]): string | null {
+  let segments: string[];
+  try {
+    segments = requestUrl.split('?')[0].split('/').slice(1).map(decodeURIComponent);
+  } catch {
+    return null;
+  }
+  if (segments.length !== 4) return null;
+  const [givenToken, area, index, fileName] = segments;
+  if (givenToken !== token || area !== 'dateien' || !/^\d+$/.test(index)) return null;
+  const file = registered[Number(index)];
+  return file !== undefined && path.basename(file) === fileName ? file : null;
+}
+
 export async function startMediaServer(root: string, options: MediaServerOptions = {}): Promise<MediaServer> {
   const token = randomBytes(16).toString('hex');
   let allowedHosts = new Set<string>();
+  const registered: string[] = [];
 
   const server = http.createServer((request, response) => {
     handle(request, response).catch(() => {
@@ -145,7 +165,7 @@ export async function startMediaServer(root: string, options: MediaServerOptions
       return sendText(response, 405, 'Nur lesender Zugriff', {...cors, Allow: 'GET, HEAD, OPTIONS'});
     }
 
-    const file = resolveMediaFile(root, token, request.url ?? '');
+    const file = resolveMediaFile(root, token, request.url ?? '') ?? resolveRegisteredFile(token, request.url ?? '', registered);
     const stat = file ? await fs.stat(file).catch(() => null) : null;
     if (!file || !stat || !stat.isFile()) {
       return sendText(response, 404, 'Nicht gefunden', cors);
@@ -202,6 +222,13 @@ export async function startMediaServer(root: string, options: MediaServerOptions
     },
     materialUrl(slug: string, file: string): string {
       return `${origin}/${token}/projects/${slug}/material/${encodeURIComponent(file)}`;
+    },
+    fileUrl(file: string): string {
+      if (!path.isAbsolute(file)) throw new Error(`Der Medienserver gibt nur Dateien mit absolutem Pfad frei, nicht ${file}.`);
+      const resolved = path.resolve(file);
+      let index = registered.indexOf(resolved);
+      if (index < 0) index = registered.push(resolved) - 1;
+      return `${origin}/${token}/dateien/${index}/${encodeURIComponent(path.basename(resolved))}`;
     },
     close(): Promise<void> {
       return new Promise((resolve, reject) => {

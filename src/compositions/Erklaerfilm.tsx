@@ -1,7 +1,8 @@
 import {loadFont} from '@remotion/fonts';
 import type React from 'react';
-import {AbsoluteFill, Easing, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
-import {captionAt, captionLines, type ExplainerDesign, type ExplainerProps, type PlacedScene} from '../shared/explainer';
+import {useEffect, useState} from 'react';
+import {AbsoluteFill, cancelRender, continueRender, delayRender, Easing, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
+import {captionAt, captionLines, sceneAtFrame, type ExplainerDesign, type ExplainerFilm, type ExplainerProps, type PlacedScene} from '../shared/explainer';
 
 const requested = new Set<string>();
 
@@ -52,10 +53,48 @@ const Label: React.FC<{design: ExplainerDesign; children: React.ReactNode; color
   </div>
 );
 
+/** Untertitel in der Freizone: harter Wechsel, keine Bewegung. */
+const Caption: React.FC<{scene: PlacedScene; design: ExplainerDesign}> = ({scene, design}) => {
+  const frame = useCurrentFrame();
+  const caption = captionAt(scene, frame);
+  const {colors, fonts} = design;
+  if (!caption) return null;
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: MARGIN_X,
+        right: MARGIN_X,
+        top: FREIZONE_TOP,
+        height: 1080 - FREIZONE_TOP,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <div
+        style={{
+          background: colors.sheet,
+          padding: '10px 24px',
+          textAlign: 'center',
+          fontFamily: fonts.text,
+          fontWeight: 400,
+          fontSize: 40,
+          lineHeight: 1.3,
+          color: colors.ink,
+        }}
+      >
+        {captionLines(caption.text, design.captionCharsPerLine).map((line, index) => (
+          <div key={index}>{line}</div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 const SceneCard: React.FC<{scene: PlacedScene; design: ExplainerDesign}> = ({scene, design}) => {
   const frame = useCurrentFrame();
   const enter = interpolate(frame, [0, ENTER_FRAMES], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: HOUSE_EASING});
-  const caption = captionAt(scene, frame);
   const {colors, fonts} = design;
   return (
     <AbsoluteFill>
@@ -96,46 +135,66 @@ const SceneCard: React.FC<{scene: PlacedScene; design: ExplainerDesign}> = ({sce
           ))}
         </div>
       </div>
-      {caption ? (
-        <div
-          style={{
-            position: 'absolute',
-            left: MARGIN_X,
-            right: MARGIN_X,
-            top: FREIZONE_TOP,
-            height: 1080 - FREIZONE_TOP,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <div
-            style={{
-              background: colors.sheet,
-              padding: '10px 24px',
-              textAlign: 'center',
-              fontFamily: fonts.text,
-              fontWeight: 400,
-              fontSize: 40,
-              lineHeight: 1.3,
-              color: colors.ink,
-            }}
-          >
-            {captionLines(caption.text, design.captionCharsPerLine).map((line, index) => (
-              <div key={index}>{line}</div>
-            ))}
-          </div>
-        </div>
-      ) : null}
+      <Caption scene={scene} design={design} />
     </AbsoluteFill>
   );
 };
 
-/** Fortschritt: Linie über den ganzen Film oberhalb der Freizone, Marker für die laufende Szene, Uhr und Titel oben rechts. */
+/** Bilder der Szenendateien, je Adresse einmal geladen. */
+const loadedFilms = new Map<string, string[]>();
+const pendingFilms = new Map<string, Promise<string[]>>();
+
+function loadFilm(src: string): Promise<string[]> {
+  let pending = pendingFilms.get(src);
+  if (!pending) {
+    pending = fetch(src)
+      .then((response) => {
+        if (!response.ok) throw new Error(`Die Szenendatei ließ sich nicht laden (HTTP ${response.status}).`);
+        return response.json() as Promise<{frames: string[]}>;
+      })
+      .then((data) => {
+        loadedFilms.set(src, data.frames);
+        return data.frames;
+      });
+    pendingFilms.set(src, pending);
+  }
+  return pending;
+}
+
+/** Gezeichnete Szene: zeigt Bild für Bild das SVG aus der Szenendatei, darüber den Untertitel. */
+const SceneFilm: React.FC<{scene: PlacedScene; film: ExplainerFilm; design: ExplainerDesign}> = ({scene, film, design}) => {
+  const frame = useCurrentFrame();
+  const [frames, setFrames] = useState<string[] | null>(() => loadedFilms.get(film.src) ?? null);
+  const [handle] = useState(() => (loadedFilms.has(film.src) ? null : delayRender(`Szene ${scene.id} laden`)));
+  useEffect(() => {
+    if (handle === null) return;
+    loadFilm(film.src).then(
+      (loaded) => {
+        setFrames(loaded);
+        continueRender(handle);
+      },
+      (error: unknown) => cancelRender(error),
+    );
+  }, [film.src, handle]);
+  if (!frames) return null;
+  const svg = frames[Math.min(Math.max(frame, 0), frames.length - 1)];
+  return (
+    <AbsoluteFill>
+      <div style={{position: 'absolute', left: 0, top: 0, width: 1920, height: 1080}} dangerouslySetInnerHTML={{__html: svg}} />
+      <Caption scene={scene} design={design} />
+    </AbsoluteFill>
+  );
+};
+
+/**
+ * Fortschritt: Linie über den ganzen Film oberhalb der Freizone, Marker für die laufende Szene, Uhr und Titel oben rechts.
+ * Nur über Tafeln: In einer gezeichneten Szene gehört das Bild der Szene allein.
+ */
 const Progress: React.FC<{props: ExplainerProps}> = ({props}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const {design, scenes, durationInFrames, title} = props;
+  if (sceneAtFrame(props, frame).film) return null;
   const width = 1920 - 2 * MARGIN_X;
   const scale = width / durationInFrames;
   return (
@@ -162,14 +221,14 @@ const Progress: React.FC<{props: ExplainerProps}> = ({props}) => {
   );
 };
 
-/** Vorschau eines Erklärfilms: eine Tafel je Szene, Untertitel aus dem Sprechertext, Fortschritt am unteren Rand. */
+/** Vorschau eines Erklärfilms: eine Tafel oder die gezeichnete Szene, Untertitel aus dem Sprechertext, Fortschritt am unteren Rand. */
 export const Erklaerfilm: React.FC<ExplainerProps> = (props) => {
   loadExplainerFonts(props.design.fontFiles);
   return (
     <AbsoluteFill style={{background: props.design.colors.background}}>
       {props.scenes.map((scene) => (
         <Sequence key={`${scene.id}-${scene.startFrame}`} from={scene.startFrame} durationInFrames={scene.frames} name={`Szene ${scene.id}`}>
-          <SceneCard scene={scene} design={props.design} />
+          {scene.film ? <SceneFilm scene={scene} film={scene.film} design={props.design} /> : <SceneCard scene={scene} design={props.design} />}
         </Sequence>
       ))}
       <Progress props={props} />
