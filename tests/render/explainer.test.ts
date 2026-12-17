@@ -225,6 +225,133 @@ describe('Erklaerfilm mit Einblendungen', () => {
   });
 });
 
+describe('Erklaerfilm mit Tabelle und Balkenbild', () => {
+  const isSignal = (p: {r: number; g: number; b: number}) => p.g > 200 && p.r < 90 && p.b > 110 && p.b < 210;
+  const isSheet = (p: {r: number; g: number; b: number}) => p.r > 245 && p.g > 245 && p.b > 245;
+  const paper = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"><rect width="1920" height="1080" fill="#FFFEE5"/></svg>';
+  // Wie build-kamera des CI sie rechnet: Tabelle ab Bild 24 an (120, 120), Spalten 1 bis 3 ab Bild 44, 59 und 98,
+  // Marker im Feld 1, 2 ab Bild 83; Spalten 125, 136, 142, 171 px, Kopf 72, Linie 3, Zeilen 80 mit Haarlinie 2, Kante 3.
+  // Balkenbild ab Bild 0 an (960, 120), Balken wachsen ab Bild 120 zusammen, der Wert am ersten trägt ab Bild 144 den Marker.
+  const overlays = [
+    {
+      id: 'felder',
+      kind: 'tabelle',
+      frame: 24,
+      x: 120,
+      y: 120,
+      anchor: 'oben-links',
+      table: {
+        head: ['Feld', 'Länge', 'Last', 'Prüfung'],
+        rows: [
+          ['Nord', '42 m', '40 t', '✓'],
+          ['Mitte', '60 m', '*unklar*', '–'],
+        ],
+        gaps: [[1, 2]],
+        widths: [125, 136, 142, 171],
+        headFrames: [24, 44, 59, 98],
+        cellFrames: [
+          [24, 44, 59, 98],
+          [24, 44, 59, 98],
+        ],
+      },
+      markerFrame: 83,
+    },
+    {
+      id: 'last',
+      kind: 'balken',
+      frame: 0,
+      x: 960,
+      y: 120,
+      anchor: 'oben-links',
+      bars: [
+        {label: 'Fluss-Brücke', value: '1.240', length: 320, frame: 120},
+        {label: 'Steg', value: '310', length: 80, frame: 120},
+        {label: 'Bahnbrücke', value: '2.480', length: 640, frame: 120},
+      ],
+      markedBar: 0,
+      markerFrame: 144,
+    },
+  ];
+  // Tabelle: Kante 3, Kopf bis y 120 + 3 + 72 = 195, Linie 195–198, Zeile 0 bis 278, Haarlinie 278–280, Zeile 1 bis 360.
+  const columnX = [123, 248, 384, 526];
+
+  it('öffnet das Blatt, lässt jede Spalte mit ihrem Bild steigen, zeichnet Prüfzeichen und Lücke und den Marker im Feld', async () => {
+    const file = path.join(temp, 'tabelle', 'felder.szene.json');
+    await fs.mkdir(path.dirname(file), {recursive: true});
+    await fs.writeFile(file, JSON.stringify({scene: 'felder', fps: 30, width: 1920, height: 1080, frames: Array.from({length: 200}, () => paper), sounds: [], overlays}), 'utf8');
+    const media = await startMediaServer(temp);
+    try {
+      const filmProps = buildExplainerProps(
+        'Probe',
+        [{id: '1', section: 'Felder', durationSec: 200 / 30, picture: '', animation: '', content: '', text: '', sceneFile: 'felder.szene.json'}],
+        DEFAULT_EXPLAINER_DESIGN,
+        30,
+        new Map([['felder.szene.json', {src: media.fileUrl(file), frames: 200}]]),
+      );
+      const inputProps = filmProps as unknown as Record<string, unknown>;
+      const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
+      const still = async (frame: number) => {
+        const output = path.join(temp, `tabelle-${frame}.png`);
+        await renderStill({composition, serveUrl, output, inputProps, frame});
+        if (process.env.ERKLAERFILM_STILLS) await fs.copyFile(output, path.join(process.env.ERKLAERFILM_STILLS, `tabelle-${frame}.png`));
+        return output;
+      };
+      const [opening, firstColumn, rising, marked, tableDone, barsGrowing, end] = [
+        await still(26),
+        await still(43),
+        await still(47),
+        await still(90),
+        await still(113),
+        await still(121),
+        await still(199),
+      ];
+      const dark = async (output: string, region: {x: number; y: number; width: number; height: number}) => (await readRegion(output, region)).filter(isDark).length;
+
+      // Das Blatt öffnet sich von oben: nach zwei Bildern ist die Oberkante da, die zweite Zeile noch nicht.
+      expect(isDark(average(await readRegion(opening, {x: 130, y: 120, width: 300, height: 2})))).toBe(true);
+      expect((await readRegion(opening, {x: 130, y: 300, width: 300, height: 40})).filter((p) => isDark(p) || isSheet(p)).length).toBe(0);
+      // Kopflinie 3 px unter dem Kopf und Haarlinie 2 px zwischen den Zeilen, über die ganze Breite; keine senkrechten Linien.
+      expect(isDark(average(await readRegion(end, {x: 130, y: 195, width: 560, height: 3})))).toBe(true);
+      expect(isDark(average(await readRegion(end, {x: 130, y: 278, width: 560, height: 2})))).toBe(true);
+      expect(await dark(end, {x: columnX[1] - 3, y: 290, width: 6, height: 60})).toBe(0);
+      // Spalte 1 fehlt, bis ihr Bild kommt; dann steigt sie in ihren Zellen (oben noch leer, unten schon Schrift).
+      expect(await dark(firstColumn, {x: columnX[1], y: 124, width: 136, height: 70})).toBe(0);
+      expect(await dark(firstColumn, {x: columnX[0], y: 124, width: 125, height: 70})).toBeGreaterThan(100);
+      expect(await dark(rising, {x: columnX[1], y: 124, width: 136, height: 70})).toBeGreaterThan(0);
+      expect(await dark(tableDone, {x: columnX[1], y: 200, width: 136, height: 76})).toBeGreaterThan(200);
+      // Das Prüfzeichen in Tinte steht mittig in Spalte 3, ab ihrem Bild 98.
+      expect(await dark(marked, {x: columnX[3] + 60, y: 200, width: 50, height: 76})).toBe(0);
+      expect(await dark(end, {x: columnX[3] + 60, y: 200, width: 50, height: 76})).toBeGreaterThan(80);
+      // Die Lücke im Feld 1, 2 ist gestrichelt: eine Kante 8 px innen, mit Unterbrechungen.
+      const gapEdge = await readRegion(end, {x: columnX[2] + 8, y: 287, width: 126, height: 2});
+      expect(gapEdge.filter(isDark).length).toBeGreaterThan(80);
+      expect(gapEdge.filter(isDark).length).toBeLessThan(200);
+      // Der Marker im Feld wächst ab Bild 83 und ist die eine grüne Stelle des Bildes.
+      const green = async (output: string) => (await readRegion(output, {x: 0, y: 0, width: 1920, height: 860})).filter(isSignal).length;
+      expect(await green(rising)).toBe(0);
+      expect(await green(marked)).toBeGreaterThan(0);
+      expect((await readRegion(tableDone, {x: columnX[2], y: 280, width: 142, height: 80})).filter(isSignal).length).toBe(await green(tableDone));
+
+      // Balkenbild: Blatt steht, Balken wachsen von links, der Wert erscheint hart, wenn der Balken steht.
+      // Innen ab x 960 + 3 + 40 = 1003; erster Balken unter seiner Bezeichnung (36 + 4) bei y 120 + 3 + 32 + 40 = 195 bis 243.
+      expect(isDark(average(await readRegion(barsGrowing, {x: 1003, y: 200, width: 3, height: 38})))).toBe(true);
+      expect(await dark(barsGrowing, {x: 1003 + 200, y: 196, width: 100, height: 46})).toBe(0);
+      expect(isDark(average(await readRegion(end, {x: 1003 + 317, y: 200, width: 3, height: 38})))).toBe(true);
+      expect(await dark(barsGrowing, {x: 1003 + 344, y: 196, width: 120, height: 46})).toBe(0);
+      expect(await dark(end, {x: 1003 + 344, y: 196, width: 120, height: 46})).toBeGreaterThan(100);
+      // Der Balken selbst ist weiß mit Kante, nie grün; der Marker sitzt am Wert.
+      expect(isSheet(average(await readRegion(end, {x: 1010, y: 205, width: 300, height: 28})))).toBe(true);
+      expect((await readRegion(end, {x: 1003 + 330, y: 190, width: 160, height: 56})).filter(isSignal).length).toBeGreaterThan(200);
+      // Das Blatt behält seine Breite, während die Balken wachsen: rechte Kante an derselben Stelle.
+      const rightEdge = async (output: string) => (await readRegion(output, {x: 960, y: 130, width: 960, height: 1})).map((p, x) => (isDark(p) ? x : -1)).filter((x) => x >= 0).pop();
+      expect(await rightEdge(barsGrowing)).toBe(await rightEdge(end));
+      expect(await rightEdge(end)).toBeGreaterThan(700);
+    } finally {
+      await media.close();
+    }
+  });
+});
+
 describe('Erklaerfilm mit Kapitelkarte', () => {
   it('öffnet die Schrittzahl von oben, lässt danach den Zwischentitel steigen und zeigt weder Untertitel noch Fortschritt', async () => {
     const cardProps = buildExplainerProps('Probe', [

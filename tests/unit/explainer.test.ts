@@ -374,6 +374,106 @@ describe('parseSceneFile mit Einblendungen', () => {
   });
 });
 
+describe('parseSceneFile mit Tabelle und Balkenbild', () => {
+  // So rechnet build-kamera des CI eine Tabelle, deren Spalten mit ihrem Stichwort erscheinen, und ein Balkenbild,
+  // dessen Balken zusammen wachsen; Breiten, Längen und Bilder stehen fest, das Studio zeichnet nur.
+  const table: ExplainerOverlay = {
+    id: 'felder',
+    kind: 'tabelle',
+    frame: 24,
+    x: 120,
+    y: 120,
+    anchor: 'oben-links',
+    table: {
+      head: ['Feld', 'Länge', 'Last', 'Prüfung'],
+      rows: [
+        ['Nord', '42 m', '40 t', '✓'],
+        ['Mitte', '60 m', '*unklar*', '–'],
+      ],
+      gaps: [[1, 2]],
+      widths: [125, 136, 142, 171],
+      headFrames: [24, 44, 59, 98],
+      cellFrames: [
+        [24, 44, 59, 98],
+        [24, 44, 59, 98],
+      ],
+    },
+    markerFrame: 83,
+  };
+  const bars: ExplainerOverlay = {
+    id: 'last',
+    kind: 'balken',
+    frame: 14,
+    x: 120,
+    y: 500,
+    anchor: 'oben-links',
+    bars: [
+      {label: 'Fluss-Brücke', value: '1.240', length: 320, frame: 38},
+      {label: 'Steg', value: '310', length: 80, frame: 38},
+      {label: 'Bahnbrücke', value: '2.480', length: 640, frame: 38},
+    ],
+    markedBar: 0,
+    markerFrame: 62,
+  };
+  const parse = (overlay: unknown, frames = 150, name = 'tabelle.szene.json') => parseSceneFile({...sceneFile(frames), overlays: [overlay]}, name);
+  const withTable = (change: Partial<NonNullable<ExplainerOverlay['table']>>) => ({...table, table: {...table.table, ...change}});
+
+  it('nimmt Tabelle und Balkenbild an und lässt den Marker ab dem Bild wachsen, das die Szene nennt', () => {
+    const parsed = parseSceneFile({...sceneFile(150), overlays: [table, bars]}, 'bruecke.szene.json');
+    expect(parsed.overlays?.map((overlay) => overlay.kind)).toEqual(['tabelle', 'balken']);
+    expect(overlayMarkerStart(table)).toBe(83);
+    expect(overlayMarkerStart(bars)).toBe(62);
+    expect(overlayMarkerStart({...bars, markedBar: undefined, markerFrame: undefined})).toBeNull();
+  });
+
+  it('verlangt die Tabelle und die Balken ihrer Art', () => {
+    expect(() => parse({...table, table: undefined})).toThrow(/tabelle\.szene\.json.*Einblendung felder.*tabelle braucht table/);
+    expect(() => parse({...bars, bars: undefined})).toThrow(/Einblendung last.*balken braucht bars/);
+  });
+
+  it('weist Felder ab, die nicht zu den Spalten passen', () => {
+    expect(() => parse(withTable({rows: [['Nord', '42 m', '40 t'], table.table!.rows[1]]}))).toThrow(/Einblendung felder.*Zeile 0 hat 3 Felder, die Tabelle 4 Spalten/);
+    expect(() => parse(withTable({widths: [125, 136, 142]}))).toThrow(/Einblendung felder.*4 Spalten.*3 Breiten/);
+    expect(() => parse(withTable({headFrames: [24, 44, 59]}))).toThrow(/Einblendung felder.*4 Spalten.*Kopf.*3 Bilder/);
+    expect(() => parse(withTable({cellFrames: [[24, 44, 59, 98]]}))).toThrow(/Einblendung felder.*2 Zeilen.*1 Zeile/);
+    expect(() => parse(withTable({gaps: [[2, 0]]}))).toThrow(/Einblendung felder.*Lücke 2, 0/);
+  });
+
+  it('nimmt nur einzeilige Stichworte, das Prüfzeichen allein und höchstens einen Marker', () => {
+    expect(() => parse(withTable({rows: [['Nord', '42 m', 'geprüft\nim Mai', '✓'], table.table!.rows[1]]}))).toThrow(/Einblendung felder.*einer Zeile/);
+    expect(() => parse(withTable({rows: [['Nord', '42 m', '40 t', '✓ ja'], table.table!.rows[1]]}))).toThrow(/Einblendung felder.*✓ steht allein/);
+    expect(() => parse(withTable({rows: [['*Nord*', '42 m', '40 t', '✓'], table.table!.rows[1]]}))).toThrow(/Einblendung felder.*höchstens ein Marker/);
+  });
+
+  it('lässt keinen Teil vor seinem Blatt erscheinen und den Marker erst, wenn sein Teil steht', () => {
+    expect(() => parse(withTable({headFrames: [10, 44, 59, 98]}))).toThrow(/Einblendung felder.*Bild 10.*vor dem Blatt \(Bild 24\)/);
+    expect(() => parse({...bars, bars: [{...bars.bars![0], frame: 10}, ...bars.bars!.slice(1)]})).toThrow(/Einblendung last.*Bild 10.*vor dem Blatt/);
+    expect(() => parse({...table, markerFrame: 60})).toThrow(/Einblendung felder.*Marker.*Bild 60.*Bild 83/);
+    expect(() => parse({...bars, markerFrame: 40})).toThrow(/Einblendung last.*Marker.*Bild 40.*Bild 62/);
+  });
+
+  it('verlangt Marker und Bild des Markers zusammen, am Balken nur an einem, den es gibt', () => {
+    expect(() => parse({...table, markerFrame: undefined})).toThrow(/Einblendung felder.*markerFrame/);
+    expect(() => parse(withTable({rows: [['Nord', '42 m', '40 t', '✓'], ['Mitte', '60 m', 'unklar', '–']]}))).toThrow(/Einblendung felder.*markerFrame/);
+    expect(() => parse({...bars, markerFrame: undefined})).toThrow(/Einblendung last.*markerFrame/);
+    expect(() => parse({...bars, markedBar: 3})).toThrow(/Einblendung last.*Balken 3/);
+  });
+
+  it('gibt Tabelle und Balken nur ihrer Art und ihnen keine Felder anderer Arten', () => {
+    expect(() => parse({...overlays0(), table: table.table})).toThrow(/Einblendung ort.*bezeichnung.*table/);
+    expect(() => parse({...overlays0(), markedBar: 0})).toThrow(/Einblendung ort.*bezeichnung.*markedBar/);
+    expect(() => parse({...table, text: 'Felder'})).toThrow(/Einblendung felder.*tabelle.*text/);
+  });
+
+  it('weist Teile und Marker nach dem Ende der Szene ab', () => {
+    expect(() => parse(table, 90, 'kurz.szene.json')).toThrow(/kurz\.szene\.json.*Einblendung felder.*Bild 98.*90 Bilder/);
+  });
+
+  function overlays0(): ExplainerOverlay {
+    return {id: 'ort', kind: 'bezeichnung', frame: 18, x: 120, y: 120, anchor: 'oben-links', text: 'Fluss-Brücke'};
+  }
+});
+
 describe('captionsFromWords', () => {
   it('beginnt jeden Untertitel mit seinem ersten Wort und beendet ihn am Satzende', () => {
     const captions = captionsFromWords(words(['Erika', 0.6, 0.9], ['zeigt.', 0.9, 1.4], ['Die', 1.9, 2.1], ['Brücke', 2.1, 2.5], ['trägt.', 2.5, 3.0]), 150, 30, 42);

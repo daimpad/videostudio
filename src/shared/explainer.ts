@@ -223,11 +223,44 @@ const SCENE_TIME_TOLERANCE_SEC = 0.001;
 const seconds = (value: number) => `${String(Number(value.toFixed(2))).replace('.', ',')} s`;
 
 /** Arten einer Einblendung und das Feld, das jede braucht. */
-const OVERLAY_REQUIRED = {bezeichnung: 'text', karte: 'title', zeile: 'text', schritt: 'number', linie: 'to'} as const;
+const OVERLAY_REQUIRED = {bezeichnung: 'text', karte: 'title', zeile: 'text', schritt: 'number', linie: 'to', tabelle: 'table', balken: 'bars'} as const;
 export type ExplainerOverlayKind = keyof typeof OVERLAY_REQUIRED;
 
 /** Eine Bewegung einer Einblendung: Erscheinen oder Marker, auf der Hauskurve in 500 ms. */
 export const OVERLAY_MOVE_FRAMES = FRAME_CARD_MOVE_FRAMES;
+
+/** Felder, die nur Tabelle oder Balkenbild haben, und die Felder der übrigen Arten, die diese beiden nicht haben. */
+const OVERLAY_ONLY: Record<string, readonly ExplainerOverlayKind[]> = {table: ['tabelle'], bars: ['balken'], markedBar: ['balken'], markerFrame: ['tabelle', 'balken']};
+const OVERLAY_TEXT_FIELDS = ['text', 'label', 'title', 'lines', 'number', 'to', 'dashed'] as const;
+
+/** Ein Zeichen, das allein in seinem Feld steht und als Zeichen in Tinte gezeichnet wird (Prüfzeichen). */
+export const TABLE_SIGNS = ['✓'] as const;
+
+const frameSchema = z.number().int().min(0);
+
+/**
+ * Tabelle einer Einblendung (VIDEO.md des CI, Abschnitte 5 und 6): Kopf und Zeilen aus einzeiligen Stichworten, Lücken
+ * als [zeile, spalte], Spaltenbreiten in Bildpunkten ohne Kante und das Bild, ab dem jeder Kopf und jedes Feld
+ * erscheint. Breiten und Bilder rechnet build-kamera des CI, hier wird nur gezeichnet.
+ */
+const explainerTableSchema = z.strictObject({
+  head: z.array(z.string().min(1)).min(1),
+  rows: z.array(z.array(z.string())).min(1),
+  gaps: z.array(z.tuple([z.number().int(), z.number().int()])),
+  widths: z.array(z.number().int().positive()),
+  headFrames: z.array(frameSchema),
+  cellFrames: z.array(z.array(frameSchema)),
+});
+export type ExplainerTable = z.infer<typeof explainerTableSchema>;
+
+/** Ein Balken eines Balkenbilds: Bezeichnung, Wert, wie er im Bild steht, Länge in Bildpunkten und das Bild, ab dem er wächst. */
+const explainerBarSchema = z.strictObject({
+  label: z.string().min(1),
+  value: z.string().min(1),
+  length: z.number().int().positive(),
+  frame: frameSchema,
+});
+export type ExplainerBar = z.infer<typeof explainerBarSchema>;
 
 /**
  * Einblendung über einer gezeichneten Szene (VIDEO.md des CI, Abschnitt 6, Einblendungen): Bezeichnung, Karte, Zeile,
@@ -258,6 +291,14 @@ export const explainerOverlaySchema = z
     /** Ende einer Linie. */
     to: z.tuple([z.number(), z.number()]).optional(),
     dashed: z.boolean().optional(),
+    /** Tabelle mit Spaltenbreiten und den Bildern, ab denen Kopf und Felder erscheinen. */
+    table: explainerTableSchema.optional(),
+    /** Balken eines Balkenbilds, waagerecht auf einem Blatt. */
+    bars: z.array(explainerBarSchema).min(1).optional(),
+    /** Index des Balkens, dessen Wert den Marker trägt. */
+    markedBar: z.number().int().min(0).optional(),
+    /** Bild, ab dem der Marker einer Tabelle oder eines Balkenbilds wächst. */
+    markerFrame: frameSchema.optional(),
   })
   .superRefine((overlay, context) => {
     const required = OVERLAY_REQUIRED[overlay.kind];
@@ -267,8 +308,78 @@ export const explainerOverlaySchema = z
     if (overlayTexts(overlay).join('').split('*').length - 1 > 2) {
       context.addIssue({code: 'custom', path: ['text'], message: `Einblendung ${overlay.id}: höchstens ein Marker (*wort*) je Einblendung.`});
     }
+    for (const [field, kinds] of Object.entries(OVERLAY_ONLY)) {
+      if (overlay[field as keyof typeof overlay] !== undefined && !kinds.includes(overlay.kind)) {
+        context.addIssue({code: 'custom', path: [field], message: `Einblendung ${overlay.id}: ${overlay.kind} hat kein ${field}, das haben nur ${kinds.join(' und ')}.`});
+      }
+    }
+    if (overlay.kind === 'tabelle' || overlay.kind === 'balken') {
+      for (const field of OVERLAY_TEXT_FIELDS) {
+        if (overlay[field] !== undefined) {
+          context.addIssue({code: 'custom', path: [field], message: `Einblendung ${overlay.id}: ${overlay.kind} hat kein ${field}.`});
+        }
+      }
+    }
+    for (const message of overlay.table ? tableIssues(overlay.frame, overlay.table, overlay.markerFrame) : []) {
+      context.addIssue({code: 'custom', path: ['table'], message: `Einblendung ${overlay.id}: ${message}`});
+    }
+    for (const message of overlay.bars ? barIssues(overlay.frame, overlay.bars, overlay.markedBar, overlay.markerFrame) : []) {
+      context.addIssue({code: 'custom', path: ['bars'], message: `Einblendung ${overlay.id}: ${message}`});
+    }
   });
 export type ExplainerOverlay = z.infer<typeof explainerOverlaySchema>;
+
+/** Befunde zu einer Tabelle: Felder passend zu den Spalten, Stichworte einzeilig, Teile nicht vor ihrem Blatt, Marker nach seinem Feld. */
+function tableIssues(frame: number, table: ExplainerTable, markerFrame: number | undefined): string[] {
+  const issues: string[] = [];
+  const columns = table.head.length;
+  table.rows.forEach((row, index) => {
+    if (row.length !== columns) issues.push(`Zeile ${index} hat ${row.length} Felder, die Tabelle ${columns} Spalten.`);
+  });
+  if (table.widths.length !== columns) issues.push(`Die Tabelle hat ${columns} Spalten, aber ${table.widths.length} Breiten.`);
+  if (table.headFrames.length !== columns) issues.push(`Die Tabelle hat ${columns} Spalten, für den Kopf stehen ${table.headFrames.length} Bilder.`);
+  if (table.cellFrames.length !== table.rows.length || table.cellFrames.some((row) => row.length !== columns)) {
+    issues.push(`Die Tabelle hat ${table.rows.length} Zeilen zu ${columns} Feldern, die Bilder der Felder ${table.cellFrames.length} ${table.cellFrames.length === 1 ? 'Zeile' : 'Zeilen'}.`);
+  }
+  for (const [row, column] of table.gaps) {
+    if (row < 0 || row >= table.rows.length || column < 0 || column >= columns) issues.push(`Lücke ${row}, ${column} ist kein Feld der Tabelle.`);
+  }
+  const texts = [...table.head, ...table.rows.flat()];
+  for (const text of texts) {
+    if (text.includes('\n')) issues.push(`„${text.split('\n')[0]} …“: ein Feld ist ein Stichwort in einer Zeile.`);
+    for (const sign of TABLE_SIGNS) if (text.includes(sign) && text !== sign) issues.push(`„${text}“: das Zeichen ${sign} steht allein in seinem Feld.`);
+  }
+  if (texts.join('').split('*').length - 1 > 2) issues.push('höchstens ein Marker (*wort*) je Einblendung.');
+  const parts = [...table.headFrames.map((at, column) => ({at, name: `Kopf ${column}`})), ...table.cellFrames.flatMap((row, r) => row.map((at, c) => ({at, name: `Feld ${r}, ${c}`})))];
+  for (const part of parts) if (part.at < frame) issues.push(`${part.name} erscheint auf Bild ${part.at}, vor dem Blatt (Bild ${frame}).`);
+  const marked = table.head.findIndex((text) => text.includes('*'));
+  const markedAt = marked >= 0 ? table.headFrames[marked] : table.rows.flatMap((row, r) => row.map((text, c) => (text.includes('*') ? table.cellFrames[r]?.[c] : undefined))).find((at) => at !== undefined);
+  issues.push(...markerIssues(markedAt, markerFrame, 'ein Feld mit *wort*'));
+  return issues;
+}
+
+/** Befunde zu einem Balkenbild: Balken nicht vor ihrem Blatt, Marker an einem Balken, den es gibt, und erst, wenn er steht. */
+function barIssues(frame: number, bars: readonly ExplainerBar[], markedBar: number | undefined, markerFrame: number | undefined): string[] {
+  const issues = bars.filter((bar) => bar.frame < frame).map((bar) => `Balken „${bar.label}“ wächst ab Bild ${bar.frame}, vor dem Blatt (Bild ${frame}).`);
+  if (markedBar !== undefined && markedBar >= bars.length) issues.push(`Marker an Balken ${markedBar}, das Bild hat ${bars.length} Balken.`);
+  issues.push(...markerIssues(markedBar !== undefined ? bars[markedBar]?.frame : undefined, markerFrame, 'markedBar'));
+  return issues;
+}
+
+/** Marker und sein Bild gehören zusammen; der Marker wächst frühestens, wenn sein Teil steht, nach einer Pause wie auf den Rahmenkarten. */
+function markerIssues(partFrame: number | undefined, markerFrame: number | undefined, marker: string): string[] {
+  if (partFrame === undefined) return markerFrame === undefined ? [] : [`markerFrame ohne Marker (${marker}).`];
+  if (markerFrame === undefined) return [`Marker ohne markerFrame.`];
+  const earliest = partFrame + OVERLAY_MOVE_FRAMES + FRAME_CARD_PAUSE_FRAMES;
+  return markerFrame < earliest ? [`der Marker wächst ab Bild ${markerFrame}, sein Teil steht mit Pause erst ab Bild ${earliest}.`] : [];
+}
+
+/** Letztes Bild, in dem eine Einblendung noch etwas zeigt, das neu beginnt: Erscheinen, Teile, Marker. */
+export function overlayLastStart(overlay: ExplainerOverlay): number {
+  const starts = [overlay.frame, ...(overlay.table ? [...overlay.table.headFrames, ...overlay.table.cellFrames.flat()] : []), ...(overlay.bars ?? []).map((bar) => bar.frame)];
+  const marker = overlayMarkerStart(overlay);
+  return Math.max(...starts, ...(marker === null ? [] : [marker]));
+}
 
 /** Die Texte einer Einblendung, in denen ein Marker stehen kann. */
 function overlayTexts(overlay: {text?: string; label?: string; title?: string; lines?: readonly string[]}): string[] {
@@ -277,6 +388,7 @@ function overlayTexts(overlay: {text?: string; label?: string; title?: string; l
 
 /** Bild, mit dem der Marker einer Einblendung zu wachsen beginnt: nach dem Erscheinen und einer Pause wie auf den Rahmenkarten. Ohne Marker null. */
 export function overlayMarkerStart(overlay: ExplainerOverlay): number | null {
+  if (overlay.kind === 'tabelle' || overlay.kind === 'balken') return overlay.markerFrame ?? null;
   return hasMarker({lines: overlayTexts(overlay)}) ? overlay.frame + OVERLAY_MOVE_FRAMES + FRAME_CARD_PAUSE_FRAMES : null;
 }
 
@@ -344,6 +456,8 @@ export const explainerSceneFileSchema = z
       const path = ['overlays', index];
       if (overlay.frame >= file.frames.length) {
         context.addIssue({code: 'custom', path, message: `Einblendung ${overlay.id} erscheint auf Bild ${overlay.frame}, die Szene hat aber nur ${file.frames.length} Bilder.`});
+      } else if (overlayLastStart(overlay) >= file.frames.length) {
+        context.addIssue({code: 'custom', path, message: `Einblendung ${overlay.id} lässt auf Bild ${overlayLastStart(overlay)} noch etwas erscheinen, die Szene hat aber nur ${file.frames.length} Bilder.`});
       }
       if (overlayIds.has(overlay.id)) context.addIssue({code: 'custom', path, message: `Einblendung ${overlay.id} steht zweimal in der Szene.`});
       overlayIds.add(overlay.id);
