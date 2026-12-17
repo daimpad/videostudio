@@ -58,6 +58,11 @@ describe('Gestaltung config/design-erklaerfilm.json', () => {
     expect(design.motion.inSec).toBe(0.5);
   });
 
+  it('lässt die Kamera 1000 ms fahren', async () => {
+    const design = await repoExplainerDesign();
+    expect(design.motion.cameraSec).toBe(1);
+  });
+
   it('lässt das untere Sechstel des Bildes für die Untertitel frei', async () => {
     const design = await repoExplainerDesign();
     expect(captionZoneTop(design, EXPLAINER_FORMAT.height)).toBe(900);

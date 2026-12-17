@@ -67,7 +67,8 @@
       0,
       1
     ],
-    "inSec": 0.5
+    "inSec": 0.5,
+    "cameraSec": 1
   },
   "captions": {
     "zoneShare": 0.16666666666666666,

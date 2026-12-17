@@ -51,6 +51,8 @@ beforeAll(async () => {
   stills.mitte = await still('bausteine-mitte', 60);
   stills.aufgebaut = await still('bausteine-aufgebaut', 140);
   stills.kamera = await still('bausteine-kamera', 179);
+  stills.kameraHalb = await still('bausteine-kamera-halb', 159);
+  stills.kameraHalt = await still('bausteine-kamera-halt', 174);
   // Drei Bilder nach Beginn eines Auftritts von 500 ms ist die Hälfte des Weges zurückgelegt.
   stills.labelHalb = await still('bausteine-label-halb', 3);
   stills.blattHalb = await still('bausteine-blatt-halb', 9);
@@ -62,9 +64,9 @@ afterAll(async () => {
 });
 
 describe('Bausteinseite des Erklärfilms', () => {
-  it('ist 6 s lang im Querformat', async () => {
+  it('ist 6,5 s lang im Querformat', async () => {
     const composition = await selectComposition({serveUrl, id: EXPLAINER_BLOCKS_COMPOSITION_ID, inputProps: props});
-    expect([composition.width, composition.height, composition.fps, composition.durationInFrames]).toEqual([1920, 1080, 30, 180]);
+    expect([composition.width, composition.height, composition.fps, composition.durationInFrames]).toEqual([1920, 1080, 30, 195]);
   });
 
   it('zeigt am Anfang noch kein Blatt und keinen Punkt', async () => {
@@ -176,5 +178,17 @@ describe('Bausteinseite des Erklärfilms', () => {
     const width = across.reduce((sum, pixel) => sum + (255 - pixel.r) / 255, 0);
     expect(width).toBeGreaterThan(1.5);
     expect(width).toBeLessThan(2.6);
+  });
+
+  it('fährt eine Sekunde lang und steht danach', async () => {
+    // Die Fahrt beginnt bei 4,8 s (Bild 144). Nach einer halben Sekunde ist die Kamera noch unterwegs,
+    // nach einer Sekunde (Bild 174) steht sie: Das Bild gleicht dann dem letzten Bild der Seite.
+    const region = {x: 760, y: 340, width: 400, height: 400};
+    const difference = async (a: string, b: string) => {
+      const [first, second] = [await readRegion(a, region), await readRegion(b, region)];
+      return first.reduce((sum, pixel, i) => sum + Math.abs(pixel.r - second[i].r), 0) / first.length;
+    };
+    expect(await difference(stills.kameraHalb, stills.kamera)).toBeGreaterThan(2);
+    expect(await difference(stills.kameraHalt, stills.kamera)).toBeLessThan(0.05);
   });
 });

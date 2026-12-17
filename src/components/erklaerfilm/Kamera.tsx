@@ -13,7 +13,8 @@ export function useCameraZoom(): number {
 }
 
 /**
- * Kamera über einer gemeinsamen Bildwelt in den Koordinaten 1920 × 1080. Fährt auf der Hauskurve von from nach to.
+ * Kamera über einer gemeinsamen Bildwelt in den Koordinaten 1920 × 1080. Fährt auf der Hauskurve von from nach to,
+ * ohne eigene Dauer in design.motion.cameraSec (1 s).
  * Ohne Fahrt (to fehlt) steht sie still. Keine Bewegungsunschärfe. Eine CSS-Vergrößerung würde auch die Linien
  * dicker machen; Zeichenflächen heben sie deshalb auf und vergrößern ihren Inhalt als SVG-Transformation, die
  * vector-effect: non-scaling-stroke beachtet.
@@ -24,7 +25,7 @@ export const Kamera: React.FC<{
   to?: View;
   children: React.ReactNode;
 } & Timing> = ({design, from = {x: 960, y: 540, zoom: 1}, to, children, ...timing}) => {
-  const p = useProgress(design, timing);
+  const p = useProgress(design, {atSec: timing.atSec, durSec: timing.durSec ?? design.motion.cameraSec});
   const view = to ? interpolateView(from, to, p) : from;
   return (
     <AbsoluteFill style={{overflow: 'hidden'}}>
