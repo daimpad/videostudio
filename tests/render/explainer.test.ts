@@ -77,6 +77,15 @@ describe('Komposition Erklaerfilm', () => {
     const freizone = await readRegion(output, {x: 0, y: 866, width: 1920, height: 214});
     expect(freizone.filter(isDark).length).toBe(0);
   });
+  it('zeigt ohne Untertitel im Bild nichts in der Freizone, die Untertitel bleiben in den Angaben', async () => {
+    const inputProps = {...props, captionsInPicture: false} as unknown as Record<string, unknown>;
+    const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
+    const output = path.join(temp, 'ohne-untertitel.png');
+    await renderStill({composition, serveUrl, output, inputProps, frame: 30});
+    const freizone = await readRegion(output, {x: 0, y: 866, width: 1920, height: 214});
+    expect(freizone.filter(isDark).length).toBe(0);
+    expect(props.scenes[0].captions.length).toBeGreaterThan(0);
+  });
 });
 
 describe('renderExplainer', () => {
@@ -102,6 +111,19 @@ describe('renderExplainer', () => {
     expect([info.video?.displayWidth, info.video?.displayHeight, info.audio]).toEqual([960, 540, null]);
     const saved = JSON.parse(await fs.readFile(first.props, 'utf8')) as ExplainerProps;
     expect(saved.scenes[0].text).toBe('Erika Beispiel liest den Pegel ab.');
+    // Neben jedem Film liegen seine Untertitel als SRT mit derselben Nummer.
+    expect(first.subtitles && path.basename(first.subtitles)).toBe('probe-vorschau-v001.srt');
+    expect(await fs.readFile(first.subtitles!, 'utf8')).toBe('1\n00:00:00,000 --> 00:00:01,000\nErika Beispiel liest den Pegel ab.\n');
+    expect(saved.captionsInPicture).toBeUndefined();
+    const report = JSON.parse(await fs.readFile(first.report, 'utf8')) as ExplainerReport;
+    expect(report.captions).toEqual({inPicture: true, srt: first.subtitles, cues: 1});
+
+    // Web-Fassung: dieselben Untertitel nur in der Datei, nicht im Bild.
+    const web = await renderExplainer({root, config, sceneList: list, draft: true, captionsInPicture: false});
+    expect(path.basename(web.output)).toBe('probe-vorschau-v003.mp4');
+    expect(await fs.readFile(web.subtitles!, 'utf8')).toBe(await fs.readFile(first.subtitles!, 'utf8'));
+    expect((JSON.parse(await fs.readFile(web.props, 'utf8')) as ExplainerProps).captionsInPicture).toBe(false);
+    expect((JSON.parse(await fs.readFile(web.report, 'utf8')) as ExplainerReport).captions.inPicture).toBe(false);
     // Ohne B-Bilder und ohne Makroblock-Baum: Sonst bessert der Kodierer Kanten nach, wenn eine Bewegung längst
     // steht, und die Prüfung fertiger Videos misst sie bis zu 8 Bilder zu lang (EXPLAINER_X264 in renderExplainer.ts).
     const encoder = (await fs.readFile(first.output)).toString('latin1').match(/x264 - core[^\0]*/)?.[0] ?? '';

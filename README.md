@@ -202,7 +202,7 @@ Alle Befehle laufen im Projektordner.
 | `montage check <montage>` | prüft nur: Grenzen in Wörtern, fehlende Clips, Bereiche außerhalb des Clips, fehlendes oder unlesbares Tonmaterial. Fehlercode 1, wenn ein Fehler dabei ist |
 | `montage approve <montage>` | gibt die Schnittliste frei. Erst danach entsteht ein fertiges Video |
 | `montage list` | zeigt alle Montagen mit dem Stand ihrer Freigabe |
-| `erklaer <szenenliste.tsv> [--name "<name>"] [--draft]` | Vorschau eines [Erklärfilms](#erklärfilm-aus-der-szenenliste) im Querformat nach `output/<name>/`: Tafeln, gezeichnete Szenen, deren Stimme und Klänge |
+| `erklaer <szenenliste.tsv> [--name "<name>"] [--draft] [--ohne-untertitel]` | Vorschau eines [Erklärfilms](#erklärfilm-aus-der-szenenliste) im Querformat nach `output/<name>/`: Tafeln, gezeichnete Szenen, deren Stimme und Klänge, daneben die Untertitel als SRT |
 | `wortzeiten <aufnahme> [--name "<name>"]` | misst die Wortzeiten einer Aufnahme mit Whisper, wenn keine Zeitmarken der Vertonung vorliegen, und schreibt sie nach `analysis/wortzeiten/<name>.woerter.json`: Form der Zeitmarken von ElevenLabs (`{"words": [{"text", "type", "start", "end"}]}`), dazu Größe und Prüfsumme der Aufnahme. Die Aufnahme wird nur gelesen |
 | `npm run studio` | öffnet das Remotion Studio ohne Projekt: Gestaltungsvorschau mit Beispieltext, ohne Video |
 
@@ -215,6 +215,8 @@ Alle Befehle laufen im Projektordner.
 ### Erklärfilm aus der Szenenliste
 
 `erklaer` liest eine Szenenliste (TSV) mit den Spalten `szene`, `abschnitt`, `dauer_geplant_s`, `bild`, `animation`, `inhalt`, auf Wunsch `datei_vertonung` (Sprechertext als Textdatei), `szenendatei`, `kapitel`, `kapitel_klang`, `karte`, `karte_klang` und `karte_bild`. Eine Zeile ohne Szenendatei wird eine Tafel mit Inhalt, Bild- und Animationsbeschreibung, so lang wie geplant. Nennt eine Zeile eine Szenendatei, spielt der Film statt der Tafel deren Bilder, so lang, wie die Szene Bilder hat. Text- und Szenendateien müssen im Ordner der Szenenliste liegen.
+
+Neben jedem Film liegt eine SRT-Datei mit derselben Nummer (`<name>-vorschau-vNNN.srt`): dieselben Untertitel mit denselben Zeilenumbrüchen wie im Bild, die Zeiten ab Beginn des Films. Mit `--ohne-untertitel` stehen die Untertitel nur in dieser Datei und nicht im Bild. Das ist die Fassung für eine Webseite, die Untertitel selbst einblendet. Der Bericht nennt unter `captions`, ob die Untertitel im Bild stehen, die SRT-Datei und die Zahl der Einträge.
 
 Ein neuer Teil beginnt mit einer Kapitelkarte aus Schrittzahl und Zwischentitel. Sie steht in der Spalte `kapitel` an der ersten Szene des Teils, etwa `1 · Planen` (auch `1 Planen` oder `1: Planen`), und kommt vor diese Szene. Die Schrittzahl öffnet sich von oben, danach steigt der Zwischentitel aus seiner Zeile, dann steht die Karte 1,1 s wie das Ende jeder Szene: zusammen 63 Bilder (2,1 s), ohne Untertitel und ohne Fortschritt. Die Spalte `kapitel_klang` nennt auf Wunsch einen Klang zur Schrittzahl, als Tondatei relativ zur Szenenliste; er liegt 12 dB unter der Stimme und wird wie die Klänge der Szenendateien direkt gelesen, nie kopiert.
 
