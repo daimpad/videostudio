@@ -1284,3 +1284,17 @@ Vorgaben aus der Qualitätsprüfung der ersten Serie (13. Dezember 2026): eigene
 Geprüft in einer Linux-Umgebung: Typprüfung ohne Fehler, alle neuen Tests bestehen, die übrigen Unit- und Integrationstests wie vorher (dieselben zehn umgebungsabhängigen Fehlschläge). **Nicht geprüft:** Lauf auf dem Windows-Rechner, `npm run test:py`, die übrigen Render-Tests.
 
 Noch nicht gebaut, weil erst die Szenen von 8c und 8d zeigen, ob sie nötig sind: Organisationsgrafik, Steckbrief, Ablaufkette, Einzelstücke (Schichten, Ringe als offene Kette, Leitplanken). Bei der Kamera vergrößern HTML-Bausteine (Blatt, Label) ihre Kanten mit; für Fahrten über Blätter ist das zu prüfen.
+
+### Nachtrag zu Stufe 8b: Erscheinen ohne Deckkraft, umgesetzt am 17. Dezember 2026
+
+Vorgabe aus dem Erscheinungsbild für Videos (VIDEO.md des CI, Abschnitt 6, entschieden am 17. Dezember 2026): Text und Grafik erscheinen auf der Hauskurve in 500 ms, eins nach dem anderen, ohne Deckkraft. Eine Zeile steigt aus ihrer Zeile, Blätter und Schrittzahlen öffnen sich von oben nach unten, Marker wachsen, Linien werden gezogen. Eine Bewegung dauert 400 bis 600 ms. Bisher blendeten Blatt, Label, Kapitelzahl, Zeile, Punkt und Rolle über Deckkraft ein, in 320 ms.
+
+- `motion.inSec` ist 0,5 s, das Schema lässt 0,4 bis 0,6 s zu.
+- Reine Funktionen in `src/shared/explainerMotion.ts`: `riseTransform` (Verschiebung einer Zeile in ihrem Rahmen) und `openClip` (Öffnen von oben als `clip-path`, beim Blatt einschließlich des harten Schattens). `entrance` ist entfallen.
+- Label und Zeile steigen aus ihrer Zeile (`Steigt` in `src/components/erklaerfilm/Erscheinen.tsx`), Blatt und Kapitelzahl öffnen sich von oben. Punkt und Rolle: Die Kontur wird gezogen, die Fläche steht hart, sobald die Kontur geschlossen ist; der Punkt wächst nicht mehr von 90 auf 100 %. Die Bezeichnung einer Rolle steigt aus ihrer Zeile (SVG-Ausschnitt).
+- Befund beim Prüfen: Der erste Teilstrich einer Achse und die erste Station eines Pfades standen schon vor dem Beginn ihrer Linie im Bild. Sie erscheinen jetzt, wenn die Linie beginnt.
+- Bausteinseite: alle Auftritte mit der Dauer der Gestaltung (vorher 0,5 bis 1 s je Baustein).
+- Der harte Schatten bleibt bei 6 px und das Label bei 28 px, wie bei der Abnahme von 8a entschieden.
+- Tests: `tests/unit/explainerMotion.test.ts` (22 Fälle), `tests/unit/explainerDesign.test.ts` (13), `tests/render/erklaerfilmBausteine.test.ts` (13). Die vier neuen Render-Tests (Label halb gestiegen ist schon ganz schwarz, Blatt halb offen oben weiß und unten Papier, Punkt beim Erscheinen nie halb durchsichtig, erster Teilstrich erst mit seiner Linie) und die neuen Unit-Tests schlugen vor der Änderung fehl.
+
+Geprüft in einer Linux-Umgebung: Typprüfung ohne Fehler; Render-Tests 137 von 137; Python-Tests 31 von 31 (Umgebung aus `requirements.lock.txt`); Unit- und Integrationstests 1292 bestanden, 10 gescheitert, dieselben 10 wie auf dem Stand davor (Python-Umgebung unter `python/.venv`, `netstat` und FFmpeg 7 fehlen dort). **Nicht geprüft:** Lauf auf dem Windows-Rechner.

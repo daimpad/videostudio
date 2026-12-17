@@ -7,7 +7,7 @@ import {captionZoneTop} from '../shared/explainerDesign';
 import type {FilmProbeProps} from '../shared/explainerProps';
 import {EXPLAINER_FORMAT} from '../shared/format';
 
-/** Länge der Bausteinseite: 4,8 s Aufbau, dann eine Kamerafahrt auf das Radar. */
+/** Länge der Bausteinseite: 4,8 s Aufbau, dann eine Kamerafahrt auf das Radar. Jeder Auftritt dauert 500 ms. */
 export const BLOCKS_DURATION_FRAMES = 6 * EXPLAINER_FORMAT.fps;
 
 /** Lage der Bausteine, damit Render-Tests an denselben Stellen messen. */
@@ -21,8 +21,8 @@ export const BLOCKS_LAYOUT = {
 
 /**
  * Bausteinseite des Erklärfilms (Stufe 8b): alle Bausteine auf einer Seite, nacheinander auftretend, zum Ansehen im
- * Remotion Studio und für die Render-Tests. Als Katalog zeigt sie Marker und Punkt zugleich; in einer Szene gibt es
- * nur eine grüne Stelle.
+ * Remotion Studio und für die Render-Tests. Als Katalog zeigt sie Marker und Punkt zugleich und lässt Auftritte
+ * überlappen; in einer Szene gibt es nur eine grüne Stelle, und die nächste Bewegung beginnt, wenn die vorige steht.
  */
 export const ErklaerfilmBausteine: React.FC<FilmProbeProps> = ({design}) => {
   loadDesignFonts(design.fonts);
@@ -34,7 +34,6 @@ export const ErklaerfilmBausteine: React.FC<FilmProbeProps> = ({design}) => {
         design={design}
         to={{x: L.radar.center.x, y: L.radar.center.y, zoom: 1.6}}
         atSec={4.8}
-        durSec={1}
       >
         <Label design={design} x={80} y={40}>
           Bausteine
@@ -53,16 +52,16 @@ export const ErklaerfilmBausteine: React.FC<FilmProbeProps> = ({design}) => {
             Ordnen
           </Zeile>
         </Blatt>
-        <Marker design={design} x={880} y={110} atSec={1} durSec={0.5}>
+        <Marker design={design} x={880} y={110} atSec={1}>
           Stichwort
         </Marker>
-        <Rolle design={design} shape="kreis" at={L.rollen.kreis} half={50} label="Fachkraft" atSec={1.2} durSec={0.5} />
-        <Rolle design={design} shape="quadrat" at={L.rollen.quadrat} half={50} label="Leitung" atSec={1.4} durSec={0.5} />
-        <Rolle design={design} shape="dreieck" at={L.rollen.dreieck} half={50} label="Vertretung" atSec={1.6} durSec={0.5} />
-        <Linie design={design} points={[...L.linie]} dashed solidAtSec={3.6} atSec={1.8} durSec={0.6} />
-        <Punkt design={design} at={L.punkt.from} to={L.punkt.to} atSec={2} moveAtSec={2.6} moveDurSec={0.8} />
-        <Achse design={design} from={{x: 180, y: 560}} length={560} ticks={['1', '2', '3', '4']} atSec={2.2} durSec={0.6} />
-        <Treppe design={design} box={{x: 900, y: 540, width: 380, height: 160}} atSec={2.4} durSec={0.8} />
+        <Rolle design={design} shape="kreis" at={L.rollen.kreis} half={50} label="Fachkraft" atSec={1.2} />
+        <Rolle design={design} shape="quadrat" at={L.rollen.quadrat} half={50} label="Leitung" atSec={1.4} />
+        <Rolle design={design} shape="dreieck" at={L.rollen.dreieck} half={50} label="Vertretung" atSec={1.6} />
+        <Linie design={design} points={[...L.linie]} dashed solidAtSec={3.6} atSec={1.8} />
+        <Punkt design={design} at={L.punkt.from} to={L.punkt.to} atSec={2} moveAtSec={2.6} moveDurSec={0.5} />
+        <Achse design={design} from={{x: 180, y: 560}} length={560} ticks={['1', '2', '3', '4']} atSec={2.2} />
+        <Treppe design={design} box={{x: 900, y: 540, width: 380, height: 160}} atSec={2.4} />
         <Radar
           design={design}
           center={L.radar.center}
@@ -70,7 +69,7 @@ export const ErklaerfilmBausteine: React.FC<FilmProbeProps> = ({design}) => {
           values={[3, 2, 2, 3, 1, 2, 2, 1]}
           before={[1, 1, 1, 2, 1, 1, 1, 1]}
           atSec={2.8}
-          durSec={0.8}
+         
         />
         <Pfad
           design={design}
@@ -79,7 +78,6 @@ export const ErklaerfilmBausteine: React.FC<FilmProbeProps> = ({design}) => {
           stations={['Anfang', 'Zweite Station', 'Dritte', 'Ziel']}
           reached={2}
           atSec={3}
-          durSec={1}
         />
       </Kamera>
       <div

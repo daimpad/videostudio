@@ -5,6 +5,8 @@ import {
   drawStroke,
   easedProgress,
   interpolateView,
+  openClip,
+  riseTransform,
   secToFrame,
 } from '../../src/shared/explainerMotion';
 import {explainerDesignSchema} from '../../src/shared/explainerDesign';
@@ -68,16 +70,24 @@ describe('Bewegungsregel im Schema der Gestaltung', () => {
   };
 
   it('nimmt die Hauskurve an', () => {
-    expect(explainerDesignSchema.safeParse({...base, motion: {easing: HOUSE, inSec: 0.32}}).success).toBe(true);
+    expect(explainerDesignSchema.safeParse({...base, motion: {easing: HOUSE, inSec: 0.5}}).success).toBe(true);
   });
 
   it('weist eine Kurve ab, die über das Ziel hinaus schwingt', () => {
-    const springy = {...base, motion: {easing: [0.3, 1.6, 0.6, 1], inSec: 0.32}};
+    const springy = {...base, motion: {easing: [0.3, 1.6, 0.6, 1], inSec: 0.5}};
     expect(explainerDesignSchema.safeParse(springy).success).toBe(false);
   });
 
+  it('verlangt für einen Auftritt 400 bis 600 ms, wie jede Bewegung im Film', () => {
+    const withDuration = (inSec: number) => explainerDesignSchema.safeParse({...base, motion: {easing: HOUSE, inSec}}).success;
+    expect(withDuration(0.32)).toBe(false);
+    expect(withDuration(0.4)).toBe(true);
+    expect(withDuration(0.6)).toBe(true);
+    expect(withDuration(0.7)).toBe(false);
+  });
+
   it('weist eine Kurve ab, die erst zurück und dann los läuft', () => {
-    const anticipate = {...base, motion: {easing: [0.4, -0.4, 0.6, 1], inSec: 0.32}};
+    const anticipate = {...base, motion: {easing: [0.4, -0.4, 0.6, 1], inSec: 0.5}};
     expect(explainerDesignSchema.safeParse(anticipate).success).toBe(false);
   });
 });
@@ -131,6 +141,31 @@ describe('Zeichenbewegung einer Linie', () => {
     expect(half.strokeDashoffset).toBe(0);
     expect(drawStroke(100, 1, {dash: 10, gap: 8}).strokeDasharray).toBe('10 8');
     expect(drawStroke(100, 0, {dash: 10, gap: 8}).strokeDasharray).toBe('0 100');
+  });
+});
+
+describe('Erscheinen ohne Deckkraft', () => {
+  it('lässt eine Zeile aus ihrer Zeile steigen: am Anfang eine ganze Zeilenhöhe tiefer, am Ende an ihrem Platz', () => {
+    expect(riseTransform(0)).toBe('translateY(100%)');
+    expect(riseTransform(0.25)).toBe('translateY(75%)');
+    expect(riseTransform(1)).toBe('translateY(0%)');
+  });
+
+  it('hält eine Zeile vor dem Beginn und nach dem Ende fest', () => {
+    expect(riseTransform(-0.5)).toBe('translateY(100%)');
+    expect(riseTransform(1.5)).toBe('translateY(0%)');
+  });
+
+  it('öffnet eine Fläche von oben nach unten', () => {
+    expect(openClip(0)).toBe('inset(0 0 100% 0)');
+    expect(openClip(0.5)).toBe('inset(0 0 50% 0)');
+    expect(openClip(1)).toBe('inset(0 0 0% 0)');
+  });
+
+  it('lässt beim Öffnen Platz für den harten Schatten und zeigt ihn am Ende ganz', () => {
+    expect(openClip(0, 6)).toBe('inset(0 -6px 100% 0)');
+    expect(openClip(0.5, 6)).toBe('inset(0 -6px calc(50% - 3px) 0)');
+    expect(openClip(1, 6)).toBe('inset(0 -6px -6px 0)');
   });
 });
 

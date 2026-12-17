@@ -18,8 +18,3 @@ export function useReached(atSec: number | undefined): boolean {
   const {fps} = useVideoConfig();
   return atSec !== undefined && frame >= Math.round(atSec * fps);
 }
-
-/** Auftritt: ein kurzes Stück von unten herein, dabei sichtbar werdend. Kein Federn, kein Skalieren aus dem Nichts. */
-export function entrance(progress: number, distance = 24): React.CSSProperties {
-  return {opacity: progress, transform: `translateY(${Math.round((1 - progress) * distance * 100) / 100}px)`};
-}

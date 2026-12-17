@@ -69,6 +69,28 @@ export function easedProgress({
   return cubicBezier(easing)((frame - start) / length);
 }
 
+/**
+ * Text und Flächen erscheinen ohne Deckkraft (Videoregel: keine Überblendung). Eine Zeile steigt aus ihrer Zeile: Sie
+ * wird an der Zeilenkante abgeschnitten und steht am Anfang eine ganze Zeilenhöhe tiefer. Gibt die CSS-Verschiebung
+ * des Inhalts zurück, der Rahmen darum schneidet ab.
+ */
+export function riseTransform(progress: number): string {
+  return `translateY(${round((1 - clamp01(progress)) * 100)}%)`;
+}
+
+/**
+ * Eine Fläche (Blatt, Schrittzahl) öffnet sich von oben nach unten, als clip-path. overhang ist der harte Schatten
+ * nach rechts unten: Er liegt außerhalb der Fläche und wird mit aufgedeckt.
+ */
+export function openClip(progress: number, overhang = 0): string {
+  const p = clamp01(progress);
+  const hidden = round((1 - p) * 100);
+  if (overhang <= 0) return `inset(0 0 ${hidden}% 0)`;
+  const below = round(p * overhang);
+  const bottom = p >= 1 ? `-${overhang}px` : below === 0 ? `${hidden}%` : `calc(${hidden}% - ${below}px)`;
+  return `inset(0 -${overhang}px ${bottom} 0)`;
+}
+
 export type StrokeDraw = {strokeDasharray: string; strokeDashoffset: number};
 
 /**
@@ -116,6 +138,10 @@ export function interpolateView(from: View, to: View, progress: number): View {
     y: from.y + (to.y - from.y) * progress,
     zoom: Math.exp(Math.log(from.zoom) + (Math.log(to.zoom) - Math.log(from.zoom)) * progress),
   };
+}
+
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
 }
 
 function round(value: number): number {

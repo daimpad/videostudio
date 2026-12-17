@@ -1,9 +1,11 @@
 import type {ExplainerDesign} from '../../shared/explainerDesign';
-import {entrance, type Timing, useProgress} from './zeit';
+import {openClip} from '../../shared/explainerMotion';
+import {Steigt} from './Erscheinen';
+import {type Timing, useProgress} from './zeit';
 
 type Box = {x: number; y: number; width: number; height?: number};
 
-/** Weißes Blatt mit harter Kante und hartem Schatten. Fließtext steht nur auf einem Blatt. */
+/** Weißes Blatt mit harter Kante und hartem Schatten. Fließtext steht nur auf einem Blatt. Öffnet sich von oben nach unten. */
 export const Blatt: React.FC<{design: ExplainerDesign; box: Box; children?: React.ReactNode} & Timing> = ({
   design,
   box,
@@ -27,7 +29,7 @@ export const Blatt: React.FC<{design: ExplainerDesign; box: Box; children?: Reac
         border: `${form.rule}px solid ${colors.ink}`,
         borderRadius: form.radius,
         boxShadow: `${form.shadowOffset}px ${form.shadowOffset}px 0 0 ${colors.ink}`,
-        ...entrance(p),
+        clipPath: openClip(p, form.shadowOffset),
       }}
     >
       {children}
@@ -35,7 +37,7 @@ export const Blatt: React.FC<{design: ExplainerDesign; box: Box; children?: Reac
   );
 };
 
-/** Label in Space Mono, Großbuchstaben, gesperrt. Mindestgröße für 1080p: 28 px. */
+/** Label in Space Mono, Großbuchstaben, gesperrt. Mindestgröße für 1080p: 28 px. Steigt aus seiner Zeile. */
 export const Label: React.FC<{design: ExplainerDesign; x: number; y: number; size?: number; children: string} & Timing> = ({
   design,
   x,
@@ -47,12 +49,11 @@ export const Label: React.FC<{design: ExplainerDesign; x: number; y: number; siz
   const p = useProgress(design, timing);
   const {type, colors} = design;
   return (
-    <div
-      data-baustein="label"
-      style={{
-        position: 'absolute',
-        left: x,
-        top: y,
+    <Steigt
+      name="label"
+      progress={p}
+      style={{position: 'absolute', left: x, top: y}}
+      innerStyle={{
         fontFamily: type.label,
         fontWeight: type.labelWeight,
         fontSize: size,
@@ -60,15 +61,14 @@ export const Label: React.FC<{design: ExplainerDesign; x: number; y: number; siz
         textTransform: 'uppercase',
         whiteSpace: 'nowrap',
         color: colors.ink,
-        ...entrance(p, 12),
       }}
     >
       {children}
-    </div>
+    </Steigt>
   );
 };
 
-/** Kapitelzahl: schwarzes Feld mit weißer Ziffer. */
+/** Kapitelzahl: schwarzes Feld mit weißer Ziffer. Öffnet sich von oben nach unten. */
 export const Kapitelzahl: React.FC<{design: ExplainerDesign; x: number; y: number; size?: number; children: string} & Timing> = ({
   design,
   x,
@@ -96,7 +96,7 @@ export const Kapitelzahl: React.FC<{design: ExplainerDesign; x: number; y: numbe
         fontFamily: type.label,
         fontWeight: type.labelWeight,
         fontSize: Math.round(size * 0.5),
-        ...entrance(p, 12),
+        clipPath: openClip(p),
       }}
     >
       {children}
