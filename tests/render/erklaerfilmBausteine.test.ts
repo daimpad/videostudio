@@ -8,6 +8,7 @@ import {BLOCKS_LAYOUT} from '../../src/compositions/ErklaerfilmBausteine';
 import {loadExplainerDesign} from '../../src/services/explainerDesign';
 import type {FilmProbeProps} from '../../src/shared/explainerProps';
 import {radarPoints} from '../../src/shared/explainerGeometry';
+import {easedProgress} from '../../src/shared/explainerMotion';
 import {EXPLAINER_BLOCKS_COMPOSITION_ID} from '../../src/shared/format';
 import {average, readRegion} from './helpers';
 
@@ -34,6 +35,9 @@ const L = BLOCKS_LAYOUT;
 const isInk = (c: {r: number; g: number; b: number}) => c.r < 60 && c.g < 60 && c.b < 60;
 const isSignal = (c: {r: number; g: number; b: number}) => c.g > 230 && c.r < 30 && c.b > 130 && c.b < 175;
 const isWhite = (c: {r: number; g: number; b: number}) => c.r > 250 && c.g > 250 && c.b > 250;
+// Papier #FFFEE5: weder Weiß noch eine Mischung aus Weiß und Papier.
+const isPaper = (c: {r: number; g: number; b: number}) => c.r > 250 && c.g > 250 && c.b > 222 && c.b < 236;
+const darkest = (pixels: {r: number}[]) => Math.min(...pixels.map((pixel) => pixel.r));
 
 beforeAll(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'erklaerfilm bausteine ü-'));
@@ -47,6 +51,10 @@ beforeAll(async () => {
   stills.mitte = await still('bausteine-mitte', 60);
   stills.aufgebaut = await still('bausteine-aufgebaut', 140);
   stills.kamera = await still('bausteine-kamera', 179);
+  // Drei Bilder nach Beginn eines Auftritts von 500 ms ist die Hälfte des Weges zurückgelegt.
+  stills.labelHalb = await still('bausteine-label-halb', 3);
+  stills.blattHalb = await still('bausteine-blatt-halb', 9);
+  stills.punktHalb = await still('bausteine-punkt-halb', 63);
 }, 240_000);
 
 afterAll(async () => {
@@ -75,6 +83,36 @@ describe('Bausteinseite des Erklärfilms', () => {
     expect(isInk(shadow)).toBe(true);
     const beyond = average(await readRegion(stills.aufgebaut, {x: b.x + b.width + 12, y: b.y + 40, width: 6, height: 40}));
     expect(isInk(beyond)).toBe(false);
+  });
+
+  it('lässt das Label aus seiner Zeile steigen, ohne Deckkraft', async () => {
+    // Mit Deckkraft wäre die Schrift auf halbem Weg grau; steigend ist der sichtbare Teil schon ganz schwarz.
+    expect(darkest(await readRegion(stills.labelHalb, {x: 80, y: 40, width: 220, height: 50}))).toBeLessThan(40);
+    expect(darkest(await readRegion(stills.start, {x: 80, y: 40, width: 220, height: 50}))).toBeGreaterThan(200);
+  });
+
+  it('öffnet das Blatt von oben nach unten, ohne Deckkraft', async () => {
+    const b = L.blatt;
+    const p = easedProgress({frame: 9, fps: 30, atSec: 0.2, durSec: props.design.motion.inSec, easing: props.design.motion.easing});
+    expect(p).toBeGreaterThan(0.3);
+    expect(p).toBeLessThan(0.7);
+    // Unterkante des sichtbaren Teils: der Anteil p von Blatt und Schatten.
+    const edge = Math.round(b.y + p * (b.height + props.design.form.shadowOffset));
+    const x = b.x + b.width - 60;
+    expect(isWhite(average(await readRegion(stills.blattHalb, {x, y: edge - 30, width: 30, height: 10})))).toBe(true);
+    expect(isPaper(average(await readRegion(stills.blattHalb, {x, y: edge + 20, width: 30, height: 10})))).toBe(true);
+  });
+
+  it('zeigt Teilstriche und Stationen erst, wenn ihre Linie sie erreicht', async () => {
+    // Achse ab (180, 560), Pfad ab (180, 830): Beide beginnen erst nach 2 s, der erste Strich steht am Anfang der Linie.
+    expect(darkest(await readRegion(stills.start, {x: 176, y: 546, width: 9, height: 28}))).toBeGreaterThan(200);
+    expect(darkest(await readRegion(stills.start, {x: 176, y: 780, width: 9, height: 70}))).toBeGreaterThan(200);
+    expect(darkest(await readRegion(stills.aufgebaut, {x: 176, y: 546, width: 9, height: 28}))).toBeLessThan(60);
+  });
+
+  it('zeigt den Punkt beim Erscheinen nie halb durchsichtig', async () => {
+    const center = average(await readRegion(stills.punktHalb, {x: L.punkt.from.x - 3, y: L.punkt.from.y - 3, width: 6, height: 6}));
+    expect(isSignal(center) || isPaper(center)).toBe(true);
   });
 
   it('lässt den Punkt mit schwarzer Kontur ans Ziel gleiten', async () => {

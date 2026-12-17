@@ -16,7 +16,8 @@ import {
 } from '../../shared/explainerGeometry';
 import {drawStroke} from '../../shared/explainerMotion';
 import {useCameraZoom} from './Kamera';
-import {entrance, type Timing, useProgress, useReached} from './zeit';
+import {Steigt, useClipId} from './Erscheinen';
+import {type Timing, useProgress, useReached} from './zeit';
 
 /**
  * Zeichenfläche über das ganze Bild. Linien behalten ihre Stärke auch unter einer Kamerafahrt mit Zoom
@@ -81,7 +82,8 @@ export const Linie: React.FC<{
 
 /**
  * Der grüne Punkt, roter Faden der Serie: immer mit schwarzer Kontur (Grün auf Papier hat nur 1,30 : 1 Kontrast).
- * Er kann von from nach to gleiten (moveAtSec, moveDurSec); ohne Dauer springt er hart.
+ * Er erscheint, indem seine Kontur gezogen wird; die grüne Fläche steht, sobald die Kontur geschlossen ist. Er kann
+ * von from nach to gleiten (moveAtSec, moveDurSec); ohne Dauer springt er hart.
  */
 export const Punkt: React.FC<{
   design: ExplainerDesign;
@@ -97,22 +99,27 @@ export const Punkt: React.FC<{
   const cx = at.x + (target.x - at.x) * move;
   const cy = at.y + (target.y - at.y) * move;
   const {colors, form} = design;
+  const ring = drawStroke(2 * Math.PI * radius, appear);
   return (
-    <Svg name="punkt" style={{opacity: appear}}>
+    <Svg name="punkt">
       <circle
         cx={cx}
         cy={cy}
-        r={radius * (0.9 + 0.1 * appear)}
-        fill={colors.signal}
+        r={radius}
+        fill={appear >= 1 ? colors.signal : 'none'}
         stroke={colors.ink}
         strokeWidth={form.rule}
+        {...ring}
         style={NON_SCALING}
       />
     </Svg>
   );
 };
 
-/** Rollenform: Kreis (Fachkraft), Quadrat (Leitung), Dreieck (Personalvertretung). Weiß gefüllt, schwarze Kontur. */
+/**
+ * Rollenform: Kreis (Fachkraft), Quadrat (Leitung), Dreieck (Personalvertretung). Weiß gefüllt, schwarze Kontur.
+ * Die Kontur wird gezogen, die weiße Fläche steht, sobald sie geschlossen ist; die Bezeichnung steigt aus ihrer Zeile.
+ */
 export const Rolle: React.FC<{
   design: ExplainerDesign;
   shape: RoleShape;
@@ -123,12 +130,17 @@ export const Rolle: React.FC<{
   const p = useProgress(design, timing);
   const {colors, form, type} = design;
   const draw = drawStroke(rolePerimeter(shape, half), p);
+  const clipId = useClipId('rolle');
+  // Zeile der Bezeichnung: Grundlinie, darüber die Schriftgröße, darunter Platz bis zur Zeilenkante.
+  const labelSize = 28;
+  const baseline = at.y + half + 48;
+  const lineTop = baseline - labelSize;
+  const lineHeight = Math.round(labelSize * 1.3);
   return (
     <Svg name={`rolle-${shape}`}>
       <path
         d={rolePath(shape, at, half)}
-        fill={colors.surface}
-        fillOpacity={p}
+        fill={p >= 1 ? colors.surface : 'none'}
         stroke={colors.ink}
         strokeWidth={form.rule}
         strokeLinejoin="miter"
@@ -136,19 +148,26 @@ export const Rolle: React.FC<{
         style={NON_SCALING}
       />
       {label ? (
-        <text
-          x={at.x}
-          y={at.y + half + 48}
-          textAnchor="middle"
-          fontFamily={type.label}
-          fontWeight={type.labelWeight}
-          fontSize={28}
-          letterSpacing={`${type.labelTracking}em`}
-          fill={colors.ink}
-          opacity={p}
-        >
-          {label.toUpperCase()}
-        </text>
+        <>
+          <clipPath id={clipId}>
+            <rect x={at.x - 400} y={lineTop} width={800} height={lineHeight} />
+          </clipPath>
+          <g clipPath={`url(#${clipId})`}>
+            <text
+              x={at.x}
+              y={baseline}
+              textAnchor="middle"
+              fontFamily={type.label}
+              fontWeight={type.labelWeight}
+              fontSize={labelSize}
+              letterSpacing={`${type.labelTracking}em`}
+              fill={colors.ink}
+              transform={`translate(0 ${Math.round((1 - p) * lineHeight * 100) / 100})`}
+            >
+              {label.toUpperCase()}
+            </text>
+          </g>
+        </>
       ) : null}
     </Svg>
   );
@@ -168,7 +187,7 @@ export const Achse: React.FC<{
     <Svg name="achse">
       <path d={`M ${from.x} ${from.y} H ${from.x + length}`} stroke={colors.ink} strokeWidth={form.rule} {...draw} style={NON_SCALING} />
       {axisTicks({count: ticks.length, from: from.x, to: from.x + length}).map(({position, index}) => (
-        <g key={index} opacity={p >= (position - from.x) / length ? 1 : 0}>
+        <g key={index} opacity={p > 0 && p >= (position - from.x) / length ? 1 : 0}>
           <path d={`M ${position} ${from.y - 14} V ${from.y + 14}`} stroke={colors.ink} strokeWidth={form.ruleFine} style={NON_SCALING} />
           <text
             x={position}
@@ -224,7 +243,7 @@ export const Pfad: React.FC<{
         style={NON_SCALING}
       />
       {xs.map((x, i) => (
-        <g key={i} opacity={p >= (x - from.x) / length ? 1 : 0}>
+        <g key={i} opacity={p > 0 && p >= (x - from.x) / length ? 1 : 0}>
           <path d={`M ${x} ${from.y - 22} V ${from.y + 22}`} stroke={colors.ink} strokeWidth={form.rule} style={NON_SCALING} />
           <text
             x={x}
@@ -320,7 +339,7 @@ export const Radar: React.FC<{
   );
 };
 
-/** Nummerierte Zeile auf einem Blatt: Kapitelzahl-Stil in klein, dann Text. */
+/** Nummerierte Zeile auf einem Blatt: Kapitelzahl-Stil in klein, dann Text. Steigt aus ihrer Zeile. */
 export const Zeile: React.FC<{design: ExplainerDesign; n: number; children: string} & Timing> = ({
   design,
   n,
@@ -330,7 +349,7 @@ export const Zeile: React.FC<{design: ExplainerDesign; n: number; children: stri
   const p = useProgress(design, timing);
   const {colors, type} = design;
   return (
-    <div data-baustein="zeile" style={{display: 'flex', alignItems: 'center', gap: 20, marginTop: 16, ...entrance(p, 12)}}>
+    <Steigt name="zeile" progress={p} style={{marginTop: 16}} innerStyle={{display: 'flex', alignItems: 'center', gap: 20}}>
       <div
         style={{
           width: 44,
@@ -349,6 +368,6 @@ export const Zeile: React.FC<{design: ExplainerDesign; n: number; children: stri
         {n}
       </div>
       <div style={{fontFamily: type.body, fontWeight: type.bodyWeight, fontSize: 40, color: colors.ink}}>{children}</div>
-    </div>
+    </Steigt>
   );
 };

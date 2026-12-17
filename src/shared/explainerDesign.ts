@@ -68,8 +68,11 @@ export const explainerDesignSchema = z.strictObject({
     easing: z
       .tuple([z.number(), z.number(), z.number(), z.number()])
       .refine(staysWithinBounds, 'Die Bewegungskurve darf nicht federn: alle vier Werte liegen zwischen 0 und 1.'),
-    /** Standarddauer eines Auftritts in Sekunden. */
-    inSec: z.number().min(0).max(5),
+    /**
+     * Standarddauer eines Auftritts in Sekunden. Eine Bewegung im Film dauert 400 bis 600 ms (VIDEO.md des CI,
+     * Abschnitt 6); Text und Grafik erscheinen in 500 ms.
+     */
+    inSec: z.number().min(0.4, 'Ein Auftritt dauert mindestens 0,4 s.').max(0.6, 'Ein Auftritt dauert höchstens 0,6 s.'),
   }),
   captions: z.strictObject({
     /** Anteil der Bildhöhe am unteren Rand, der für Untertitel frei bleibt. */

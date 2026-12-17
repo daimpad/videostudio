@@ -53,6 +53,11 @@ describe('Gestaltung config/design-erklaerfilm.json', () => {
     expect(design.form.ruleFine).toBeLessThan(design.form.rule);
   });
 
+  it('lässt Text und Grafik in 500 ms erscheinen', async () => {
+    const design = await repoExplainerDesign();
+    expect(design.motion.inSec).toBe(0.5);
+  });
+
   it('lässt das untere Sechstel des Bildes für die Untertitel frei', async () => {
     const design = await repoExplainerDesign();
     expect(captionZoneTop(design, EXPLAINER_FORMAT.height)).toBe(900);
