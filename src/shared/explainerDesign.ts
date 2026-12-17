@@ -73,6 +73,12 @@ export const explainerDesignSchema = z.strictObject({
      * Abschnitt 6); Text und Grafik erscheinen in 500 ms.
      */
     inSec: z.number().min(0.4, 'Ein Auftritt dauert mindestens 0,4 s.').max(0.6, 'Ein Auftritt dauert höchstens 0,6 s.'),
+    /**
+     * Dauer einer Kamerafahrt in Sekunden. Sie bewegt das ganze Bild und ist die einzige Ausnahme von 400 bis 600 ms
+     * (VIDEO.md des CI, Abschnitt 6, entschieden am 17. 12. 2026): Mit 500 ms legte die Hauskurve 80 % des Weges in
+     * den ersten 200 ms zurück, der Wechsel wirkte gehetzt.
+     */
+    cameraSec: z.literal(1, {error: 'Eine Kamerafahrt dauert 1 s (VIDEO.md des CI, Abschnitt 6).'}),
   }),
   captions: z.strictObject({
     /** Anteil der Bildhöhe am unteren Rand, der für Untertitel frei bleibt. */

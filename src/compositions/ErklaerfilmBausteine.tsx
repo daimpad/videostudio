@@ -7,8 +7,8 @@ import {captionZoneTop} from '../shared/explainerDesign';
 import type {FilmProbeProps} from '../shared/explainerProps';
 import {EXPLAINER_FORMAT} from '../shared/format';
 
-/** Länge der Bausteinseite: 4,8 s Aufbau, dann eine Kamerafahrt auf das Radar. Jeder Auftritt dauert 500 ms. */
-export const BLOCKS_DURATION_FRAMES = 6 * EXPLAINER_FORMAT.fps;
+/** Länge der Bausteinseite: 4,8 s Aufbau, dann eine Kamerafahrt von 1 s auf das Radar und ein Standbild. Jeder Auftritt dauert 500 ms. */
+export const BLOCKS_DURATION_FRAMES = 6.5 * EXPLAINER_FORMAT.fps;
 
 /** Lage der Bausteine, damit Render-Tests an denselben Stellen messen. */
 export const BLOCKS_LAYOUT = {

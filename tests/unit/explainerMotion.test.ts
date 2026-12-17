@@ -70,24 +70,32 @@ describe('Bewegungsregel im Schema der Gestaltung', () => {
   };
 
   it('nimmt die Hauskurve an', () => {
-    expect(explainerDesignSchema.safeParse({...base, motion: {easing: HOUSE, inSec: 0.5}}).success).toBe(true);
+    expect(explainerDesignSchema.safeParse({...base, motion: {easing: HOUSE, inSec: 0.5, cameraSec: 1}}).success).toBe(true);
   });
 
   it('weist eine Kurve ab, die über das Ziel hinaus schwingt', () => {
-    const springy = {...base, motion: {easing: [0.3, 1.6, 0.6, 1], inSec: 0.5}};
+    const springy = {...base, motion: {easing: [0.3, 1.6, 0.6, 1], inSec: 0.5, cameraSec: 1}};
     expect(explainerDesignSchema.safeParse(springy).success).toBe(false);
   });
 
   it('verlangt für einen Auftritt 400 bis 600 ms, wie jede Bewegung im Film', () => {
-    const withDuration = (inSec: number) => explainerDesignSchema.safeParse({...base, motion: {easing: HOUSE, inSec}}).success;
+    const withDuration = (inSec: number) => explainerDesignSchema.safeParse({...base, motion: {easing: HOUSE, inSec, cameraSec: 1}}).success;
     expect(withDuration(0.32)).toBe(false);
     expect(withDuration(0.4)).toBe(true);
     expect(withDuration(0.6)).toBe(true);
     expect(withDuration(0.7)).toBe(false);
   });
 
+  it('verlangt für eine Kamerafahrt 1000 ms, die einzige Ausnahme von 400 bis 600 ms', () => {
+    const withCamera = (cameraSec: number) =>
+      explainerDesignSchema.safeParse({...base, motion: {easing: HOUSE, inSec: 0.5, cameraSec}}).success;
+    expect(withCamera(0.5)).toBe(false);
+    expect(withCamera(1)).toBe(true);
+    expect(withCamera(1.2)).toBe(false);
+  });
+
   it('weist eine Kurve ab, die erst zurück und dann los läuft', () => {
-    const anticipate = {...base, motion: {easing: [0.4, -0.4, 0.6, 1], inSec: 0.5}};
+    const anticipate = {...base, motion: {easing: [0.4, -0.4, 0.6, 1], inSec: 0.5, cameraSec: 1}};
     expect(explainerDesignSchema.safeParse(anticipate).success).toBe(false);
   });
 });
