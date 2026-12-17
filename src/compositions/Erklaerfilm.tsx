@@ -208,8 +208,7 @@ const MarkedLine: React.FC<{line: string; marker: number; color: string}> = ({li
   <>
     {markedParts(line).map((part, index) =>
       part.marked ? (
-        // Oben ausgerichtet, sonst macht der Kasten um das Wort die Zeile höher als die Zeilen ohne Marker.
-        <span key={index} style={{position: 'relative', display: 'inline-block', verticalAlign: 'top'}}>
+        <span key={index} style={{position: 'relative', display: 'inline-block'}}>
           <span style={{position: 'absolute', left: -6, right: -6, top: '16%', bottom: '6%', background: color, transformOrigin: 'left center', transform: `scaleX(${marker})`}} />
           <span style={{position: 'relative'}}>{part.text}</span>
         </span>
