@@ -19,6 +19,7 @@ import {renderExplainer} from './render/renderExplainer';
 import {renderProjectStills} from './render/renderStills';
 import {startOrJoinStudio} from '../server/start';
 import {transcribeProject} from './transcribe/transcribeProject';
+import {measureWordTimes} from './transcribe/wordTimes';
 
 // Steuerung per Kommandozeile. Dieselben Dienste stehen hinter der Oberfläche (studio ui).
 const root = process.env.VIDEOSTUDIO_ROOT ?? process.cwd();
@@ -55,6 +56,11 @@ Erklärfilm im Querformat (1920 x 1080), Vorschau aus Szenenplan und Sprechertex
                                          Bilder und Klänge (Klänge direkt aus den genannten Dateien, ohne Kopie).
                                          Text- und Szenendateien liegen relativ zur Szenenliste. Ergebnis unter
                                          output/<name>/, Angaben und Bericht dazu unter analysis/<name>/.
+  studio wortzeiten <aufnahme> [--name "Name"]
+                                         Wortzeiten einer Aufnahme mit Whisper messen, wenn keine Zeitmarken der
+                                         Vertonung vorliegen. Die Aufnahme wird nur gelesen. Ergebnis unter
+                                         analysis/wortzeiten/<name>.woerter.json, in der Form der Zeitmarken von
+                                         ElevenLabs ({"words": [{"text", "type", "start", "end"}]}, Sekunden).
 
 Montage aus mehreren Clips (die Clips bleiben Projekte, die Schnittliste steht in projects/<name>/montage.json):
 ${MONTAGE_USAGE}
@@ -438,6 +444,25 @@ async function commandExplainer(args: string[]): Promise<number> {
   return 0;
 }
 
+async function commandWordTimes(args: string[]): Promise<number> {
+  const {values, positionals} = parseArgs({args, options: {name: {type: 'string'}}, allowPositionals: true});
+  if (positionals.length !== 1) {
+    console.error('Bitte genau eine Aufnahme angeben: studio wortzeiten "aufnahmen\\szene-03.mp3" [--name "Name"]\n\n' + USAGE);
+    return 2;
+  }
+  const config = await loadStudioConfig(root);
+  console.log(`Messe die Wortzeiten mit ${config.whisper.model} (${config.whisper.computeType}, CPU) …`);
+  const {file, wordTimes} = await measureWordTimes(root, config, positionals[0], {
+    name: values.name,
+    onProgress: (percent) => progressLine(`Transkription: ${percent} %`),
+  });
+  progressLine('');
+  const last = wordTimes.words[wordTimes.words.length - 1];
+  console.log(`\nFertig: ${wordTimes.words.length === 1 ? '1 Wort' : `${wordTimes.words.length} Wörter`} bis ${last.end.toFixed(2)} s, Sprache ${wordTimes.language}`);
+  console.log(`  Wortzeiten: ${file}`);
+  return 0;
+}
+
 async function main(): Promise<number> {
   const [command, ...rest] = process.argv.slice(2);
   switch (command) {
@@ -463,6 +488,8 @@ async function main(): Promise<number> {
       return runCutCommand(root, await loadStudioConfig(root), rest, {log: (line) => console.log(line), error: (line) => console.error(line)});
     case 'erklaer':
       return commandExplainer(rest);
+    case 'wortzeiten':
+      return commandWordTimes(rest);
     case 'montage':
       return runMontageCommand(root, await loadStudioConfig(root), rest, {log: (line) => console.log(line), error: (line) => console.error(line)});
     default:

@@ -203,6 +203,7 @@ Alle Befehle laufen im Projektordner.
 | `montage approve <montage>` | gibt die Schnittliste frei. Erst danach entsteht ein fertiges Video |
 | `montage list` | zeigt alle Montagen mit dem Stand ihrer Freigabe |
 | `erklaer <szenenliste.tsv> [--name "<name>"] [--draft]` | Vorschau eines [Erklärfilms](#erklärfilm-aus-der-szenenliste) im Querformat nach `output/<name>/`: Tafeln, gezeichnete Szenen, deren Stimme und Klänge |
+| `wortzeiten <aufnahme> [--name "<name>"]` | misst die Wortzeiten einer Aufnahme mit Whisper, wenn keine Zeitmarken der Vertonung vorliegen, und schreibt sie nach `analysis/wortzeiten/<name>.woerter.json`: Form der Zeitmarken von ElevenLabs (`{"words": [{"text", "type", "start", "end"}]}`), dazu Größe und Prüfsumme der Aufnahme. Die Aufnahme wird nur gelesen |
 | `npm run studio` | öffnet das Remotion Studio ohne Projekt: Gestaltungsvorschau mit Beispieltext, ohne Video |
 
 `render`, `still` und `preview` kennen zwei Angaben zum Schnitt: `--cut-preview` zeigt die geplanten Schnitte als gekennzeichnete Vorschau, `--uncut` rendert ohne Schnitte. Was ohne Angabe gilt, steht unter [Schnittplan](#schnittplan).
