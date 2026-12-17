@@ -11,22 +11,27 @@ import {
   parseSceneFile,
   parseSceneList,
   placeExplainerSounds,
-  type ExplainerFilm,
+  placeExplainerVoice,
+  type ExplainerFilmSource,
   type ExplainerScene,
   type ExplainerSceneFile,
   type PlacedExplainerSound,
+  type PlacedExplainerVoice,
 } from '../../shared/explainer';
+import type {ExportReport} from '../../shared/exportReport';
 import {slugify} from '../../shared/slug';
 import {run} from '../exec';
 import {probeFile, probeFrameDurations} from '../ffmpeg/probe';
-import {fingerprintFile, finalizeFile, writeJsonAtomic} from '../files';
+import {fingerprintFile, finalizeFile, partialPath, writeJsonAtomic} from '../files';
 import {startMediaServer, type MediaServer} from '../media/server';
-import {buildFinalizeArgs, buildMeasureArgs, parseLoudnormReport} from './loudness';
+import {buildFinalizeArgs, buildMeasureArgs, isSilent, parseLoudnormReport} from './loudness';
+import {finishWithLoudness} from './loudnessPass';
 import {nextVersionIn, versionedName} from './outputNames';
 import {browserOptions, bundleComposition} from './prepare';
 import {RENDER_RETRY, retryTransient} from './retry';
-import {mixSound, type SoundMixTrack} from './soundMix';
-import {verifyExport} from './verify';
+import {peakHoldWarning} from './peakHold';
+import {asMixedMeasureFilter, mixSound, type SoundMixTrack} from './soundMix';
+import {verifyExport, verifyLevels} from './verify';
 
 export interface ExplainerRequest {
   root: string;
@@ -50,6 +55,11 @@ export interface ExplainerResult {
   /** Davon gezeichnete Szenen. */
   drawnScenes: number;
   sounds: number;
+  /** Stücke der Stimme. */
+  voicePieces: number;
+  /** Ob die Lautheit eingestellt wurde: nur mit Stimme und nicht im Entwurf. */
+  loudnessAdjusted: boolean;
+  warnings: string[];
 }
 
 /**
@@ -123,8 +133,41 @@ export interface SoundFacts {
   path: string;
   channels: number;
   durationSec: number;
-  /** Lautheit der Datei, gemessen wie in der Klangbibliothek (1 s Stille angehängt). */
+  /** Lautheit der Datei, so gemessen, wie sie gemischt wird (Mono auf beiden Kanälen). Ein Klang mit 1 s angehängter Stille wie in der Klangbibliothek. */
   lufs: number;
+}
+
+/**
+ * Blende am Anfang und Ende jedes Stücks der Stimme. Geteilt wird in der Mitte einer Satzpause, dort ist die Aufnahme still
+ * (gemessen -70 bis -84 dBFS). Die kurze Blende verhindert, dass Rauschen an der Schnittstelle knackt, und ist kürzer als jeder Laut.
+ */
+export const VOICE_FADE_SEC = 0.01;
+
+/**
+ * Macht aus den Stücken der Stimme Tonspuren der Mischung. Jede Aufnahme kommt auf die Ziellautheit, alle ihre Stücke
+ * um denselben Betrag. Ein Stück spielt an dem Bild, das die Szenendatei nennt.
+ */
+export function explainerVoiceTracks(
+  pieces: readonly PlacedExplainerVoice[],
+  facts: (piece: PlacedExplainerVoice) => SoundFacts,
+  targetLufs: number,
+  fps: number,
+): SoundMixTrack[] {
+  return pieces.map((piece) => {
+    const fact = facts(piece);
+    const durationSec = piece.toSec - piece.fromSec;
+    const fade = Math.min(VOICE_FADE_SEC, durationSec / 2);
+    return {
+      file: fact.path,
+      channels: fact.channels,
+      startSec: round(piece.startFrame / fps, 6),
+      fromSec: piece.fromSec,
+      durationSec: round(durationSec, 6),
+      gainDb: round(targetLufs - fact.lufs, 2),
+      fadeInSec: fade,
+      fadeOutSec: fade,
+    };
+  });
 }
 
 const round = (value: number, digits: number) => Number(value.toFixed(digits));
@@ -157,45 +200,78 @@ export function explainerSoundTracks(
   });
 }
 
-/** Tondatei eines Klangs: relativ zu seiner Szenendatei, gelesen direkt aus der Bibliothek. */
-function soundPath(sound: PlacedExplainerSound, sceneFiles: ReadonlyMap<string, LoadedSceneFile>): string {
-  const sceneFile = sceneFiles.get(sound.sceneFile);
-  if (!sceneFile) throw new Error(`Szene ${sound.sceneId}: Die Szenendatei ${sound.sceneFile} wurde nicht geladen.`);
-  return path.resolve(path.dirname(sceneFile.path), sound.file);
+/** Tondatei eines Klangs oder einer Aufnahme: relativ zu ihrer Szenendatei, gelesen direkt von dort, wo sie liegt. */
+function audioPath(entry: {sceneId: string; sceneFile: string; file: string}, sceneFiles: ReadonlyMap<string, LoadedSceneFile>): string {
+  const sceneFile = sceneFiles.get(entry.sceneFile);
+  if (!sceneFile) throw new Error(`Szene ${entry.sceneId}: Die Szenendatei ${entry.sceneFile} wurde nicht geladen.`);
+  return path.resolve(path.dirname(sceneFile.path), entry.file);
 }
 
-interface MeasuredSound extends SoundFacts {
+interface MeasuredAudio extends SoundFacts {
   sizeBytes: number;
   sha256: string;
 }
 
-/** Misst jede benutzte Tondatei einmal. Fehlt eine, endet der Lauf, bevor gerendert wird. */
-async function measureSounds(config: StudioConfig, sounds: readonly PlacedExplainerSound[], sceneFiles: ReadonlyMap<string, LoadedSceneFile>): Promise<Map<string, MeasuredSound>> {
-  const measured = new Map<string, MeasuredSound>();
+/** Wie eine Tondatei in Meldungen heißt. */
+interface AudioLabel {
+  sceneId: string;
+  /** Etwa „Den Klang ui_confirm“ oder „Die Aufnahme s03.mp3“. */
+  subject: string;
+  /** Etwa „des Klangs ui_confirm“ oder „der Aufnahme s03.mp3“. */
+  genitive: string;
+  /** Was zu tun ist, wenn die Datei fehlt. */
+  hint: string;
+}
+
+/** Misst eine Tondatei so, wie sie gemischt wird, und bildet ihre Prüfsumme. Fehlt sie, endet der Lauf, bevor gerendert wird. */
+async function measureAudio(config: StudioConfig, file: string, padSec: number | null, label: AudioLabel): Promise<MeasuredAudio> {
+  const stat = await fs.stat(file).catch(() => null);
+  if (!stat?.isFile()) throw new Error(`Szene ${label.sceneId}: ${label.subject} gibt es nicht unter ${file}. ${label.hint}`);
+  const {info} = await probeFile(file, config.tools.ffprobe);
+  if (!info.audio) throw new Error(`Szene ${label.sceneId}: Die Datei ${label.genitive} hat keine Tonspur (${file}).`);
+  const filter = asMixedMeasureFilter(info.audio.channels, padSec === null ? null : `apad=pad_dur=${padSec}`);
+  const report = parseLoudnormReport((await run(config.tools.ffmpeg, buildMeasureArgs(file, config.export.loudness, filter))).stderr);
+  if (!report || !Number.isFinite(report.inputI)) {
+    throw new Error(`Szene ${label.sceneId}: Die Lautheit ${label.genitive} ließ sich nicht messen (${file}). Ist die Datei still?`);
+  }
+  const fingerprint = await fingerprintFile(file);
+  return {path: file, channels: info.audio.channels, durationSec: info.durationSec, lufs: report.inputI, sizeBytes: fingerprint.sizeBytes, sha256: fingerprint.sha256};
+}
+
+/** Misst jede benutzte Tondatei einmal, Klänge mit 1 s angehängter Stille wie in der Klangbibliothek. */
+async function measureSounds(config: StudioConfig, sounds: readonly PlacedExplainerSound[], sceneFiles: ReadonlyMap<string, LoadedSceneFile>): Promise<Map<string, MeasuredAudio>> {
+  const measured = new Map<string, MeasuredAudio>();
   for (const sound of sounds) {
-    const file = soundPath(sound, sceneFiles);
+    const file = audioPath(sound, sceneFiles);
     if (measured.has(file)) continue;
-    const stat = await fs.stat(file).catch(() => null);
-    if (!stat?.isFile()) {
-      throw new Error(
-        `Szene ${sound.sceneId}: Den Klang ${sound.id} gibt es nicht unter ${file}. Die Klänge werden beim Rendern direkt aus der Bibliothek gelesen: Bitte den Pfad in der Szenendatei und die Bibliothek prüfen.`,
-      );
-    }
-    const {info} = await probeFile(file, config.tools.ffprobe);
-    if (!info.audio) throw new Error(`Szene ${sound.sceneId}: Die Datei des Klangs ${sound.id} hat keine Tonspur (${file}).`);
-    const report = parseLoudnormReport((await run(config.tools.ffmpeg, buildMeasureArgs(file, config.export.loudness, 'apad=pad_dur=1'))).stderr);
-    if (!report || !Number.isFinite(report.inputI)) {
-      throw new Error(`Szene ${sound.sceneId}: Die Lautheit des Klangs ${sound.id} ließ sich nicht messen (${file}). Ist die Datei still?`);
-    }
-    const fingerprint = await fingerprintFile(file);
-    measured.set(file, {
-      path: file,
-      channels: info.audio.channels,
-      durationSec: info.durationSec,
-      lufs: report.inputI,
-      sizeBytes: fingerprint.sizeBytes,
-      sha256: fingerprint.sha256,
-    });
+    measured.set(
+      file,
+      await measureAudio(config, file, 1, {
+        sceneId: sound.sceneId,
+        subject: `Den Klang ${sound.id}`,
+        genitive: `des Klangs ${sound.id}`,
+        hint: 'Die Klänge werden beim Rendern direkt aus der Bibliothek gelesen: Bitte den Pfad in der Szenendatei und die Bibliothek prüfen.',
+      }),
+    );
+  }
+  return measured;
+}
+
+/** Misst jede Aufnahme der Stimme einmal, ganz, ohne angehängte Stille. */
+async function measureVoice(config: StudioConfig, pieces: readonly PlacedExplainerVoice[], sceneFiles: ReadonlyMap<string, LoadedSceneFile>): Promise<Map<string, MeasuredAudio>> {
+  const measured = new Map<string, MeasuredAudio>();
+  for (const piece of pieces) {
+    const file = audioPath(piece, sceneFiles);
+    if (measured.has(file)) continue;
+    measured.set(
+      file,
+      await measureAudio(config, file, null, {
+        sceneId: piece.sceneId,
+        subject: `Die Aufnahme ${piece.file}`,
+        genitive: `der Aufnahme ${piece.file}`,
+        hint: 'Die Stimme wird beim Rendern direkt aus der Vertonung der Serie gelesen, nie kopiert: Bitte den Pfad in der Szenendatei prüfen.',
+      }),
+    );
   }
   return measured;
 }
@@ -206,6 +282,18 @@ export interface ExplainerReport {
   draft: boolean;
   durationSec: number;
   scenes: {id: string; startFrame: number; frames: number; sceneFile: string | null}[];
+  /** Stücke der Stimme: Aufnahme mit Prüfsumme, Stück, Stelle im Film und Anpassung auf die Ziellautheit. */
+  voice: {
+    sceneId: string;
+    file: string;
+    sizeBytes: number;
+    sha256: string;
+    fromSec: number;
+    toSec: number;
+    startSec: number;
+    fileLufs: number;
+    gainDb: number;
+  }[];
   sounds: {
     sceneId: string;
     id: string;
@@ -218,13 +306,29 @@ export interface ExplainerReport {
     fileLufs: number;
     gainDb: number;
   }[];
-  loudness: {targetLufs: number; measuredLufs: number | null; measuredTruePeakDb: number | null; adjusted: false; note: string} | null;
+  /**
+   * Lautheit der fertigen Datei. Eingestellt wird sie nur, wenn der Film eine Stimme hat und kein Entwurf ist: dann wie beim
+   * Export einer Montage (Begrenzer vor der Lautheit, zwei Durchgänge), die Angaben dazu stehen unter `applied`.
+   */
+  loudness: {
+    targetLufs: number;
+    measuredLufs: number | null;
+    measuredTruePeakDb: number | null;
+    adjusted: boolean;
+    note: string;
+    applied?: NonNullable<ExportReport['loudness']>;
+  } | null;
+  warnings: string[];
 }
 
+const NOTE_NO_VOICE = 'Der Film hat noch keine Stimme. Die Lautheit wurde deshalb nicht eingestellt, die Klänge liegen relativ zur Ziellautheit der Stimme.';
+const NOTE_DRAFT = 'Entwurf: Die Lautheit wurde gemessen, aber nicht eingestellt. Stimme und Klänge liegen relativ zur Ziellautheit, ein Begrenzer fängt nur Spitzen über der Vollaussteuerung ab.';
+const NOTE_ADJUSTED = 'Die Lautheit wurde auf das Ziel eingestellt, Stimme und Klänge behalten ihr Verhältnis.';
+
 /**
- * Rendert die Vorschau eines Erklärfilms nach output/<name>/<name>-vorschau-vNNN.mp4: Tafeln, gezeichnete Szenen
- * und deren Klänge. Die Klänge mischt FFmpeg, gelesen direkt aus den Dateien, die die Szenendateien nennen, nie kopiert.
- * Die Lautheit wird gemessen, aber nicht eingestellt, solange der Film keine Stimme hat.
+ * Rendert die Vorschau eines Erklärfilms nach output/<name>/<name>-vorschau-vNNN.mp4: Tafeln, gezeichnete Szenen,
+ * deren Stimme und Klänge. Stimme und Klänge mischt FFmpeg, gelesen direkt aus den Dateien, die die Szenendateien nennen,
+ * nie kopiert. Die Lautheit wird eingestellt, wenn der Film eine Stimme hat und kein Entwurf ist, sonst nur gemessen.
  * Angaben und Bericht liegen mit derselben Nummer unter analysis/<name>/. Vorhandene Dateien werden nie ersetzt.
  */
 export async function renderExplainer(request: ExplainerRequest): Promise<ExplainerResult> {
@@ -247,17 +351,23 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'videostudio-erklaer-'));
   let media: MediaServer | null = null;
   try {
-    const films = new Map<string, ExplainerFilm>();
+    const films = new Map<string, ExplainerFilmSource>();
     if (sources.sceneFiles.size > 0) {
       media = await startMediaServer(root);
-      for (const [name, file] of sources.sceneFiles) films.set(name, {src: media.fileUrl(file.path), frames: file.data.frames.length});
+      for (const [name, file] of sources.sceneFiles) {
+        films.set(name, {src: media.fileUrl(file.path), frames: file.data.frames.length, ...(file.data.words ? {words: file.data.words} : {})});
+      }
     }
     const props = buildExplainerProps(title, sources.scenes, DEFAULT_EXPLAINER_DESIGN, fps, films);
+    const pieces = placeExplainerVoice(props, (name) => sources.sceneFiles.get(name)?.data.voice ?? []);
     const placed = placeExplainerSounds(props, (name) => sources.sceneFiles.get(name)?.data.sounds ?? []);
+    const voiceMeasured = await measureVoice(config, pieces, sources.sceneFiles);
     const measured = await measureSounds(config, placed, sources.sceneFiles);
     const target = config.export.loudness.targetLufs;
-    const factsOf = (sound: PlacedExplainerSound) => measured.get(soundPath(sound, sources.sceneFiles))!;
+    const voiceTracks = explainerVoiceTracks(pieces, (piece) => voiceMeasured.get(audioPath(piece, sources.sceneFiles))!, target, fps);
+    const factsOf = (sound: PlacedExplainerSound) => measured.get(audioPath(sound, sources.sceneFiles))!;
     const tracks = explainerSoundTracks(placed, factsOf, target, props.durationInFrames, fps);
+    const allTracks = [...voiceTracks, ...tracks];
     const inputProps = props as unknown as Record<string, unknown>;
 
     const serveUrl = await bundleComposition(root, path.join(tempDir, 'bundle'));
@@ -290,30 +400,67 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
 
     let finished = picture;
     let loudness: ExplainerReport['loudness'] = null;
-    if (tracks.length > 0) {
-      // Ohne Stimme gibt es nichts, worauf die Lautheit eingestellt werden könnte: Die Klänge liegen so, wie sie unter
-      // einer Stimme mit der Ziellautheit lägen. Der Begrenzer des Entwurfs fängt nur Spitzen über der Vollaussteuerung ab.
-      const sound = path.join(tempDir, 'klang.wav');
-      await mixSound(config.tools.ffmpeg, {base: null, durationSec: props.durationInFrames / fps, clipGains: [], tracks, output: sound, draft: true});
+    const warnings: string[] = [];
+    const levelProblems: string[] = [];
+    if (allTracks.length > 0) {
+      const durationSec = props.durationInFrames / fps;
+      const sound = path.join(tempDir, 'ton.wav');
+      const adjust = voiceTracks.length > 0 && !draft && config.export.loudness.enabled;
       finished = path.join(tempDir, 'vorschau.mp4');
-      await run(config.tools.ffmpeg, buildFinalizeArgs({video: picture, audio: sound, output: finished, audioBitrateKbps: config.export.audioBitrateKbps, filter: null}));
-      const file = parseLoudnormReport((await run(config.tools.ffmpeg, buildMeasureArgs(finished, config.export.loudness))).stderr);
-      loudness = {
-        targetLufs: target,
-        measuredLufs: file && Number.isFinite(file.inputI) ? file.inputI : null,
-        measuredTruePeakDb: file && Number.isFinite(file.inputTp) ? file.inputTp : null,
-        adjusted: false,
-        note: 'Der Film hat noch keine Stimme. Die Lautheit wurde deshalb nicht eingestellt, die Klänge liegen relativ zur Ziellautheit der Stimme.',
-      };
+      const measureFile = async () => parseLoudnormReport((await run(config.tools.ffmpeg, buildMeasureArgs(finished, config.export.loudness))).stderr);
+      if (adjust) {
+        // Mit Stimme wird die Mischung wie beim Export einer Montage auf die Ziellautheit gebracht: gemischt in Gleitkomma,
+        // ein Begrenzer hält die Spitzen, damit loudnorm alle Stellen um denselben Betrag anpasst (peakHold.ts).
+        await mixSound(config.tools.ffmpeg, {base: null, durationSec, clipGains: [], tracks: allTracks, output: sound, draft: false});
+        const measurement = parseLoudnormReport((await run(config.tools.ffmpeg, buildMeasureArgs(sound, config.export.loudness))).stderr);
+        if (!measurement) throw new Error('Die Lautheit der Mischung konnte nicht gemessen werden: FFmpeg hat keinen Messbericht geliefert.');
+        if (isSilent(measurement)) throw new Error('Die Mischung ist still. Bitte die Aufnahmen der Stimme prüfen.');
+        const partial = partialPath(finished);
+        const pass = await finishWithLoudness({
+          ffmpeg: config.tools.ffmpeg,
+          video: picture,
+          audio: sound,
+          output: partial,
+          audioBitrateKbps: config.export.audioBitrateKbps,
+          target: config.export.loudness,
+          measurement,
+          holdPeaks: true,
+        });
+        await fs.rename(partial, finished);
+        if (pass.loudness.normalization !== 'linear') warnings.push(peakHoldWarning(pass.blockedBy ?? 'spitzen', measurement, config.export.loudness));
+        levelProblems.push(...verifyLevels({integratedLufs: pass.loudness.fileLufs ?? null, truePeakDb: pass.loudness.fileTruePeakDb ?? null}, {truePeakLimitDb: config.export.loudness.truePeakDb}));
+        loudness = {
+          targetLufs: target,
+          measuredLufs: pass.loudness.fileLufs ?? null,
+          measuredTruePeakDb: pass.loudness.fileTruePeakDb ?? null,
+          adjusted: true,
+          note: NOTE_ADJUSTED,
+          applied: pass.loudness,
+        };
+      } else {
+        // Ohne Stimme gibt es nichts, worauf die Lautheit eingestellt werden könnte: Die Klänge liegen so, wie sie unter
+        // einer Stimme mit der Ziellautheit lägen. Der Begrenzer des Entwurfs fängt nur Spitzen über der Vollaussteuerung ab.
+        await mixSound(config.tools.ffmpeg, {base: null, durationSec, clipGains: [], tracks: allTracks, output: sound, draft: true});
+        await run(config.tools.ffmpeg, buildFinalizeArgs({video: picture, audio: sound, output: finished, audioBitrateKbps: config.export.audioBitrateKbps, filter: null}));
+        const file = await measureFile();
+        loudness = {
+          targetLufs: target,
+          measuredLufs: file && Number.isFinite(file.inputI) ? file.inputI : null,
+          measuredTruePeakDb: file && Number.isFinite(file.inputTp) ? file.inputTp : null,
+          adjusted: false,
+          note: voiceTracks.length > 0 ? NOTE_DRAFT : NOTE_NO_VOICE,
+        };
+      }
     }
 
     const scale = draft ? 0.5 : 1;
     const {info} = await probeFile(finished, config.tools.ffprobe);
     const problems = verifyExport(
       info,
-      {width: Math.round(EXPLAINER_FORMAT.width * scale), height: Math.round(EXPLAINER_FORMAT.height * scale), fps, durationInFrames: props.durationInFrames, audio: tracks.length > 0},
+      {width: Math.round(EXPLAINER_FORMAT.width * scale), height: Math.round(EXPLAINER_FORMAT.height * scale), fps, durationInFrames: props.durationInFrames, audio: allTracks.length > 0},
       await probeFrameDurations(finished, config.tools.ffprobe),
     );
+    problems.push(...levelProblems);
     if (problems.length > 0) throw new Error(`Die Vorschau entspricht nicht dem Zielformat: ${problems.join(' ')}`);
 
     const report: ExplainerReport = {
@@ -321,8 +468,22 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       draft,
       durationSec: props.durationInFrames / fps,
       scenes: props.scenes.map((scene) => ({id: scene.id, startFrame: scene.startFrame, frames: scene.frames, sceneFile: scene.sceneFile ?? null})),
+      voice: pieces.map((piece, index) => {
+        const fact = voiceMeasured.get(audioPath(piece, sources.sceneFiles))!;
+        return {
+          sceneId: piece.sceneId,
+          file: fact.path,
+          sizeBytes: fact.sizeBytes,
+          sha256: fact.sha256,
+          fromSec: piece.fromSec,
+          toSec: piece.toSec,
+          startSec: voiceTracks[index].startSec,
+          fileLufs: fact.lufs,
+          gainDb: voiceTracks[index].gainDb,
+        };
+      }),
       sounds: placed.map((sound, index) => {
-        const fact = measured.get(soundPath(sound, sources.sceneFiles))!;
+        const fact = factsOf(sound);
         return {
           sceneId: sound.sceneId,
           id: sound.id,
@@ -337,6 +498,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
         };
       }),
       loudness,
+      warnings,
     };
     await fs.mkdir(outputDir, {recursive: true});
     await fs.mkdir(analysisDir, {recursive: true});
@@ -351,6 +513,9 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       scenes: props.scenes.length,
       drawnScenes: props.scenes.filter((scene) => scene.film !== undefined).length,
       sounds: placed.length,
+      voicePieces: pieces.length,
+      loudnessAdjusted: loudness?.adjusted ?? false,
+      warnings,
     };
   } finally {
     await media?.close();

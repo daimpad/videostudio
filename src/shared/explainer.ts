@@ -95,9 +95,35 @@ export const explainerSoundSchema = z.strictObject({
 });
 export type ExplainerSound = z.infer<typeof explainerSoundSchema>;
 
+/** Ein Stück der Aufnahme einer gezeichneten Szene. Die Aufnahme wird beim Rendern gelesen, nie kopiert. */
+export const explainerVoiceSchema = z.strictObject({
+  /** Aufnahme relativ zur Szenendatei. */
+  file: z.string().min(1),
+  /** Stück der Aufnahme in Sekunden. Geteilt wird in der Mitte einer Satzpause, dort ist die Aufnahme still. */
+  fromSec: z.number().min(0),
+  toSec: z.number().min(0),
+  /** Bild der Szene, auf dem das Stück einsetzt. */
+  frame: z.number().int().min(0),
+});
+export type ExplainerVoice = z.infer<typeof explainerVoiceSchema>;
+
+/** Ein gesprochenes Wort. Der Text stammt aus dem Sprechertext, die Zeiten aus der Aufnahme, in Sekunden ab Beginn der Szene. */
+export const explainerWordSchema = z.strictObject({
+  text: z.string().min(1),
+  startSec: z.number().min(0),
+  endSec: z.number().min(0),
+});
+export type ExplainerWord = z.infer<typeof explainerWordSchema>;
+
+/** Rundungsspielraum, wenn Zeiten in Sekunden mit der Länge der Szene in Bildern verglichen werden. */
+const SCENE_TIME_TOLERANCE_SEC = 0.001;
+
+const seconds = (value: number) => `${String(Number(value.toFixed(2))).replace('.', ',')} s`;
+
 /**
  * Szenendatei: alle Bilder einer gezeichneten Szene als SVG und ihre Klänge. Sie entsteht außerhalb des Studios
- * aus der Szenenbeschreibung (Bühne, Figuren, Dinge, Kamera) und wird hier nur gelesen.
+ * aus der Szenenbeschreibung (Bühne, Figuren, Dinge, Kamera) und wird hier nur gelesen. Hat die Szene eine Stimme,
+ * nennt sie die Stücke der Aufnahme mit dem Bild, auf dem jedes einsetzt, und die Zeiten der gesprochenen Wörter.
  */
 export const explainerSceneFileSchema = z
   .strictObject({
@@ -109,8 +135,13 @@ export const explainerSceneFileSchema = z
     /** Ein vollständiges SVG je Bild. */
     frames: z.array(z.string().regex(/^<svg[\s>]/, 'Jedes Bild ist ein vollständiges SVG und beginnt mit <svg')).min(1),
     sounds: z.array(explainerSoundSchema),
+    /** Stücke der Aufnahme in der Reihenfolge, in der sie zu hören sind. */
+    voice: z.array(explainerVoiceSchema).optional(),
+    /** Gesprochene Wörter in Sprechfolge, für die Untertitel. */
+    words: z.array(explainerWordSchema).optional(),
   })
   .superRefine((file, context) => {
+    const lengthSec = file.frames.length / EXPLAINER_FORMAT.fps;
     file.sounds.forEach((sound, index) => {
       if (sound.frame >= file.frames.length) {
         context.addIssue({
@@ -118,6 +149,43 @@ export const explainerSceneFileSchema = z
           path: ['sounds', index, 'frame'],
           message: `Der Klang ${sound.id} setzt auf Bild ${sound.frame} ein, die Szene hat aber nur ${file.frames.length} Bilder.`,
         });
+      }
+    });
+    const voice = file.voice ?? [];
+    const words = file.words ?? [];
+    let previousEndSec = 0;
+    voice.forEach((piece, index) => {
+      const path = ['voice', index];
+      if (piece.toSec <= piece.fromSec) {
+        context.addIssue({code: 'custom', path, message: `Das Stück ${index + 1} der Stimme endet nicht nach seinem Beginn (${seconds(piece.fromSec)} bis ${seconds(piece.toSec)}).`});
+        return;
+      }
+      const startSec = piece.frame / EXPLAINER_FORMAT.fps;
+      const endSec = startSec + piece.toSec - piece.fromSec;
+      if (endSec > lengthSec + SCENE_TIME_TOLERANCE_SEC) {
+        context.addIssue({code: 'custom', path, message: `Das Stück ${index + 1} der Stimme reicht bis ${seconds(endSec)}, die Szene ist aber nur ${seconds(lengthSec)} lang.`});
+      }
+      if (index > 0 && startSec < previousEndSec - SCENE_TIME_TOLERANCE_SEC) {
+        context.addIssue({code: 'custom', path, message: `Das Stück ${index + 1} der Stimme beginnt, bevor Stück ${index} endet.`});
+      }
+      previousEndSec = endSec;
+    });
+    if (voice.length > 0 && words.length === 0) {
+      context.addIssue({code: 'custom', path: ['words'], message: 'Eine Szene mit Stimme braucht die Zeiten ihrer Wörter für die Untertitel.'});
+    }
+    if (words.length > 0 && voice.length === 0) {
+      context.addIssue({code: 'custom', path: ['voice'], message: 'Die Szene nennt Wortzeiten, aber keine Stimme.'});
+    }
+    words.forEach((word, index) => {
+      const path = ['words', index];
+      if (word.endSec < word.startSec) {
+        context.addIssue({code: 'custom', path, message: `Das Wort „${word.text}“ endet vor seinem Beginn.`});
+      }
+      if (word.endSec > lengthSec + SCENE_TIME_TOLERANCE_SEC) {
+        context.addIssue({code: 'custom', path, message: `Das Wort „${word.text}“ endet bei ${seconds(word.endSec)}, die Szene ist aber nur ${seconds(lengthSec)} lang.`});
+      }
+      if (index > 0 && word.startSec < words[index - 1].startSec) {
+        context.addIssue({code: 'custom', path, message: `Die Wörter stehen nicht in der Reihenfolge, in der sie gesprochen werden („${words[index - 1].text}“ vor „${word.text}“).`});
       }
     });
   });
@@ -133,6 +201,11 @@ export function parseSceneFile(data: unknown, name: string): ExplainerSceneFile 
 /** Wo der Film die Bilder einer gezeichneten Szene abholt und wie viele es sind. */
 export const explainerFilmSchema = z.strictObject({src: z.string().min(1), frames: z.number().int().min(1)});
 export type ExplainerFilm = z.infer<typeof explainerFilmSchema>;
+
+/** Was der Film zu einer geladenen Szenendatei braucht: wo er die Bilder abholt und, bei einer Szene mit Stimme, die Wortzeiten für die Untertitel. */
+export interface ExplainerFilmSource extends ExplainerFilm {
+  words?: readonly ExplainerWord[];
+}
 
 export const captionChunkSchema = z.strictObject({text: z.string().min(1), from: z.number().int().min(0), to: z.number().int().min(1)});
 export type CaptionChunk = z.infer<typeof captionChunkSchema>;
@@ -252,27 +325,99 @@ export function splitCaptions(text: string, frames: number, charsPerLine: number
   return placed;
 }
 
+/** Ein Untertitel bleibt stehen, bis der nächste kommt, wenn die Pause dazwischen höchstens so lang ist. So blitzt in Satzpausen nichts leer auf. */
+export const CAPTION_HOLD_GAP_SEC = 1;
+/** Nach einer längeren Pause verschwindet ein Untertitel so lange nach seinem letzten Wort. */
+export const CAPTION_AFTER_LAST_WORD_SEC = 0.5;
+
+const SENTENCE_END = /[.!?…]["“”»«]?$/;
+const CLAUSE_END = /[,:;–]$/;
+
+/**
+ * Teilt einen Satz in Untertitel von höchstens zwei Zeilen: Wörter kommen dazu, solange es passt. Passt das nächste nicht
+ * mehr, endet der Untertitel hinter dem letzten Komma, Doppelpunkt, Semikolon oder Gedankenstrich ab dem dritten Wort,
+ * sonst vor dem Wort, das nicht mehr passt.
+ */
+function captionBlocks(sentence: readonly ExplainerWord[], charsPerLine: number): ExplainerWord[][] {
+  const blocks: ExplainerWord[][] = [];
+  let current: ExplainerWord[] = [];
+  const fits = (candidate: readonly ExplainerWord[]) => captionLines(candidate.map((word) => word.text).join(' '), charsPerLine).length <= 2;
+  for (const word of sentence) {
+    if (current.length > 0 && !fits([...current, word])) {
+      let cut = current.length;
+      for (let j = current.length - 1; j >= 2; j--) {
+        if (CLAUSE_END.test(current[j].text)) {
+          cut = j + 1;
+          break;
+        }
+      }
+      blocks.push(current.slice(0, cut));
+      current = [...current.slice(cut), word];
+    } else {
+      current.push(word);
+    }
+  }
+  if (current.length > 0) blocks.push(current);
+  return blocks;
+}
+
+/**
+ * Untertitel aus den Wortzeiten einer Szene mit Stimme. Jeder Satz beginnt einen neuen Untertitel, ein langer Satz wird
+ * in mehrere von höchstens zwei Zeilen geteilt (captionBlocks). Ein Untertitel erscheint hart mit seinem ersten Wort und
+ * bleibt bis zum nächsten stehen, wenn die Pause bis dahin höchstens CAPTION_HOLD_GAP_SEC dauert. Sonst verschwindet er
+ * CAPTION_AFTER_LAST_WORD_SEC nach seinem letzten Wort, spätestens mit dem Ende der Szene.
+ */
+export function captionsFromWords(words: readonly ExplainerWord[], frames: number, fps: number, charsPerLine: number): CaptionChunk[] {
+  if (words.length === 0 || frames < 1) return [];
+  const sentences: ExplainerWord[][] = [];
+  let sentence: ExplainerWord[] = [];
+  for (const word of words) {
+    sentence.push(word);
+    if (SENTENCE_END.test(word.text)) {
+      sentences.push(sentence);
+      sentence = [];
+    }
+  }
+  if (sentence.length > 0) sentences.push(sentence);
+  const blocks = sentences.flatMap((entry) => captionBlocks(entry, charsPerLine)).map((block) => ({
+    text: block.map((word) => word.text).join(' '),
+    from: Math.min(Math.round(block[0].startSec * fps), frames - 1),
+    lastWordEnd: block[block.length - 1].endSec * fps,
+  }));
+  return blocks.map((block, index) => {
+    const next = index + 1 < blocks.length ? blocks[index + 1].from : frames;
+    const to = next - block.lastWordEnd <= CAPTION_HOLD_GAP_SEC * fps ? next : Math.round(block.lastWordEnd + CAPTION_AFTER_LAST_WORD_SEC * fps);
+    return {text: block.text, from: block.from, to: Math.max(block.from + 1, Math.min(to, frames))};
+  });
+}
+
 /**
  * Legt die Szenen hintereinander auf ganze Bilder. Jede Szene ist mindestens ein Bild lang.
  * Eine gezeichnete Szene ist so lang wie ihre Bilder, die geplante Dauer gilt dann nicht. `films` nennt zu jeder
- * Szenendatei aus der Szenenliste, wo der Film ihre Bilder abholt.
+ * Szenendatei aus der Szenenliste, wo der Film ihre Bilder abholt, und bei einer Szene mit Stimme die Wortzeiten:
+ * Die Untertitel kommen dann aus ihnen, sonst sind sie aus dem Sprechertext geschätzt.
  */
 export function buildExplainerProps(
   title: string,
   scenes: ExplainerScene[],
   design: ExplainerDesign = DEFAULT_EXPLAINER_DESIGN,
   fps: number = EXPLAINER_FORMAT.fps,
-  films: ReadonlyMap<string, ExplainerFilm> = new Map(),
+  films: ReadonlyMap<string, ExplainerFilmSource> = new Map(),
 ): ExplainerProps {
   if (scenes.length === 0) throw new Error('Ein Erklärfilm braucht mindestens eine Szene.');
   let startFrame = 0;
   const placed = scenes.map((scene) => {
-    const film = scene.sceneFile === undefined ? undefined : films.get(scene.sceneFile);
-    if (scene.sceneFile !== undefined && film === undefined) {
+    const source = scene.sceneFile === undefined ? undefined : films.get(scene.sceneFile);
+    if (scene.sceneFile !== undefined && source === undefined) {
       throw new Error(`Szene ${scene.id}: Die Szenendatei ${scene.sceneFile} wurde nicht geladen.`);
     }
+    const film = source ? {src: source.src, frames: source.frames} : undefined;
     const frames = film ? film.frames : Math.max(1, Math.round(scene.durationSec * fps));
-    const result: PlacedScene = {...scene, startFrame, frames, captions: splitCaptions(scene.text, frames, design.captionCharsPerLine), ...(film ? {film} : {})};
+    const captions =
+      source?.words !== undefined && source.words.length > 0
+        ? captionsFromWords(source.words, frames, fps, design.captionCharsPerLine)
+        : splitCaptions(scene.text, frames, design.captionCharsPerLine);
+    const result: PlacedScene = {...scene, startFrame, frames, captions, ...(film ? {film} : {})};
     startFrame += frames;
     return result;
   });
@@ -294,6 +439,26 @@ export function placeExplainerSounds(props: Pick<ExplainerProps, 'scenes'>, soun
     if (scene.sceneFile === undefined || scene.film === undefined) continue;
     for (const {frame, ...sound} of soundsOf(scene.sceneFile)) {
       placed.push({...sound, sceneId: scene.id, sceneFile: scene.sceneFile, startFrame: scene.startFrame + frame});
+    }
+  }
+  return placed.sort((a, b) => a.startFrame - b.startFrame);
+}
+
+/** Ein Stück der Stimme an seiner Stelle im Film. `file` steht noch so da wie in der Szenendatei. */
+export interface PlacedExplainerVoice extends Omit<ExplainerVoice, 'frame'> {
+  sceneId: string;
+  sceneFile: string;
+  /** Bild im Film, auf dem das Stück einsetzt. */
+  startFrame: number;
+}
+
+/** Legt die Stücke der Stimme aller gezeichneten Szenen auf ihre Bilder im Film. */
+export function placeExplainerVoice(props: Pick<ExplainerProps, 'scenes'>, voiceOf: (sceneFile: string) => readonly ExplainerVoice[]): PlacedExplainerVoice[] {
+  const placed: PlacedExplainerVoice[] = [];
+  for (const scene of props.scenes) {
+    if (scene.sceneFile === undefined || scene.film === undefined) continue;
+    for (const {frame, ...piece} of voiceOf(scene.sceneFile)) {
+      placed.push({sceneId: scene.id, sceneFile: scene.sceneFile, ...piece, startFrame: scene.startFrame + frame});
     }
   }
   return placed.sort((a, b) => a.startFrame - b.startFrame);

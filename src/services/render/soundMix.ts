@@ -50,6 +50,20 @@ export interface SoundMixRequest {
   draft: boolean;
 }
 
+/** Wie trackChain eine Mono-Datei auf beide Kanäle legt: in voller Lautstärke. */
+const MONO_TO_STEREO = 'pan=stereo|c0=c0|c1=c0';
+
+/**
+ * Tonfilter, mit dem eine Datei so gemessen wird, wie sie gemischt wird, oder null, wenn sie unverändert gemessen werden kann.
+ * Eine Mono-Datei liegt in der Mischung auf beiden Kanälen und ist dort 3 dB lauter als allein gemessen
+ * (gemessen am 17. Dezember 2026 an einer Aufnahme der Stimme: 3,01 dB). `after` kommt dahinter, etwa angehängte Stille.
+ */
+export function asMixedMeasureFilter(channels: number, after: string | null = null): string | null {
+  const parts = channels === 1 ? [MONO_TO_STEREO] : [];
+  if (after !== null) parts.push(after);
+  return parts.length > 0 ? parts.join(',') : null;
+}
+
 const format = (value: number) => String(Number(value.toFixed(6)));
 
 const NORMALIZED = `aresample=${MIX_SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo`;
@@ -84,7 +98,7 @@ function trackChain(track: SoundMixTrack, input: number): string {
   const parts = [`atrim=start=${format(track.fromSec)}:duration=${format(track.durationSec)}`, 'asetpts=PTS-STARTPTS'];
   // Eine Mono-Datei kommt in voller Lautstärke auf beide Kanäle, so wie dieselbe Aufnahme als Stereo-Datei.
   // Die übliche Umrechnung von FFmpeg nähme ihr 3 dB (gemessen: -6,0 dB werden zu -9,0 dB je Kanal).
-  if (track.channels === 1) parts.push('pan=stereo|c0=c0|c1=c0');
+  if (track.channels === 1) parts.push(MONO_TO_STEREO);
   parts.push(NORMALIZED);
   if (track.fadeInSec > 0) parts.push(`afade=t=in:st=0:d=${format(track.fadeInSec)}`);
   if (track.fadeOutSec > 0) parts.push(`afade=t=out:st=${format(track.durationSec - track.fadeOutSec)}:d=${format(track.fadeOutSec)}`);

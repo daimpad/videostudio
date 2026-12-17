@@ -4,13 +4,16 @@ import {
   buildExplainerProps,
   captionAt,
   captionLines,
+  captionsFromWords,
   DEFAULT_EXPLAINER_DESIGN,
   parseSceneFile,
   parseSceneList,
   placeExplainerSounds,
+  placeExplainerVoice,
   sceneAtFrame,
   splitCaptions,
   type ExplainerScene,
+  type ExplainerWord,
 } from '../../src/shared/explainer';
 
 const HEADER = 'szene\tabschnitt\tdauer_geplant_s\twoerter\tdauer_geschaetzt_s\tbild\tanimation\tinhalt\tdatei_vertonung';
@@ -269,5 +272,149 @@ describe('sceneFilePath', () => {
     const base = path.resolve('szenen');
     expect(sceneFilePath(base, 'gezeichnet/bruecke.szene.json')).toBe(path.join(base, 'gezeichnet', 'bruecke.szene.json'));
     expect(() => sceneFilePath(base, '../fremd.szene.json')).toThrow(/Szenendatei .*außerhalb/);
+  });
+});
+
+/** Wörter mit Zeiten in Sekunden ab Beginn der Szene. */
+function words(...entries: [string, number, number][]): ExplainerWord[] {
+  return entries.map(([text, startSec, endSec]) => ({text, startSec, endSec}));
+}
+
+describe('parseSceneFile mit Stimme', () => {
+  const voice = [
+    {file: '../vertonung/clip-01_s03.mp3', fromSec: 0, toSec: 1.2, frame: 18},
+    {file: '../vertonung/clip-01_s03.mp3', fromSec: 1.2, toSec: 2.4, frame: 60},
+  ];
+  const spoken = words(['Erika', 0.8, 1.1], ['zeigt.', 1.1, 1.5], ['Die', 2.2, 2.4], ['Brücke.', 2.4, 2.9]);
+
+  it('nimmt Stücke der Aufnahme und Wortzeiten an', () => {
+    const parsed = parseSceneFile({...sceneFile(100), voice, words: spoken}, 'bruecke.szene.json');
+    expect(parsed.voice).toHaveLength(2);
+    expect(parsed.words?.[3]).toEqual({text: 'Brücke.', startSec: 2.4, endSec: 2.9});
+  });
+
+  it('lässt Szenendateien ohne Stimme gelten', () => {
+    expect(parseSceneFile(sceneFile(3), 'still.szene.json').voice).toBeUndefined();
+  });
+
+  it('weist ein Stück ab, das über das Ende der Szene reicht', () => {
+    // Bild 60 ist 2 s, das Stück dauert 1,2 s: Es reicht bis 3,2 s, die Szene hat 90 Bilder, also 3 s.
+    expect(() => parseSceneFile({...sceneFile(90), voice, words: spoken}, 'kurz.szene.json')).toThrow(/kurz\.szene\.json.*Stück 2 der Stimme reicht bis 3,2 s.*3 s lang/);
+  });
+
+  it('weist Stücke ab, die sich überlagern, und ein Stück ohne Länge', () => {
+    const over = [voice[0], {...voice[1], frame: 40}];
+    expect(() => parseSceneFile({...sceneFile(100), voice: over, words: spoken}, 'a.szene.json')).toThrow(/Stück 2 der Stimme beginnt, bevor Stück 1 endet/);
+    const empty = [{...voice[0], toSec: 0}];
+    expect(() => parseSceneFile({...sceneFile(100), voice: empty, words: spoken}, 'b.szene.json')).toThrow(/Stück 1 der Stimme/);
+  });
+
+  it('verlangt Wortzeiten zur Stimme, in Sprechfolge und innerhalb der Szene', () => {
+    expect(() => parseSceneFile({...sceneFile(100), voice}, 'a.szene.json')).toThrow(/Wörter/);
+    expect(() => parseSceneFile({...sceneFile(100), words: spoken}, 'b.szene.json')).toThrow(/Stimme/);
+    const unsorted = words(['Brücke.', 2.4, 2.9], ['Erika', 0.8, 1.1]);
+    expect(() => parseSceneFile({...sceneFile(100), voice, words: unsorted}, 'c.szene.json')).toThrow(/Reihenfolge/);
+    const late = words(['Erika', 0.8, 1.1], ['zeigt.', 3.2, 3.5]);
+    expect(() => parseSceneFile({...sceneFile(100), voice, words: late}, 'd.szene.json')).toThrow(/zeigt\..*3,5 s/);
+    const backwards = words(['Erika', 1.1, 0.8]);
+    expect(() => parseSceneFile({...sceneFile(100), voice, words: backwards}, 'e.szene.json')).toThrow(/Erika/);
+  });
+});
+
+describe('captionsFromWords', () => {
+  it('beginnt jeden Untertitel mit seinem ersten Wort und beendet ihn am Satzende', () => {
+    const captions = captionsFromWords(words(['Erika', 0.6, 0.9], ['zeigt.', 0.9, 1.4], ['Die', 1.9, 2.1], ['Brücke', 2.1, 2.5], ['trägt.', 2.5, 3.0]), 150, 30, 42);
+    expect(captions.map((c) => c.text)).toEqual(['Erika zeigt.', 'Die Brücke trägt.']);
+    expect(captions[0].from).toBe(18);
+    expect(captions[1].from).toBe(57);
+  });
+
+  it('lässt einen Untertitel bis zum nächsten stehen, wenn die Pause höchstens 1 s dauert', () => {
+    const captions = captionsFromWords(words(['Erika', 0.6, 0.9], ['zeigt.', 0.9, 1.4], ['Die', 2.4, 2.6], ['Brücke.', 2.6, 3.0]), 150, 30, 42);
+    // Ende des ersten Satzes bei Bild 42, der nächste beginnt bei Bild 72: genau 1 s.
+    expect(captions[0].to).toBe(72);
+  });
+
+  it('nimmt einen Untertitel nach längerer Pause 0,5 s nach dem letzten Wort weg', () => {
+    const captions = captionsFromWords(words(['Erika', 0.6, 0.9], ['zeigt.', 0.9, 1.4], ['Die', 2.5, 2.7], ['Brücke.', 2.7, 3.0]), 150, 30, 42);
+    expect(captions[0].to).toBe(57);
+    expect(captions[1].from).toBe(75);
+  });
+
+  it('hält den letzten Untertitel bis zum Ende der Szene, höchstens aber bis 0,5 s nach dem letzten Wort, wenn danach mehr als 1 s Stille kommt', () => {
+    const near = captionsFromWords(words(['Erika', 0.6, 0.9], ['zeigt.', 0.9, 1.4]), 60, 30, 42);
+    expect(near[0].to).toBe(60);
+    const far = captionsFromWords(words(['Erika', 0.6, 0.9], ['zeigt.', 0.9, 1.4]), 150, 30, 42);
+    expect(far[0].to).toBe(57);
+  });
+
+  it('macht lange Sätze höchstens zwei Zeilen lang und bricht dabei hinter einem Komma um', () => {
+    const text = 'Wer Daten teilt, sollte vorher wissen, wofür sie gebraucht werden und wer sie am Ende auswertet.';
+    const spoken = text.split(' ').map((word, index): [string, number, number] => [word, 0.5 + index * 0.3, 0.75 + index * 0.3]);
+    const captions = captionsFromWords(words(...spoken), 300, 30, 42);
+    expect(captions.length).toBeGreaterThan(1);
+    for (const caption of captions) expect(captionLines(caption.text, 42).length).toBeLessThanOrEqual(2);
+    expect(captions[0].text).toMatch(/,$/);
+    expect(captions.map((c) => c.text).join(' ')).toBe(text);
+    // Untertitel überlagern sich nicht.
+    for (let i = 1; i < captions.length; i++) expect(captions[i].from).toBeGreaterThanOrEqual(captions[i - 1].to);
+  });
+
+  it('liefert ohne Wörter keine Untertitel', () => {
+    expect(captionsFromWords([], 90, 30, 42)).toEqual([]);
+  });
+});
+
+describe('buildExplainerProps mit Stimme', () => {
+  it('nimmt die Untertitel einer Szene mit Stimme aus ihren Wortzeiten', () => {
+    const films = new Map([
+      ['a.szene.json', {src: 'http://127.0.0.1:1/a', frames: 90, words: words(['Erika', 0.6, 0.9], ['zeigt.', 0.9, 1.4])}],
+    ]);
+    const props = buildExplainerProps('Probe', [scene('1', 1), {...scene('2', 9, 'Erika zeigt.'), sceneFile: 'a.szene.json'}], DEFAULT_EXPLAINER_DESIGN, 30, films);
+    expect(props.scenes[1].captions).toEqual([{text: 'Erika zeigt.', from: 18, to: 57}]);
+    // Die Wortzeiten gehören nicht in die Angaben des Films.
+    expect(props.scenes[1].film).toEqual({src: 'http://127.0.0.1:1/a', frames: 90});
+  });
+});
+
+describe('placeExplainerVoice', () => {
+  it('legt die Stücke der Stimme auf ihre Bilder im Film', () => {
+    const films = new Map([['a.szene.json', {src: 'http://127.0.0.1:1/a', frames: 120}]]);
+    const props = buildExplainerProps('Probe', [scene('1', 1), {...scene('2', 9), sceneFile: 'a.szene.json'}], DEFAULT_EXPLAINER_DESIGN, 30, films);
+    const placed = placeExplainerVoice(props, () => [
+      {file: 's03.mp3', fromSec: 0, toSec: 1.2, frame: 18},
+      {file: 's03.mp3', fromSec: 1.2, toSec: 2.4, frame: 60},
+    ]);
+    expect(placed).toEqual([
+      {sceneId: '2', sceneFile: 'a.szene.json', file: 's03.mp3', fromSec: 0, toSec: 1.2, startFrame: 48},
+      {sceneId: '2', sceneFile: 'a.szene.json', file: 's03.mp3', fromSec: 1.2, toSec: 2.4, startFrame: 90},
+    ]);
+  });
+});
+
+describe('explainerVoiceTracks', () => {
+  it('bringt jede Aufnahme auf die Ziellautheit und spielt jedes Stück an seiner Stelle mit kurzen Blenden', async () => {
+    const {explainerVoiceTracks, VOICE_FADE_SEC} = await import('../../src/services/render/renderExplainer');
+    const tracks = explainerVoiceTracks(
+      [{sceneId: '2', sceneFile: 'a.szene.json', file: 's03.mp3', fromSec: 1.2, toSec: 2.4, startFrame: 90}],
+      () => ({path: '/serie/vertonung/s03.mp3', channels: 1, durationSec: 5, lufs: -12.99}),
+      -14,
+      30,
+    );
+    expect(tracks).toEqual([
+      {file: '/serie/vertonung/s03.mp3', channels: 1, startSec: 3, fromSec: 1.2, durationSec: 1.2, gainDb: -1.01, fadeInSec: VOICE_FADE_SEC, fadeOutSec: VOICE_FADE_SEC},
+    ]);
+    expect(VOICE_FADE_SEC).toBeGreaterThan(0);
+    expect(VOICE_FADE_SEC).toBeLessThanOrEqual(0.02);
+  });
+});
+
+describe('asMixedMeasureFilter', () => {
+  it('misst eine Mono-Datei auf beiden Kanälen, so wie sie gemischt wird', async () => {
+    const {asMixedMeasureFilter} = await import('../../src/services/render/soundMix');
+    expect(asMixedMeasureFilter(1)).toBe('pan=stereo|c0=c0|c1=c0');
+    expect(asMixedMeasureFilter(1, 'apad=pad_dur=1')).toBe('pan=stereo|c0=c0|c1=c0,apad=pad_dur=1');
+    expect(asMixedMeasureFilter(2)).toBeNull();
+    expect(asMixedMeasureFilter(2, 'apad=pad_dur=1')).toBe('apad=pad_dur=1');
   });
 });
