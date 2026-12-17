@@ -1419,3 +1419,29 @@ Die drei gescheiterten Tests sind dieselben wie im vorigen Nachtrag und liegen a
 Probefilm mit Titel, Leitfrage, zwei gezeichneten Szenen mit Stimme, Kapitelkarte, Zusammenfassung und Abspann mit der Wortmarke aus dem CI: 54,1 s, −13,9 LUFS, Spitze −1,1 dBTP, Prüfung fertiger Videos des CI ohne Fehler und ohne Hinweis.
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner. Gesprochene Leitfrage und Zusammenfassung (Zeilen steigen mit ihrem Stichwort) sind noch nicht gebaut.
+
+### Nachtrag zu Phase 8: Einblendungen, umgesetzt am 17. Dezember 2026
+
+Am ersten Film einer Serie zeigte sich: Gezeichnete Szenen kannten nur Bühne, Figuren und Dinge, die Filme der Serien brauchen dazu Karten und Stichworte. Entschieden: Sie kommen als Einblendungen über die gezeichnete Szene. Die Szenenbeschreibung nennt Art, Text, Ort oder Ding und Stichwort, das Werkzeug des CI setzt sie im Takt wie jede Bewegung, das Studio zeichnet sie.
+
+- Szenendatei: Das Feld `overlays` nennt je Einblendung Kennung, Art (`bezeichnung`, `karte`, `zeile`, `schritt`, `linie`), Bild, Ort und Anker (`oben-links`, `oben-mitte`, `unten-mitte`) und ihre Texte. Jede Art braucht ihr Feld, höchstens ein Marker je Einblendung, das Bild liegt in der Szene, jede Kennung einmal; sonst bricht der Lauf mit dem Namen der Szenendatei ab.
+- Aussehen nach VIDEO.md, Abschnitte 5 und 6: Bezeichnung in Space Mono 24 px auf weißem Feld mit Kante, Karte als Blatt mit Kante und hartem Schatten (Bezeichnung, Titel in Zilla Slab 64 px, Zeilen in Inter 32 px), Zeile in Zilla Slab 64 px, wahlweise mit Schrittzahl, Schritt mit Schrittzahl 96 px und Bezeichnung darunter, Linie 2 px, wahlweise gestrichelt.
+- Bewegung: Ab ihrem Bild erscheint eine Einblendung in 15 Bildern auf der Hauskurve. Bezeichnung und Zeile steigen aus ihrer Zeile, Karte und Schrittzahl öffnen sich von oben, die Linie wird gezogen. Der Marker wächst 9 Bilder danach in einer zweiten Bewegung, wie auf den Rahmenkarten.
+- Tests:
+  - `tests/unit/explainer.test.ts`: 5 neue Fälle (fünf Arten, Pflichtfelder, zwei Marker, Bild hinter dem Ende, doppelte Kennung, fremde Arten und Felder, Beginn des Markers). Alle 5 schlugen vor dem Code fehl.
+  - `tests/render/explainer.test.ts`: 1 neuer Fall mit Kontrollbildern (Karte vor ihrem Bild nicht da, dann oben offen, Marker wächst und ist die eine grüne Stelle, Linie wird von links gezogen, Bezeichnung oben links und über einem Ding, Schritt mittig über seinem Ort). Er bestand schon mit dem Wegwerf-Prototyp, aus dem der Code entstand.
+
+Geprüft in einer Linux-Umgebung (Python-Umgebung wie im vorigen Nachtrag):
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 150 von 150 |
+| Python-Tests | 31 von 31 |
+| Unit- und Integrationstests | 1358 bestanden, 1 übersprungen, 3 gescheitert |
+
+Die drei gescheiterten Tests sind dieselben wie im vorigen Nachtrag und liegen an der Umgebung (FFmpeg 6.1 statt 7, `netstat` fehlt).
+
+Probefilm mit Titel, Leitfrage, vier gezeichneten Szenen mit Stimme und Einblendungen (eine mit Bühne, drei ohne), Zusammenfassung und Abspann: 1:30, −14,0 LUFS, Spitze −1,1 dBTP, Prüfung fertiger Videos des CI ohne Fehler und ohne Hinweis.
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner. Eine Bezeichnung an einem Ding folgt keiner Kamerafahrt; das CI lässt nach ihr keine Fahrt zu.

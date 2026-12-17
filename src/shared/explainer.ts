@@ -222,10 +222,69 @@ const SCENE_TIME_TOLERANCE_SEC = 0.001;
 
 const seconds = (value: number) => `${String(Number(value.toFixed(2))).replace('.', ',')} s`;
 
+/** Arten einer Einblendung und das Feld, das jede braucht. */
+const OVERLAY_REQUIRED = {bezeichnung: 'text', karte: 'title', zeile: 'text', schritt: 'number', linie: 'to'} as const;
+export type ExplainerOverlayKind = keyof typeof OVERLAY_REQUIRED;
+
+/** Eine Bewegung einer Einblendung: Erscheinen oder Marker, auf der Hauskurve in 500 ms. */
+export const OVERLAY_MOVE_FRAMES = FRAME_CARD_MOVE_FRAMES;
+
+/**
+ * Einblendung über einer gezeichneten Szene (VIDEO.md des CI, Abschnitt 6, Einblendungen): Bezeichnung, Karte, Zeile,
+ * Schritt oder Linie. Ort in Bildpunkten 1920 × 1080: „oben-links“ ist die linke obere Ecke, „oben-mitte“ die Mitte
+ * der Oberkante (ein Schritt über seiner Zahl), „unten-mitte“ die Mitte der Unterkante (eine Bezeichnung über einem
+ * Ding), bei einer Linie ihr Anfang. Ort und Bild rechnet die
+ * Szenenbeschreibung aus dem Takt (scripts/build-kamera.py des CI), hier wird nur gezeichnet. Ab `frame` erscheint
+ * sie in einer Bewegung, ein Marker (*wort*) wächst danach in einer zweiten.
+ */
+export const explainerOverlaySchema = z
+  .strictObject({
+    id: z.string().min(1).max(64),
+    kind: z.enum(Object.keys(OVERLAY_REQUIRED) as [ExplainerOverlayKind, ...ExplainerOverlayKind[]]),
+    frame: z.number().int().min(0),
+    x: z.number(),
+    y: z.number(),
+    anchor: z.enum(['oben-links', 'oben-mitte', 'unten-mitte']),
+    /** Bezeichnung, Zeile oder die Bezeichnung unter einem Schritt. */
+    text: z.string().min(1).optional(),
+    /** Bezeichnung über dem Titel einer Karte. */
+    label: z.string().min(1).optional(),
+    /** Titel einer Karte. */
+    title: z.string().min(1).optional(),
+    /** Zeilen einer Karte. */
+    lines: z.array(z.string().min(1)).min(1).optional(),
+    /** Schrittzahl eines Schritts oder einer Zeile. */
+    number: z.number().int().min(0).max(99).optional(),
+    /** Ende einer Linie. */
+    to: z.tuple([z.number(), z.number()]).optional(),
+    dashed: z.boolean().optional(),
+  })
+  .superRefine((overlay, context) => {
+    const required = OVERLAY_REQUIRED[overlay.kind];
+    if (overlay[required] === undefined) {
+      context.addIssue({code: 'custom', path: [required], message: `Einblendung ${overlay.id}: ${overlay.kind} braucht ${required}.`});
+    }
+    if (overlayTexts(overlay).join('').split('*').length - 1 > 2) {
+      context.addIssue({code: 'custom', path: ['text'], message: `Einblendung ${overlay.id}: höchstens ein Marker (*wort*) je Einblendung.`});
+    }
+  });
+export type ExplainerOverlay = z.infer<typeof explainerOverlaySchema>;
+
+/** Die Texte einer Einblendung, in denen ein Marker stehen kann. */
+function overlayTexts(overlay: {text?: string; label?: string; title?: string; lines?: readonly string[]}): string[] {
+  return [overlay.label, overlay.title, overlay.text, ...(overlay.lines ?? [])].filter((text): text is string => text !== undefined);
+}
+
+/** Bild, mit dem der Marker einer Einblendung zu wachsen beginnt: nach dem Erscheinen und einer Pause wie auf den Rahmenkarten. Ohne Marker null. */
+export function overlayMarkerStart(overlay: ExplainerOverlay): number | null {
+  return hasMarker({lines: overlayTexts(overlay)}) ? overlay.frame + OVERLAY_MOVE_FRAMES + FRAME_CARD_PAUSE_FRAMES : null;
+}
+
 /**
  * Szenendatei: alle Bilder einer gezeichneten Szene als SVG und ihre Klänge. Sie entsteht außerhalb des Studios
  * aus der Szenenbeschreibung (Bühne, Figuren, Dinge, Kamera) und wird hier nur gelesen. Hat die Szene eine Stimme,
  * nennt sie die Stücke der Aufnahme mit dem Bild, auf dem jedes einsetzt, und die Zeiten der gesprochenen Wörter.
+ * Einblendungen liegen über den Bildern.
  */
 export const explainerSceneFileSchema = z
   .strictObject({
@@ -241,6 +300,8 @@ export const explainerSceneFileSchema = z
     voice: z.array(explainerVoiceSchema).optional(),
     /** Gesprochene Wörter in Sprechfolge, für die Untertitel. */
     words: z.array(explainerWordSchema).optional(),
+    /** Einblendungen über den Bildern, in der Reihenfolge ihres Erscheinens. */
+    overlays: z.array(explainerOverlaySchema).optional(),
   })
   .superRefine((file, context) => {
     const lengthSec = file.frames.length / EXPLAINER_FORMAT.fps;
@@ -278,6 +339,15 @@ export const explainerSceneFileSchema = z
     if (words.length > 0 && voice.length === 0) {
       context.addIssue({code: 'custom', path: ['voice'], message: 'Die Szene nennt Wortzeiten, aber keine Stimme.'});
     }
+    const overlayIds = new Set<string>();
+    (file.overlays ?? []).forEach((overlay, index) => {
+      const path = ['overlays', index];
+      if (overlay.frame >= file.frames.length) {
+        context.addIssue({code: 'custom', path, message: `Einblendung ${overlay.id} erscheint auf Bild ${overlay.frame}, die Szene hat aber nur ${file.frames.length} Bilder.`});
+      }
+      if (overlayIds.has(overlay.id)) context.addIssue({code: 'custom', path, message: `Einblendung ${overlay.id} steht zweimal in der Szene.`});
+      overlayIds.add(overlay.id);
+    });
     words.forEach((word, index) => {
       const path = ['words', index];
       if (word.endSec < word.startSec) {
