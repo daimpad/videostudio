@@ -67,6 +67,26 @@ export const DEFAULT_EXPLAINER_DESIGN: ExplainerDesign = {
   captionCharsPerLine: 42,
 };
 
+/**
+ * Kapitelkarte: Ein neuer Teil beginnt mit Schrittzahl und Zwischentitel (VIDEO.md des CI, Abschnitt 6). Die Schrittzahl
+ * öffnet sich von oben, danach steigt der Zwischentitel aus seiner Zeile, dann steht die Karte wie jedes Szenenende.
+ */
+export const explainerChapterSchema = z.strictObject({
+  /** Schrittzahl, weiß auf Schwarz. */
+  number: z.string().regex(/^\d{1,2}$/, 'Die Schrittzahl ist eine Zahl mit höchstens zwei Ziffern.'),
+  /** Zwischentitel, ein Stichwort. */
+  title: z.string().min(1).max(60),
+  /** Klang mit der Schrittzahl, Tondatei relativ zur Szenenliste. Er wird beim Rendern gelesen, nie kopiert. */
+  sound: z.string().min(1).optional(),
+});
+export type ExplainerChapter = z.infer<typeof explainerChapterSchema>;
+
+/** Länge einer Kapitelkarte: Schrittzahl und Zwischentitel je 15 Bilder (500 ms), dann 33 Bilder Stand wie am Ende jeder Szene. */
+export const CHAPTER_CARD_FRAMES = 15 + 15 + 33;
+
+/** Pegel des Klangs einer Kapitelkarte relativ zur Stimme: ein Klang im Lauf, keine Schlüsselstelle. */
+export const CHAPTER_SOUND_LEVEL_DB = -12;
+
 export const explainerSceneSchema = z.strictObject({
   /** Kennung aus dem Szenenplan, etwa "3" oder "E". */
   id: z.string().min(1).max(12),
@@ -79,6 +99,8 @@ export const explainerSceneSchema = z.strictObject({
   text: z.string(),
   /** Gezeichnete Szene aus der Spalte szenendatei, relativ zur Szenenliste. Ohne sie ist die Szene eine Tafel. */
   sceneFile: z.string().min(1).optional(),
+  /** Kapitelkarte vor dieser Szene, aus den Spalten kapitel und kapitel_klang. */
+  chapter: explainerChapterSchema.optional(),
 });
 export type ExplainerScene = z.infer<typeof explainerSceneSchema>;
 
@@ -210,14 +232,18 @@ export interface ExplainerFilmSource extends ExplainerFilm {
 export const captionChunkSchema = z.strictObject({text: z.string().min(1), from: z.number().int().min(0), to: z.number().int().min(1)});
 export type CaptionChunk = z.infer<typeof captionChunkSchema>;
 
+const {chapter: _chapterBefore, ...sceneShape} = explainerSceneSchema.shape;
+
 export const placedSceneSchema = z.strictObject({
-  ...explainerSceneSchema.shape,
+  ...sceneShape,
   startFrame: z.number().int().min(0),
   frames: z.number().int().min(1),
   /** Untertitel, Bilder bezogen auf den Beginn der Szene. */
   captions: z.array(captionChunkSchema),
   /** Bilder einer gezeichneten Szene. Ohne sie zeigt der Film die Tafel. */
   film: explainerFilmSchema.optional(),
+  /** Dieses Stück des Films ist eine Kapitelkarte. */
+  chapterCard: explainerChapterSchema.optional(),
 });
 export type PlacedScene = z.infer<typeof placedSceneSchema>;
 
@@ -234,7 +260,9 @@ const REQUIRED_COLUMNS = ['szene', 'abschnitt', 'dauer_geplant_s', 'bild', 'anim
 /**
  * Liest die Szenenliste. Erwartet eine Kopfzeile mit mindestens den Spalten szene, abschnitt, dauer_geplant_s,
  * bild, animation und inhalt. Die Spalte datei_vertonung nennt die Textdatei der Szene; readText liefert deren Inhalt
- * oder null, wenn es sie nicht gibt. Die Spalte szenendatei nennt, wo es sie gibt, die gezeichnete Szene.
+ * oder null, wenn es sie nicht gibt. Die Spalte szenendatei nennt, wo es sie gibt, die gezeichnete Szene. Die Spalte
+ * kapitel setzt an der ersten Szene eines Teils eine Kapitelkarte davor, etwa „1 · Planen“, die Spalte kapitel_klang
+ * auf Wunsch ihren Klang.
  */
 export function parseSceneList(tsv: string, readText: (relativePath: string) => string | null): ExplainerScene[] {
   const lines = tsv.replace(/^﻿/, '').split(/\r?\n/).filter((line) => line.trim() !== '');
@@ -256,6 +284,7 @@ export function parseSceneList(tsv: string, readText: (relativePath: string) => 
     const file = column(cells, 'datei_vertonung');
     const text = file ? (readText(file) ?? '') : '';
     const sceneFile = column(cells, 'szenendatei');
+    const chapter = parseChapter(id || String(row + 1), column(cells, 'kapitel'), column(cells, 'kapitel_klang'));
     const parsed = explainerSceneSchema.safeParse({
       id,
       section: column(cells, 'abschnitt'),
@@ -265,10 +294,25 @@ export function parseSceneList(tsv: string, readText: (relativePath: string) => 
       content: column(cells, 'inhalt'),
       text: text.replace(/\s+/g, ' ').trim(),
       ...(sceneFile ? {sceneFile} : {}),
+      ...(chapter ? {chapter} : {}),
     });
     if (!parsed.success) throw new Error(`Szene ${id || row + 1}: ${formatIssues(parsed.error)}`);
     return parsed.data;
   });
+}
+
+/** Schrittzahl, auf Wunsch ein Trennzeichen (·, :, ., -), dann der Zwischentitel. */
+const CHAPTER_CELL = /^(\d{1,2})\s*[·:.\-–]?\s*([^\s·:.\-–].*)$/;
+
+/** Kapitelkarte aus den Spalten kapitel und kapitel_klang, oder undefined ohne Karte. */
+function parseChapter(sceneId: string, cell: string, sound: string): ExplainerChapter | undefined {
+  if (!cell) {
+    if (sound) throw new Error(`Szene ${sceneId}: In der Spalte kapitel_klang steht ein Klang, aber in der Spalte kapitel keine Kapitelkarte.`);
+    return undefined;
+  }
+  const match = CHAPTER_CELL.exec(cell);
+  if (!match) throw new Error(`Szene ${sceneId}: Die Kapitelkarte braucht eine Schrittzahl und einen Zwischentitel, etwa „1 · Planen“.`);
+  return {number: match[1], title: match[2].trim(), ...(sound ? {sound} : {})};
 }
 
 /** Bricht einen Untertitel an Wortgrenzen in Zeilen von höchstens `charsPerLine` Zeichen um. Ein längeres Wort steht allein. */
@@ -395,7 +439,8 @@ export function captionsFromWords(words: readonly ExplainerWord[], frames: numbe
  * Legt die Szenen hintereinander auf ganze Bilder. Jede Szene ist mindestens ein Bild lang.
  * Eine gezeichnete Szene ist so lang wie ihre Bilder, die geplante Dauer gilt dann nicht. `films` nennt zu jeder
  * Szenendatei aus der Szenenliste, wo der Film ihre Bilder abholt, und bei einer Szene mit Stimme die Wortzeiten:
- * Die Untertitel kommen dann aus ihnen, sonst sind sie aus dem Sprechertext geschätzt.
+ * Die Untertitel kommen dann aus ihnen, sonst sind sie aus dem Sprechertext geschätzt. Hat eine Szene eine
+ * Kapitelkarte, steht die Karte als eigenes Stück davor (Kennung K und Schrittzahl, ohne Untertitel).
  */
 export function buildExplainerProps(
   title: string,
@@ -406,7 +451,24 @@ export function buildExplainerProps(
 ): ExplainerProps {
   if (scenes.length === 0) throw new Error('Ein Erklärfilm braucht mindestens eine Szene.');
   let startFrame = 0;
-  const placed = scenes.map((scene) => {
+  const placed: PlacedScene[] = [];
+  for (const {chapter, ...scene} of scenes) {
+    if (chapter) {
+      placed.push({
+        id: `K${chapter.number}`,
+        section: chapter.title,
+        durationSec: CHAPTER_CARD_FRAMES / fps,
+        picture: '',
+        animation: '',
+        content: chapter.title,
+        text: '',
+        startFrame,
+        frames: CHAPTER_CARD_FRAMES,
+        captions: [],
+        chapterCard: chapter,
+      });
+      startFrame += CHAPTER_CARD_FRAMES;
+    }
     const source = scene.sceneFile === undefined ? undefined : films.get(scene.sceneFile);
     if (scene.sceneFile !== undefined && source === undefined) {
       throw new Error(`Szene ${scene.id}: Die Szenendatei ${scene.sceneFile} wurde nicht geladen.`);
@@ -417,25 +479,36 @@ export function buildExplainerProps(
       source?.words !== undefined && source.words.length > 0
         ? captionsFromWords(source.words, frames, fps, design.captionCharsPerLine)
         : splitCaptions(scene.text, frames, design.captionCharsPerLine);
-    const result: PlacedScene = {...scene, startFrame, frames, captions, ...(film ? {film} : {})};
+    placed.push({...scene, startFrame, frames, captions, ...(film ? {film} : {})});
     startFrame += frames;
-    return result;
-  });
+  }
   return explainerPropsSchema.parse({title, durationInFrames: startFrame, design, scenes: placed});
 }
 
-/** Ein Klang an seiner Stelle im Film. `file` steht noch so da wie in der Szenendatei. */
+/**
+ * Ein Klang an seiner Stelle im Film. `file` steht noch so da wie in der Szenendatei, relativ zu ihr. Der Klang einer
+ * Kapitelkarte hat keine Szenendatei, seine Datei steht relativ zur Szenenliste.
+ */
 export interface PlacedExplainerSound extends Omit<ExplainerSound, 'frame'> {
   sceneId: string;
-  sceneFile: string;
+  sceneFile?: string;
   /** Bild im Film, auf dem der Klang einsetzt. */
   startFrame: number;
 }
 
-/** Legt die Klänge aller gezeichneten Szenen auf ihre Bilder im Film, nach der Zeit geordnet. */
+/** Kennung eines Klangs aus seinem Dateinamen, etwa transition_chapter aus ../klang/transition_chapter.mp3. */
+function soundIdOf(file: string): string {
+  return (file.split(/[\\/]/).pop() ?? file).replace(/\.[^.]+$/, '') || file;
+}
+
+/** Legt die Klänge aller gezeichneten Szenen und Kapitelkarten auf ihre Bilder im Film, nach der Zeit geordnet. */
 export function placeExplainerSounds(props: Pick<ExplainerProps, 'scenes'>, soundsOf: (sceneFile: string) => readonly ExplainerSound[]): PlacedExplainerSound[] {
   const placed: PlacedExplainerSound[] = [];
   for (const scene of props.scenes) {
+    if (scene.chapterCard?.sound !== undefined) {
+      const file = scene.chapterCard.sound;
+      placed.push({sceneId: scene.id, id: soundIdOf(file), file, levelDb: CHAPTER_SOUND_LEVEL_DB, startFrame: scene.startFrame});
+    }
     if (scene.sceneFile === undefined || scene.film === undefined) continue;
     for (const {frame, ...sound} of soundsOf(scene.sceneFile)) {
       placed.push({...sound, sceneId: scene.id, sceneFile: scene.sceneFile, startFrame: scene.startFrame + frame});

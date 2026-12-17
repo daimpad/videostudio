@@ -2,6 +2,8 @@ import {describe, expect, it} from 'vitest';
 import path from 'node:path';
 import {
   buildExplainerProps,
+  CHAPTER_CARD_FRAMES,
+  CHAPTER_SOUND_LEVEL_DB,
   captionAt,
   captionLines,
   captionsFromWords,
@@ -406,6 +408,69 @@ describe('explainerVoiceTracks', () => {
     ]);
     expect(VOICE_FADE_SEC).toBeGreaterThan(0);
     expect(VOICE_FADE_SEC).toBeLessThanOrEqual(0.02);
+  });
+});
+
+describe('Kapitelkarte', () => {
+  const LIST = `${HEADER}\tkapitel\tkapitel_klang`;
+
+  it('ist so lang wie zwei Bewegungen und das Standbild am Ende einer Szene', () => {
+    // Schrittzahl öffnet sich (15 Bilder), Zwischentitel steigt (15 Bilder), dann 33 Bilder Stand wie jedes Szenenende.
+    expect(CHAPTER_CARD_FRAMES).toBe(15 + 15 + 33);
+    expect(CHAPTER_SOUND_LEVEL_DB).toBe(-12);
+  });
+
+  it('liest Schrittzahl und Zwischentitel aus der Spalte kapitel, mit oder ohne Trennzeichen', () => {
+    const tsv = [
+      LIST,
+      '5\tDrei Schritte\t7\t0\t\tStationen\t\tDrei Schritte\t\t\t',
+      '6\tPlanen\t20\t0\t\tUfer\t\tAusschnitt\t\t1 · Planen\t../../bibliothek/kapitel.mp3',
+      '7\tBauen\t20\t0\t\tPfeiler\t\tBauen\t\t2 Bauen\t',
+      '8\tPrüfen\t20\t0\t\tGeländer\t\tRaster\t\t3: Prüfen\t',
+    ].join('\n');
+    const scenes = parseSceneList(tsv, () => null);
+    expect('chapter' in scenes[0]).toBe(false);
+    expect(scenes[1].chapter).toEqual({number: '1', title: 'Planen', sound: '../../bibliothek/kapitel.mp3'});
+    expect(scenes[2].chapter).toEqual({number: '2', title: 'Bauen'});
+    expect(scenes[3].chapter).toEqual({number: '3', title: 'Prüfen'});
+  });
+
+  it('verlangt Schrittzahl und Zwischentitel und einen Klang nur zu einer Karte', () => {
+    const row = (kapitel: string, klang: string) => [LIST, `6\tPlanen\t20\t0\t\tBild\t\tInhalt\t\t${kapitel}\t${klang}`].join('\n');
+    expect(() => parseSceneList(row('Planen', ''), () => null)).toThrow(/Szene 6: Die Kapitelkarte braucht eine Schrittzahl und einen Zwischentitel, etwa „1 · Planen“/);
+    expect(() => parseSceneList(row('1 ·', ''), () => null)).toThrow(/Szene 6: Die Kapitelkarte braucht/);
+    expect(() => parseSceneList(row('', 'kapitel.mp3'), () => null)).toThrow(/Szene 6: .*kapitel_klang.*keine Kapitelkarte/);
+  });
+
+  it('legt die Karte vor ihre Szene, ohne Untertitel, und rückt alles Weitere um ihre Länge', () => {
+    const props = buildExplainerProps('Probe', [scene('5', 1), {...scene('6', 2, 'Der erste Schritt.'), chapter: {number: '1', title: 'Planen'}}]);
+    expect(props.scenes.map((s) => [s.id, s.startFrame, s.frames])).toEqual([
+      ['5', 0, 30],
+      ['K1', 30, CHAPTER_CARD_FRAMES],
+      ['6', 30 + CHAPTER_CARD_FRAMES, 60],
+    ]);
+    expect(props.scenes[1].chapterCard).toEqual({number: '1', title: 'Planen'});
+    expect(props.scenes[1].captions).toEqual([]);
+    expect('chapterCard' in props.scenes[2]).toBe(false);
+    expect('chapter' in props.scenes[2]).toBe(false);
+    expect(props.scenes[2].captions[0]).toEqual({text: 'Der erste Schritt.', from: 0, to: 60});
+    expect(props.durationInFrames).toBe(90 + CHAPTER_CARD_FRAMES);
+    expect(sceneAtFrame(props, 30 + CHAPTER_CARD_FRAMES - 1).id).toBe('K1');
+  });
+
+  it('kann den Film eröffnen', () => {
+    const props = buildExplainerProps('Probe', [{...scene('1', 1), chapter: {number: '1', title: 'Einstieg'}}]);
+    expect(props.scenes.map((s) => [s.id, s.startFrame])).toEqual([
+      ['K1', 0],
+      ['1', CHAPTER_CARD_FRAMES],
+    ]);
+  });
+
+  it('legt den Klang einer Karte auf ihr erstes Bild, 12 dB unter der Stimme, relativ zur Szenenliste', () => {
+    const props = buildExplainerProps('Probe', [scene('5', 1), {...scene('6', 1), chapter: {number: '1', title: 'Planen', sound: '../../bibliothek/transition_chapter.mp3'}}]);
+    expect(props.scenes[1].chapterCard).toEqual({number: '1', title: 'Planen', sound: '../../bibliothek/transition_chapter.mp3'});
+    const placed = placeExplainerSounds(props, () => []);
+    expect(placed).toEqual([{sceneId: 'K1', id: 'transition_chapter', file: '../../bibliothek/transition_chapter.mp3', levelDb: CHAPTER_SOUND_LEVEL_DB, startFrame: 30}]);
   });
 });
 
