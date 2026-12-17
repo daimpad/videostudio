@@ -110,9 +110,9 @@ describe('buildSoundMixArgs', () => {
     ]);
   });
 
-  it('schreibt den Entwurf in 16 Bit', () => {
+  it('schreibt auch den Entwurf in Gleitkomma, weil FFmpeg 16-Bit-WAV-Dateien auf S/PDIF-Daten prüft', () => {
     const {args} = buildSoundMixArgs(request({draft: true}), 'C:/tmp/mix.txt');
-    expect(args.slice(args.indexOf('-c:a'), args.indexOf('-c:a') + 2)).toEqual(['-c:a', 'pcm_s16le']);
+    expect(args.slice(args.indexOf('-c:a'), args.indexOf('-c:a') + 2)).toEqual(['-c:a', 'pcm_f32le']);
   });
 
   it('nimmt Stille in der Länge des Videos als Grundlage, wenn kein Clip Ton hat', () => {

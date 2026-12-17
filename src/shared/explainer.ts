@@ -87,6 +87,84 @@ export const CHAPTER_CARD_FRAMES = 15 + 15 + 33;
 /** Pegel des Klangs einer Kapitelkarte relativ zur Stimme: ein Klang im Lauf, keine Schlüsselstelle. */
 export const CHAPTER_SOUND_LEVEL_DB = -12;
 
+/**
+ * Rahmenkarten am Anfang und Ende eines Films: Titel, Leitfrage, Zusammenfassung und Abspann. Sie stehen still für sich,
+ * ohne Stimme. Jede Zeile erscheint mit einer eigenen Bewegung auf der Hauskurve, zwischen zwei Bewegungen steht das Bild
+ * kurz, dann steht die Karte wie jedes Szenenende.
+ */
+export const FRAME_CARD_KINDS = ['titel', 'leitfrage', 'zusammenfassung', 'abspann'] as const;
+export type FrameCardKind = (typeof FRAME_CARD_KINDS)[number];
+
+export const explainerFrameCardSchema = z
+  .strictObject({
+    kind: z.enum(FRAME_CARD_KINDS),
+    /** Zeilen aus der Spalte inhalt. Ein Wort zwischen Sternchen trägt den Marker. */
+    lines: z.array(z.string().min(1).max(80)),
+    /** Klang mit dem ersten Bild, Tondatei relativ zur Szenenliste. Nur Titel und Abspann. */
+    sound: z.string().min(1).optional(),
+    /** Wortmarke des Abspanns, Bilddatei relativ zur Szenenliste. Sie wird beim Rendern gelesen, nie kopiert. */
+    image: z.string().min(1).optional(),
+  })
+  .superRefine((card, ctx) => {
+    const issue = (message: string) => ctx.addIssue({code: 'custom', message});
+    const limits: Record<FrameCardKind, [number, number]> = {titel: [2, 3], leitfrage: [1, 3], zusammenfassung: [1, 4], abspann: [0, 3]};
+    const [min, max] = limits[card.kind];
+    if (card.kind === 'titel' && card.lines.length < min) issue('Der Titel braucht eine Bezeichnung und eine Titelzeile, getrennt mit „|“, etwa „Serie · Teil 1 von 3 | Titel.“');
+    else if (card.lines.length < min) issue(`Die Karte ${card.kind} braucht mindestens eine Zeile in der Spalte inhalt.`);
+    if (card.lines.length > max) issue(`Die ${FRAME_CARD_NAMES[card.kind]} hat höchstens ${['null', 'eine', 'zwei', 'drei', 'vier'][max]} Zeilen.`);
+    const stars = card.lines.join('').split('*').length - 1;
+    if (stars % 2 === 1) issue('Ein Sternchen ist nicht geschlossen: Das Wort mit dem Marker steht zwischen zwei Sternchen, etwa „*Wort*“.');
+    else if (stars > 2) issue('Höchstens ein Wort je Karte trägt den Marker.');
+    if (card.sound !== undefined && (card.kind === 'leitfrage' || card.kind === 'zusammenfassung')) {
+      issue('Leitfrage und Zusammenfassung bleiben still (Verknüpfung von Bewegung und Klang). Die Spalte karte_klang bleibt dort leer.');
+    }
+    if (card.kind === 'abspann' && card.image === undefined) issue('Der Abspann braucht die Wortmarke in der Spalte karte_bild, eine Bilddatei relativ zur Szenenliste.');
+    if (card.kind !== 'abspann' && card.image !== undefined) issue('Nur der Abspann hat ein Bild, die Wortmarke. Die Spalte karte_bild bleibt sonst leer.');
+  });
+export type ExplainerFrameCard = z.infer<typeof explainerFrameCardSchema>;
+
+const FRAME_CARD_NAMES: Record<FrameCardKind, string> = {titel: 'Titel', leitfrage: 'Leitfrage', zusammenfassung: 'Zusammenfassung', abspann: 'Abspann'};
+
+/** Stand zwischen zwei Bewegungen einer Rahmenkarte: eins nach dem anderen, für Auge und Videoprüfung getrennt (0,3 s). */
+export const FRAME_CARD_PAUSE_FRAMES = 9;
+
+/** Eine Bewegung auf der Hauskurve (500 ms). */
+const FRAME_CARD_MOVE_FRAMES = 15;
+
+/** Standbild am Ende jeder Szene (VIDEO.md des CI, Abschnitt 6). */
+const SCENE_END_STILL_FRAMES = 33;
+
+/** Der Claim des Abspanns, immer mit Punkt. */
+export const FRAME_CARD_CLAIM = 'Gute digitale Dienste.';
+
+/** Pegel von Signet und Outro relativ zur Stimme: Schlüsselstellen am Anfang und Ende, deutlich (Verknüpfung, Abschnitt text). */
+export const FRAME_SOUND_LEVEL_DB = -8;
+
+/** Ob eine Zeile ein Wort mit Marker hat. */
+function hasMarker(card: {lines: readonly string[]}): boolean {
+  return card.lines.some((line) => /\*[^*]+\*/.test(line));
+}
+
+/**
+ * Bewegungen einer Rahmenkarte: jede Zeile eine, der Marker eine. Dazu das Blatt der Zusammenfassung und beim Abspann
+ * Wortmarke und Claim.
+ */
+export function frameCardMovements(card: {kind: FrameCardKind; lines: readonly string[]}): number {
+  const extra = card.kind === 'zusammenfassung' ? 1 : card.kind === 'abspann' ? 2 : 0;
+  return extra + card.lines.length + (hasMarker(card) ? 1 : 0);
+}
+
+/** Bild, mit dem Bewegung `index` einer Rahmenkarte beginnt. */
+export function frameCardMoveStart(index: number): number {
+  return index * (FRAME_CARD_MOVE_FRAMES + FRAME_CARD_PAUSE_FRAMES);
+}
+
+/** Kürzeste Länge einer Rahmenkarte: alle Bewegungen mit Pausen dazwischen, dann das Standbild am Ende jeder Szene. */
+export function frameCardMinFrames(card: {kind: FrameCardKind; lines: readonly string[]}): number {
+  const moves = frameCardMovements(card);
+  return moves * FRAME_CARD_MOVE_FRAMES + Math.max(0, moves - 1) * FRAME_CARD_PAUSE_FRAMES + SCENE_END_STILL_FRAMES;
+}
+
 export const explainerSceneSchema = z.strictObject({
   /** Kennung aus dem Szenenplan, etwa "3" oder "E". */
   id: z.string().min(1).max(12),
@@ -101,6 +179,8 @@ export const explainerSceneSchema = z.strictObject({
   sceneFile: z.string().min(1).optional(),
   /** Kapitelkarte vor dieser Szene, aus den Spalten kapitel und kapitel_klang. */
   chapter: explainerChapterSchema.optional(),
+  /** Rahmenkarte statt der Tafel, aus den Spalten karte, inhalt, karte_klang und karte_bild. */
+  frameCard: explainerFrameCardSchema.optional(),
 });
 export type ExplainerScene = z.infer<typeof explainerSceneSchema>;
 
@@ -244,6 +324,8 @@ export const placedSceneSchema = z.strictObject({
   film: explainerFilmSchema.optional(),
   /** Dieses Stück des Films ist eine Kapitelkarte. */
   chapterCard: explainerChapterSchema.optional(),
+  /** Adresse der Wortmarke eines Abspanns. */
+  frameImageSrc: z.string().min(1).optional(),
 });
 export type PlacedScene = z.infer<typeof placedSceneSchema>;
 
@@ -285,6 +367,7 @@ export function parseSceneList(tsv: string, readText: (relativePath: string) => 
     const text = file ? (readText(file) ?? '') : '';
     const sceneFile = column(cells, 'szenendatei');
     const chapter = parseChapter(id || String(row + 1), column(cells, 'kapitel'), column(cells, 'kapitel_klang'));
+    const frameCard = parseFrameCard(id || String(row + 1), cells, column, sceneFile);
     const parsed = explainerSceneSchema.safeParse({
       id,
       section: column(cells, 'abschnitt'),
@@ -295,10 +378,35 @@ export function parseSceneList(tsv: string, readText: (relativePath: string) => 
       text: text.replace(/\s+/g, ' ').trim(),
       ...(sceneFile ? {sceneFile} : {}),
       ...(chapter ? {chapter} : {}),
+      ...(frameCard ? {frameCard} : {}),
     });
     if (!parsed.success) throw new Error(`Szene ${id || row + 1}: ${formatIssues(parsed.error)}`);
     return parsed.data;
   });
+}
+
+/** Rahmenkarte aus den Spalten karte, inhalt, karte_klang und karte_bild, oder undefined ohne Karte. */
+function parseFrameCard(
+  sceneId: string,
+  cells: string[],
+  column: (cells: string[], name: string) => string,
+  sceneFile: string,
+): ExplainerFrameCard | undefined {
+  const kind = column(cells, 'karte');
+  const sound = column(cells, 'karte_klang');
+  const image = column(cells, 'karte_bild');
+  if (!kind) {
+    if (sound || image) throw new Error(`Szene ${sceneId}: In den Spalten karte_klang oder karte_bild steht etwas, aber in der Spalte karte keine Rahmenkarte.`);
+    return undefined;
+  }
+  if (!(FRAME_CARD_KINDS as readonly string[]).includes(kind)) {
+    throw new Error(`Szene ${sceneId}: In der Spalte karte steht „${kind}“. Möglich sind titel, leitfrage, zusammenfassung und abspann.`);
+  }
+  if (sceneFile) throw new Error(`Szene ${sceneId}: Eine Rahmenkarte steht für sich und hat keine Szenendatei. Die Spalte szenendatei bleibt dort leer.`);
+  const lines = column(cells, 'inhalt').split('|').map((line) => line.trim()).filter(Boolean);
+  const parsed = explainerFrameCardSchema.safeParse({kind, lines, ...(sound ? {sound} : {}), ...(image ? {image} : {})});
+  if (!parsed.success) throw new Error(`Szene ${sceneId}: ${parsed.error.issues.map((issue) => issue.message).join(' ')}`);
+  return parsed.data;
 }
 
 /** Schrittzahl, auf Wunsch ein Trennzeichen (·, :, ., -), dann der Zwischentitel. */
@@ -448,6 +556,7 @@ export function buildExplainerProps(
   design: ExplainerDesign = DEFAULT_EXPLAINER_DESIGN,
   fps: number = EXPLAINER_FORMAT.fps,
   films: ReadonlyMap<string, ExplainerFilmSource> = new Map(),
+  images: ReadonlyMap<string, string> = new Map(),
 ): ExplainerProps {
   if (scenes.length === 0) throw new Error('Ein Erklärfilm braucht mindestens eine Szene.');
   let startFrame = 0;
@@ -468,6 +577,23 @@ export function buildExplainerProps(
         chapterCard: chapter,
       });
       startFrame += CHAPTER_CARD_FRAMES;
+    }
+    if (scene.frameCard) {
+      const frames = Math.max(1, Math.round(scene.durationSec * fps));
+      const needed = frameCardMinFrames(scene.frameCard);
+      if (frames < needed) {
+        const seconds = (value: number) => String(Math.round(value * 10) / 10).replace('.', ',');
+        throw new Error(
+          `Szene ${scene.id}: Die Karte braucht mindestens ${needed} Bilder (${seconds(needed / fps)} s): ` +
+            `${frameCardMovements(scene.frameCard)} Bewegungen mit Pausen und ${SCENE_END_STILL_FRAMES} Bilder Stand. Geplant sind ${seconds(scene.durationSec)} s.`,
+        );
+      }
+      const image = scene.frameCard.image;
+      const frameImageSrc = image === undefined ? undefined : images.get(image);
+      if (image !== undefined && frameImageSrc === undefined) throw new Error(`Szene ${scene.id}: Die Wortmarke ${image} wurde nicht geladen.`);
+      placed.push({...scene, startFrame, frames, captions: [], ...(frameImageSrc ? {frameImageSrc} : {})});
+      startFrame += frames;
+      continue;
     }
     const source = scene.sceneFile === undefined ? undefined : films.get(scene.sceneFile);
     if (scene.sceneFile !== undefined && source === undefined) {
@@ -508,6 +634,10 @@ export function placeExplainerSounds(props: Pick<ExplainerProps, 'scenes'>, soun
     if (scene.chapterCard?.sound !== undefined) {
       const file = scene.chapterCard.sound;
       placed.push({sceneId: scene.id, id: soundIdOf(file), file, levelDb: CHAPTER_SOUND_LEVEL_DB, startFrame: scene.startFrame});
+    }
+    if (scene.frameCard?.sound !== undefined) {
+      const file = scene.frameCard.sound;
+      placed.push({sceneId: scene.id, id: soundIdOf(file), file, levelDb: FRAME_SOUND_LEVEL_DB, startFrame: scene.startFrame});
     }
     if (scene.sceneFile === undefined || scene.film === undefined) continue;
     for (const {frame, ...sound} of soundsOf(scene.sceneFile)) {

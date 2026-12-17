@@ -1389,3 +1389,33 @@ Geprüft in einer Linux-Umgebung (Python-Umgebung wie im vorigen Nachtrag):
 Die drei gescheiterten Tests sind dieselben wie im vorigen Nachtrag und liegen an der Umgebung (FFmpeg 6.1 statt 7, `netstat` fehlt).
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner.
+
+### Nachtrag zu Phase 8: Rahmenkarten, umgesetzt am 17. Dezember 2026
+
+Nach einem Prototyp mit zwei Probefilmen (still und gesprochen) entschieden: Alle Filme haben denselben Rahmen aus Titel, Leitfrage, Zusammenfassung und Abspann, die Mitte bestimmt jede Serie selbst. Titel und Abspann bleiben still, mit Signet und Outro; gesprochene Rahmenkarten gibt es nicht.
+
+- Szenenliste: Die Spalte `karte` (`titel`, `leitfrage`, `zusammenfassung`, `abspann`) macht eine Zeile zu einer Rahmenkarte statt einer Tafel. Die Zeilen stehen in `inhalt`, getrennt mit `|`, ein Wort zwischen Sternchen trägt den Marker (höchstens eines je Karte). `karte_klang` (nur Titel und Abspann) und `karte_bild` (nur Abspann, Pflicht: die Wortmarke) stehen relativ zur Szenenliste. Eine Karte mit Szenendatei, zu viele oder zu wenige Zeilen, ein offenes Sternchen, ein Klang an Leitfrage oder Zusammenfassung und ein Bild an einer anderen Karte sind Fehler mit Szenennummer.
+- Takt: Jede Zeile ist eine Bewegung von 15 Bildern, dazwischen stehen 9 Bilder, zuletzt wächst der Marker, danach stehen 33 Bilder. Ohne die Pause las die Prüfung fertiger Videos die Zeilen einer Karte als eine einzige Bewegung von bis zu 76 Bildern. Ist die geplante Dauer kürzer, nennt die Meldung die nötige Länge.
+- Aussehen nach VIDEO.md, Abschnitt 5 und 6: Titel mit Bezeichnung (Space Mono 24 px) und Titelzeile (Zilla Slab 128 px) an der linken Satzkante, Leitfrage Zilla Slab 96 px, Zusammenfassung als Blatt, das sich von oben öffnet und so breit ist wie seine Punkte (Inter 32 px, Zahlquadrate weiß auf Schwarz), Abspann mit Wortmarke (öffnet sich von oben), Claim „Gute digitale Dienste.“ (Zilla Slab 64 px) und Zeilen als Bezeichnungen. Kein Untertitel, kein Fortschritt.
+- Klang: `placeExplainerSounds` legt ihn auf das erste Bild der Karte, `FRAME_SOUND_LEVEL_DB` (8 dB) unter der Stimme, gelesen wie alle Klänge direkt aus der Bibliothek.
+- Wortmarke: `renderExplainer` prüft sie vor dem Rendern, bildet ihre Prüfsumme, gibt sie über den Medienserver frei (`.svg` als `image/svg+xml`, sonst zeichnet der Browser sie nicht) und nennt sie unter `images` im Bericht. Kopiert wird sie nicht.
+- Fehler gefunden und behoben: FFmpeg prüft eine 16-Bit-WAV-Datei auf S/PDIF-Daten. Die Entwurfsmischung eines Films, der mit dem Klang des Titels beginnt (im Test ein Sinuston ab dem ersten Abtastwert), las FFmpeg 6.1 als MPEG-Ton mit 32 kHz und kodierte nur 3,6 von 9 s. `mixSound` schreibt den Entwurf deshalb wie das fertige Video in Gleitkomma. Das betrifft auch den Entwurf einer Montage mit Tongestaltung.
+- Tests:
+  - `tests/unit/explainer.test.ts`: 6 neue Fälle (Lesen der Spalten, Fehler, Bewegungen und Mindestlänge, Props mit Adresse der Wortmarke, zu kurze Karte, Lage des Klangs). Alle 6 schlugen vor dem Code fehl.
+  - `tests/render/explainer.test.ts`: 4 neue Fälle (Kontrollbilder von Titel, Zusammenfassung und Abspann; Film mit Signet und Wortmarke, Bericht, Dateien unverändert, Abbruch bei fehlender Wortmarke). Alle 4 schlugen vor dem Code fehl.
+  - `tests/integration/mediaServer.test.ts`: SVG-Datei mit Bildtyp. `tests/integration/soundMix.test.ts`: Entwurf, der mit einem Sinuston beginnt, bleibt Ton in voller Länge. Beide schlugen vor dem Code fehl.
+
+Geprüft in einer Linux-Umgebung (Python-Umgebung wie im vorigen Nachtrag):
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 149 von 149 |
+| Python-Tests | 31 von 31 |
+| Unit- und Integrationstests | 1353 bestanden, 1 übersprungen, 3 gescheitert |
+
+Die drei gescheiterten Tests sind dieselben wie im vorigen Nachtrag und liegen an der Umgebung (FFmpeg 6.1 statt 7, `netstat` fehlt).
+
+Probefilm mit Titel, Leitfrage, zwei gezeichneten Szenen mit Stimme, Kapitelkarte, Zusammenfassung und Abspann mit der Wortmarke aus dem CI: 54,1 s, −13,9 LUFS, Spitze −1,1 dBTP, Prüfung fertiger Videos des CI ohne Fehler und ohne Hinweis.
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner. Gesprochene Leitfrage und Zusammenfassung (Zeilen steigen mit ihrem Stichwort) sind noch nicht gebaut.

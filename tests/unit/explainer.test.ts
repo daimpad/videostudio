@@ -8,6 +8,11 @@ import {
   captionLines,
   captionsFromWords,
   DEFAULT_EXPLAINER_DESIGN,
+  FRAME_CARD_CLAIM,
+  FRAME_CARD_PAUSE_FRAMES,
+  FRAME_SOUND_LEVEL_DB,
+  frameCardMinFrames,
+  frameCardMovements,
   parseSceneFile,
   parseSceneList,
   placeExplainerSounds,
@@ -481,5 +486,91 @@ describe('asMixedMeasureFilter', () => {
     expect(asMixedMeasureFilter(1, 'apad=pad_dur=1')).toBe('pan=stereo|c0=c0|c1=c0,apad=pad_dur=1');
     expect(asMixedMeasureFilter(2)).toBeNull();
     expect(asMixedMeasureFilter(2, 'apad=pad_dur=1')).toBe('apad=pad_dur=1');
+  });
+});
+
+describe('Rahmenkarten', () => {
+  const LIST = `${HEADER}\tkarte\tkarte_klang\tkarte_bild`;
+  const row = (id: string, dauer: string, inhalt: string, karte: string, klang = '', bild = '') =>
+    `${id}\tRahmen\t${dauer}\t0\t\t\t\t${inhalt}\t\t${karte}\t${klang}\t${bild}`;
+  const parse = (...rows: string[]) => parseSceneList([LIST, ...rows].join('\n'), () => null);
+
+  it('liest Art und Zeilen aus den Spalten karte und inhalt, Klang und Wortmarke relativ zur Szenenliste', () => {
+    const scenes = parse(
+      row('T', '6', 'Brücken bauen · Teil 1 von 3 | *Planen*.', 'titel', '../klang/signet.mp3'),
+      row('L', '4.5', 'Wo steht die Brücke, | und wer *trägt* sie?', 'leitfrage'),
+      row('Z', '7', 'Ufer vermessen | Pfeiler setzen | Geländer *prüfen*', 'zusammenfassung'),
+      row('A', '5', 'beispiel.de | Weiter mit Teil 2 · Bauen', 'abspann', '../klang/outro.mp3', '../marke/wortmarke.svg'),
+      row('1', '3', 'Ufer', ''),
+    );
+    expect(scenes.map((s) => s.frameCard)).toEqual([
+      {kind: 'titel', lines: ['Brücken bauen · Teil 1 von 3', '*Planen*.'], sound: '../klang/signet.mp3'},
+      {kind: 'leitfrage', lines: ['Wo steht die Brücke,', 'und wer *trägt* sie?']},
+      {kind: 'zusammenfassung', lines: ['Ufer vermessen', 'Pfeiler setzen', 'Geländer *prüfen*']},
+      {kind: 'abspann', lines: ['beispiel.de', 'Weiter mit Teil 2 · Bauen'], sound: '../klang/outro.mp3', image: '../marke/wortmarke.svg'},
+      undefined,
+    ]);
+    expect(parse(row('A', '5', '', 'abspann', '', 'wortmarke.svg'))[0].frameCard).toEqual({kind: 'abspann', lines: [], image: 'wortmarke.svg'});
+  });
+
+  it('nennt fehlerhafte Rahmenkarten mit Szene und dem, was zu tun ist', () => {
+    expect(() => parse(row('T', '6', 'Planen.', 'vorspann'))).toThrow(/Szene T: In der Spalte karte steht „vorspann“\. Möglich sind titel, leitfrage, zusammenfassung und abspann\./);
+    expect(() => parse(row('T', '6', 'Planen.', 'titel'))).toThrow(/Szene T: Der Titel braucht eine Bezeichnung und eine Titelzeile/);
+    expect(() => parse(row('L', '6', '*Wo* steht die *Brücke*?', 'leitfrage'))).toThrow(/Szene L: Höchstens ein Wort je Karte trägt den Marker/);
+    expect(() => parse(row('L', '6', 'Wo steht *die Brücke?', 'leitfrage'))).toThrow(/Szene L: .*Sternchen/);
+    expect(() => parse(row('L', '6', 'Wo steht die Brücke?', 'leitfrage', 'klang.mp3'))).toThrow(/Szene L: Leitfrage und Zusammenfassung bleiben still/);
+    expect(() => parse(row('Z', '7', 'a | b | c | d | e', 'zusammenfassung'))).toThrow(/Szene Z: Die Zusammenfassung hat höchstens vier Zeilen/);
+    expect(() => parse(row('A', '5', 'beispiel.de', 'abspann'))).toThrow(/Szene A: Der Abspann braucht die Wortmarke in der Spalte karte_bild/);
+    expect(() => parse(row('T', '6', 'Bezeichnung | Titel.', 'titel', '', 'marke.svg'))).toThrow(/Szene T: Nur der Abspann hat ein Bild/);
+    expect(() => parse(row('1', '3', 'Ufer', '', 'klang.mp3'))).toThrow(/Szene 1: .*karte_klang.*keine Rahmenkarte/);
+    const withFile = `${HEADER}\tszenendatei\tkarte\n` + 'T\tRahmen\t6\t0\t\t\t\tBezeichnung | Titel.\t\tszenen/t.szene.json\ttitel';
+    expect(() => parseSceneList(withFile, () => null)).toThrow(/Szene T: Eine Rahmenkarte steht für sich und hat keine Szenendatei/);
+  });
+
+  it('zählt Bewegungen mit Pause dazwischen und verlangt danach das Standbild am Ende jeder Szene', () => {
+    // Titel: Bezeichnung, eine Titelzeile, der Marker. Zusammenfassung: Blatt, drei Zeilen, Marker. Abspann: Wortmarke, Claim, zwei Zeilen.
+    const titel = {kind: 'titel', lines: ['Brücken bauen · Teil 1 von 3', '*Planen*.']} as const;
+    const zusammenfassung = {kind: 'zusammenfassung', lines: ['a', 'b', 'c *d*']} as const;
+    const abspann = {kind: 'abspann', lines: ['beispiel.de', 'Weiter'], image: 'w.svg'} as const;
+    const leitfrage = {kind: 'leitfrage', lines: ['Wo?']} as const;
+    expect([titel, zusammenfassung, abspann, leitfrage].map(frameCardMovements)).toEqual([3, 5, 4, 1]);
+    expect(FRAME_CARD_PAUSE_FRAMES).toBe(9);
+    // n Bewegungen zu 15 Bildern, dazwischen n − 1 Pausen zu 9 Bildern, dann 33 Bilder Stand.
+    expect(frameCardMinFrames(titel)).toBe(3 * 15 + 2 * 9 + 33);
+    expect(frameCardMinFrames(leitfrage)).toBe(15 + 33);
+    expect(FRAME_CARD_CLAIM).toBe('Gute digitale Dienste.');
+    expect(FRAME_SOUND_LEVEL_DB).toBe(-8);
+  });
+
+  it('setzt eine Rahmenkarte mit ihrer geplanten Länge ein, ohne Untertitel, mit der Wortmarke als Adresse', () => {
+    const scenes = parse(
+      row('T', '6', 'Brücken bauen · Teil 1 von 3 | *Planen*.', 'titel'),
+      row('1', '2', 'Ufer', ''),
+      row('A', '5', 'beispiel.de', 'abspann', '', 'marke/wortmarke.svg'),
+    );
+    const props = buildExplainerProps('Probe', scenes, DEFAULT_EXPLAINER_DESIGN, 30, new Map(), new Map([['marke/wortmarke.svg', 'http://127.0.0.1:1/wortmarke.svg']]));
+    expect(props.scenes.map((s) => [s.id, s.startFrame, s.frames])).toEqual([['T', 0, 180], ['1', 180, 60], ['A', 240, 150]]);
+    expect(props.scenes[0].captions).toEqual([]);
+    expect(props.scenes[2].frameImageSrc).toBe('http://127.0.0.1:1/wortmarke.svg');
+    expect('frameImageSrc' in props.scenes[0]).toBe(false);
+    expect(() => buildExplainerProps('Probe', [scenes[2]])).toThrow(/Szene A: Die Wortmarke marke\/wortmarke\.svg wurde nicht geladen/);
+  });
+
+  it('weist eine Rahmenkarte ab, die kürzer ist als ihre Bewegungen und das Standbild', () => {
+    const scenes = parse(row('Z', '3', 'Ufer vermessen | Pfeiler setzen | Geländer *prüfen*', 'zusammenfassung'));
+    // 5 Bewegungen: 5 × 15 + 4 × 9 + 33 = 144 Bilder, geplant sind 90.
+    expect(() => buildExplainerProps('Probe', scenes)).toThrow(/Szene Z: Die Karte braucht mindestens 144 Bilder \(4,8 s\): 5 Bewegungen mit Pausen und 33 Bilder Stand\. Geplant sind 3 s\./);
+  });
+
+  it('legt den Klang einer Rahmenkarte auf ihr erstes Bild, 8 dB unter der Stimme', () => {
+    const scenes = parse(
+      row('T', '6', 'Brücken bauen · Teil 1 von 3 | Planen.', 'titel', '../klang/signet.mp3'),
+      row('A', '5', '', 'abspann', '../klang/outro.mp3', 'w.svg'),
+    );
+    const props = buildExplainerProps('Probe', scenes, DEFAULT_EXPLAINER_DESIGN, 30, new Map(), new Map([['w.svg', 'http://x/w.svg']]));
+    expect(placeExplainerSounds(props, () => [])).toEqual([
+      {sceneId: 'T', id: 'signet', file: '../klang/signet.mp3', levelDb: -8, startFrame: 0},
+      {sceneId: 'A', id: 'outro', file: '../klang/outro.mp3', levelDb: -8, startFrame: 180},
+    ]);
   });
 });
