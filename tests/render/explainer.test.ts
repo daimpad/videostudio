@@ -115,10 +115,13 @@ describe('renderExplainer', () => {
     // Neben jedem Film liegen seine Untertitel als SRT mit derselben Nummer.
     expect(first.subtitles && path.basename(first.subtitles)).toBe('probe-vorschau-v001.srt');
     expect(await fs.readFile(first.subtitles!, 'utf8')).toBe('1\n00:00:00,000 --> 00:00:01,000\nErika Beispiel liest den Pegel ab.\n');
+    // Daneben dieselben Untertitel als WebVTT für die Webseite.
+    expect(first.webVtt && path.basename(first.webVtt)).toBe('probe-vorschau-v001.vtt');
+    expect(await fs.readFile(first.webVtt!, 'utf8')).toBe('WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nErika Beispiel liest den Pegel ab.\n');
     // Untertitel stehen nie im Bild (VIDEO.md des CI, Abschnitt 2), nur in der Datei.
     expect(saved.captionsInPicture).toBeUndefined();
     const report = JSON.parse(await fs.readFile(first.report, 'utf8')) as ExplainerReport;
-    expect(report.captions).toEqual({inPicture: false, srt: first.subtitles, cues: 1});
+    expect(report.captions).toEqual({inPicture: false, srt: first.subtitles, vtt: first.webVtt, cues: 1});
 
     // Prüffassung auf ausdrücklichen Wunsch: dieselben Untertitel zusätzlich im Bild.
     const check = await renderExplainer({root, config, sceneList: list, draft: true, captionsInPicture: true});

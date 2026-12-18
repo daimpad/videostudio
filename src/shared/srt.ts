@@ -22,13 +22,22 @@ export interface SrtOptions {
 
 export const SRT_DEFAULTS: SrtOptions = {maxCharsPerLine: 42, maxLines: 2, maxDurationSec: 6};
 
-export function formatSrtTimestamp(seconds: number): string {
+function timestamp(seconds: number, separator: ',' | '.'): string {
   const totalMs = Math.max(0, Math.round(seconds * 1000));
   const pad = (value: number, digits: number) => String(value).padStart(digits, '0');
   const hours = Math.floor(totalMs / 3_600_000);
   const minutes = Math.floor((totalMs % 3_600_000) / 60_000);
   const secs = Math.floor((totalMs % 60_000) / 1000);
-  return `${pad(hours, 2)}:${pad(minutes, 2)}:${pad(secs, 2)},${pad(totalMs % 1000, 3)}`;
+  return `${pad(hours, 2)}:${pad(minutes, 2)}:${pad(secs, 2)}${separator}${pad(totalMs % 1000, 3)}`;
+}
+
+export function formatSrtTimestamp(seconds: number): string {
+  return timestamp(seconds, ',');
+}
+
+/** Zeitmarke in WebVTT: wie SRT, aber mit Punkt vor den Millisekunden. */
+export function formatVttTimestamp(seconds: number): string {
+  return timestamp(seconds, '.');
 }
 
 /** Füllt Zeilen der Reihe nach. Ein einzelnes überlanges Wort bekommt eine eigene Zeile. */
@@ -117,4 +126,20 @@ export function toSrt(cues: SrtCue[]): string {
   return cues
     .map((cue, position) => `${position + 1}\n${formatSrtTimestamp(cue.start)} --> ${formatSrtTimestamp(cue.end)}\n${cue.lines.join('\n')}\n`)
     .join('\n');
+}
+
+/** &, < und > liest WebVTT als Auszeichnung, ein Pfeil im Text als neue Zeitzeile. */
+function escapeVtt(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/**
+ * Dieselben Untertitel als WebVTT für eine Webseite, die sie selbst einblendet (Erklärfilm, Untertitel nie im Bild).
+ * Ohne Nummern: Der Abspieler braucht keine Kennung je Eintrag.
+ */
+export function toWebVtt(cues: SrtCue[]): string {
+  const body = cues
+    .map((cue) => `${formatVttTimestamp(cue.start)} --> ${formatVttTimestamp(cue.end)}\n${cue.lines.map(escapeVtt).join('\n')}\n`)
+    .join('\n');
+  return body ? `WEBVTT\n\n${body}` : 'WEBVTT\n';
 }

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {buildSrtCues, formatSrtTimestamp, toSrt} from '../../src/shared/srt';
+import {buildSrtCues, formatSrtTimestamp, formatVttTimestamp, toSrt, toWebVtt} from '../../src/shared/srt';
 import type {Sentence, Word} from '../../src/shared/transcript';
 
 // Dieselben Fälle wie tests/python/test_srt.py: Die Untertiteldatei eines geschnittenen Videos entsteht hier,
@@ -112,5 +112,32 @@ describe('toSrt', () => {
 
   it('liefert ohne Untertitel eine leere Datei', () => {
     expect(toSrt([])).toBe('');
+  });
+});
+
+describe('toWebVtt', () => {
+  it('schreibt Kopf, Zeitzeile mit Punkt vor den Millisekunden, Text und Leerzeile', () => {
+    const cues = [
+      {start: 0, end: 0.9, lines: ['Hallo zusammen.']},
+      {start: 1, end: 2.5, lines: ['Wie geht', 'es dir?']},
+    ];
+    expect(toWebVtt(cues)).toBe('WEBVTT\n\n00:00:00.000 --> 00:00:00.900\nHallo zusammen.\n\n00:00:01.000 --> 00:00:02.500\nWie geht\nes dir?\n');
+  });
+
+  it('maskiert die Zeichen, die WebVTT als Auszeichnung liest', () => {
+    // Ein Pfeil im Text würde sonst als neue Zeitzeile gelesen, < als Anfang eines Tags.
+    expect(toWebVtt([{start: 0, end: 1, lines: ['Daten & Regeln: a <b> c --> d']}])).toBe(
+      'WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nDaten &amp; Regeln: a &lt;b&gt; c --&gt; d\n',
+    );
+  });
+
+  it('liefert ohne Untertitel nur den Kopf', () => {
+    expect(toWebVtt([])).toBe('WEBVTT\n');
+  });
+
+  it('rundet die Zeitmarke wie SRT auf Millisekunden', () => {
+    expect(formatVttTimestamp(3661.5)).toBe('01:01:01.500');
+    expect(formatVttTimestamp(59.9996)).toBe('00:01:00.000');
+    expect(formatVttTimestamp(-0.2)).toBe('00:00:00.000');
   });
 });

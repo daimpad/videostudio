@@ -21,7 +21,7 @@ import {
 } from '../../shared/explainer';
 import type {ExportReport} from '../../shared/exportReport';
 import {slugify} from '../../shared/slug';
-import {toSrt} from '../../shared/srt';
+import {toSrt, toWebVtt} from '../../shared/srt';
 import {run} from '../exec';
 import {probeFile, probeFrameDurations} from '../ffmpeg/probe';
 import {fingerprintFile, finalizeFile, partialPath, writeJsonAtomic} from '../files';
@@ -56,6 +56,8 @@ export interface ExplainerResult {
   report: string;
   /** Untertitel als SRT neben dem Film, null bei einem Film ohne Untertitel. */
   subtitles: string | null;
+  /** Dieselben Untertitel als WebVTT für die Webseite, null bei einem Film ohne Untertitel. */
+  webVtt: string | null;
   durationSec: number;
   /** Szenen aus der Szenenliste, mit Rahmenkarten, ohne Kapitelkarten und Übergänge. */
   scenes: number;
@@ -375,7 +377,7 @@ export interface ExplainerReport {
    * Export einer Montage (Begrenzer vor der Lautheit, zwei Durchgänge), die Angaben dazu stehen unter `applied`.
    */
   /** Untertitel: im Bild oder nur in der Datei, SRT neben dem Film (null ohne Untertitel), Zahl der Einträge. */
-  captions: {inPicture: boolean; srt: string | null; cues: number};
+  captions: {inPicture: boolean; srt: string | null; vtt: string | null; cues: number};
   loudness: {
     targetLufs: number;
     measuredLufs: number | null;
@@ -433,6 +435,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
     const props = captionsInPicture ? {...built, captionsInPicture: true} : built;
     const cues = explainerSrtCues(props, fps);
     const subtitles = cues.length > 0 ? path.join(outputDir, versionedName(prefix, version, 'srt')) : null;
+    const webVtt = cues.length > 0 ? path.join(outputDir, versionedName(prefix, version, 'vtt')) : null;
     const pieces = placeExplainerVoice(props, (name) => sources.sceneFiles.get(name)?.data.voice ?? []);
     const placed = placeExplainerSounds(props, (name) => sources.sceneFiles.get(name)?.data.sounds ?? []);
     const voiceMeasured = await measureVoice(config, pieces, sources);
@@ -573,7 +576,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
           gainDb: tracks[index].gainDb,
         };
       }),
-      captions: {inPicture: captionsInPicture, srt: subtitles, cues: cues.length},
+      captions: {inPicture: captionsInPicture, srt: subtitles, vtt: webVtt, cues: cues.length},
       loudness,
       warnings,
     };
@@ -582,16 +585,20 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
     await writeJsonAtomic(propsFile, props);
     await writeJsonAtomic(reportFile, report);
     await finalizeFile(finished, output);
-    if (subtitles) {
+    if (subtitles && webVtt) {
       const srt = path.join(tempDir, 'untertitel.srt');
       await fs.writeFile(srt, toSrt(cues), 'utf8');
       await finalizeFile(srt, subtitles);
+      const vtt = path.join(tempDir, 'untertitel.vtt');
+      await fs.writeFile(vtt, toWebVtt(cues), 'utf8');
+      await finalizeFile(vtt, webVtt);
     }
     return {
       output,
       props: propsFile,
       report: reportFile,
       subtitles,
+      webVtt,
       durationSec: props.durationInFrames / fps,
       scenes: props.scenes.filter((scene) => scene.chapterCard === undefined && scene.transitionPiece === undefined).length,
       drawnScenes: props.scenes.filter((scene) => scene.film !== undefined && scene.frameCard === undefined).length,

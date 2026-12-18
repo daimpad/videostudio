@@ -449,6 +449,7 @@ async function commandExplainer(args: string[]): Promise<number> {
   console.log(result.loudnessAdjusted ? 'Lautheit eingestellt.' : 'Lautheit gemessen, nicht eingestellt (ohne Stimme oder Entwurf).');
   for (const warning of result.warnings) console.log(`Hinweis: ${warning}`);
   if (result.subtitles) console.log(`Untertitel: ${result.subtitles}${args.includes('--mit-untertitel') ? ' (auch im Bild, nur zum Durchsehen)' : ''}`);
+  if (result.webVtt) console.log(`Untertitel für die Webseite: ${result.webVtt}`);
   console.log(`Bericht: ${result.report}`);
   return 0;
 }
