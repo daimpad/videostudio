@@ -252,6 +252,67 @@ describe('Erklaerfilm mit Einblendungen', () => {
   });
 });
 
+describe('Erklaerfilm mit Zeichen', () => {
+  const isSignal = (p: {r: number; g: number; b: number}) => p.g > 200 && p.r < 90 && p.b > 110 && p.b < 210;
+  const paper = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"><rect width="1920" height="1080" fill="#FFFEE5"/></svg>';
+  // Wie build-kamera des CI sie ausgibt: Terminal 96 px ab Bild 0 an (200, 200) ganz in Tinte, Käfer 128 px ab Bild 15
+  // an (800, 200) mit grüner Signatur (wächst ab 15 + 15 + 9 = 39). Striche in jeder Größe 4 px.
+  const terminal = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="96" height="96" fill="none" stroke="#000000" stroke-width="2.7" stroke-linecap="square" stroke-linejoin="miter"><path d="M10 18 L22 30 L10 42"/><path d="M28 46 H54"/></svg>';
+  const bug = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="128" height="128" fill="none" stroke="#000000" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter"><rect x="20" y="20" width="24" height="30"/><path d="M20 28 H8"/><rect x="54" y="54" width="6" height="6" fill="#00FF9C" stroke="none"/></svg>';
+  const overlays = [
+    {id: 'konsole', kind: 'zeichen', frame: 0, x: 200, y: 200, anchor: 'oben-links', sign: 'nz-terminal', size: 96, green: false, svg: terminal},
+    {id: 'fehler', kind: 'zeichen', frame: 15, x: 800, y: 200, anchor: 'oben-links', sign: 'nz-bug', size: 128, green: true, svg: bug},
+  ];
+
+  it('öffnet Zeichen von oben, in Tinte, und lässt die Signatur danach grün wachsen', async () => {
+    const file = path.join(temp, 'zeichen', 'zeichen.szene.json');
+    await fs.mkdir(path.dirname(file), {recursive: true});
+    await fs.writeFile(file, JSON.stringify({scene: 'zeichen', fps: 30, width: 1920, height: 1080, frames: Array.from({length: 90}, () => paper), sounds: [], overlays}), 'utf8');
+    const media = await startMediaServer(temp);
+    try {
+      const filmProps = buildExplainerProps(
+        'Probe',
+        [{id: '1', section: 'Zeichen', durationSec: 3, picture: '', animation: '', content: '', text: '', sceneFile: 'zeichen.szene.json'}],
+        DEFAULT_EXPLAINER_DESIGN,
+        30,
+        new Map([['zeichen.szene.json', {src: media.fileUrl(file), frames: 90}]]),
+      );
+      const inputProps = filmProps as unknown as Record<string, unknown>;
+      const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
+      const still = async (frame: number) => {
+        const output = path.join(temp, `zeichen-${frame}.png`);
+        await renderStill({composition, serveUrl, output, inputProps, frame});
+        return output;
+      };
+      const [before, opening, growing, end] = [await still(14), await still(18), await still(42), await still(89)];
+
+      // Terminal: Winkel oben (Raster 10–22, y 18–42) steht, der Strich unten (y 46) auch; nirgends Grün.
+      expect((await readRegion(end, {x: 200, y: 200, width: 96, height: 96})).filter(isDark).length).toBeGreaterThan(150);
+      expect((await readRegion(end, {x: 200, y: 200, width: 96, height: 96})).filter(isSignal).length).toBe(0);
+      // Strichstärke 4 px: der waagerechte Strich bei y 46 · 1,5 = 69 ist vier Bildpunkte dick.
+      const stroke = (await readRegion(end, {x: 260, y: 262, width: 1, height: 14})).filter(isDark).length;
+      expect(stroke).toBeGreaterThanOrEqual(3);
+      expect(stroke).toBeLessThanOrEqual(5);
+
+      // Käfer: vor Bild 15 nicht da, nach drei Bildern zu gut der Hälfte offen (Hauskurve: 64 von 128 px): oben die Kante des Körpers bei y 240, unten bei y 300 noch nicht.
+      expect((await readRegion(before, {x: 800, y: 200, width: 128, height: 128})).filter(isDark).length).toBe(0);
+      expect((await readRegion(opening, {x: 840, y: 238, width: 48, height: 4})).filter(isDark).length).toBeGreaterThan(20);
+      expect((await readRegion(opening, {x: 840, y: 298, width: 48, height: 4})).filter(isDark).length).toBe(0);
+
+      // Signatur (54, 54, 6, 6 im Raster, also 108, 108, 12, 12 px): erst Tinte-frei, dann wächst sie von links, am Ende ganz grün.
+      const signature = {x: 908, y: 308, width: 12, height: 12};
+      const green = async (output: string) => (await readRegion(output, signature)).filter(isSignal).length;
+      expect(await green(opening)).toBe(0);
+      expect(await green(growing)).toBeGreaterThan(0);
+      expect(await green(growing)).toBeLessThan(await green(end));
+      expect(await green(end)).toBeGreaterThan(130);
+      expect((await readRegion(end, {x: 0, y: 0, width: 1920, height: 860})).filter(isSignal).length).toBe(await green(end));
+    } finally {
+      await media.close();
+    }
+  });
+});
+
 describe('Erklaerfilm mit Tabelle und Balkenbild', () => {
   const isSignal = (p: {r: number; g: number; b: number}) => p.g > 200 && p.r < 90 && p.b > 110 && p.b < 210;
   const isSheet = (p: {r: number; g: number; b: number}) => p.r > 245 && p.g > 245 && p.b > 245;

@@ -11,6 +11,10 @@ import {
   frameCardMoveStart,
   overlayMarkerStart,
   sceneAtFrame,
+  SIGN_GRID,
+  SIGN_SIGNATURE,
+  SIGN_SIGNATURE_MARKUP,
+  SIGN_SIZES,
   type ExplainerDesign,
   type ExplainerFilm,
   type ExplainerOverlay,
@@ -471,6 +475,32 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
           </RisingLine>
         </div>
       );
+    case 'zeichen': {
+      // Das Zeichen öffnet sich von oben wie ein Blatt; die Signatur ist die grüne Stelle und wächst danach von links
+      // wie ein Marker. Das SVG kommt geprüft aus der Szenendatei (nur Formen in Tinte, signIssues).
+      const size = overlay.size ?? SIGN_SIZES[1];
+      const unit = size / SIGN_GRID;
+      const ink = (overlay.svg ?? '').replace(SIGN_SIGNATURE_MARKUP, '');
+      return (
+        <div style={{...place, width: size, height: size, clipPath: openClip(enter)}}>
+          <div style={{width: size, height: size, lineHeight: 0}} dangerouslySetInnerHTML={{__html: ink}} />
+          {overlay.green ? (
+            <div
+              style={{
+                position: 'absolute',
+                left: SIGN_SIGNATURE.x * unit,
+                top: SIGN_SIGNATURE.y * unit,
+                width: SIGN_SIGNATURE.size * unit,
+                height: SIGN_SIGNATURE.size * unit,
+                background: colors.marker,
+                transformOrigin: 'left center',
+                transform: `scaleX(${marker})`,
+              }}
+            />
+          ) : null}
+        </div>
+      );
+    }
     case 'bezeichnung':
       return (
         <div style={place}>

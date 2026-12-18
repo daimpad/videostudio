@@ -407,6 +407,76 @@ describe('parseSceneFile mit Einblendungen', () => {
   });
 });
 
+describe('parseSceneFile mit Zeichen', () => {
+  // So gibt build-kamera des CI ein Zeichen aus dem Zeichensatz aus: ganz in Tinte, die Striche in jeder Größe 4 px,
+  // mit „gruen“ ist allein die Signatur unten rechts grün.
+  const terminal: ExplainerOverlay = {
+    id: 'konsole',
+    kind: 'zeichen',
+    frame: 24,
+    x: 760,
+    y: 140,
+    anchor: 'oben-links',
+    sign: 'nz-terminal',
+    size: 96,
+    green: false,
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="96" height="96" fill="none" stroke="#000000" stroke-width="2.7" stroke-linecap="square" stroke-linejoin="miter"><path d="M10 18 L22 30 L10 42"/><path d="M28 46 H54"/></svg>',
+  };
+  const bug: ExplainerOverlay = {
+    id: 'fehler',
+    kind: 'zeichen',
+    frame: 126,
+    x: 1180,
+    y: 560,
+    anchor: 'unten-mitte',
+    sign: 'nz-bug',
+    size: 64,
+    green: true,
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#000000" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter"><rect x="20" y="20" width="24" height="30"/><path d="M24 20 A8 8 0 0 1 40 20"/>\n<rect x="54" y="54" width="6" height="6" fill="#00FF9C" stroke="none"/></svg>',
+  };
+
+  it('nimmt Zeichen in Tinte und mit grüner Signatur an', () => {
+    const parsed = parseSceneFile({...sceneFile(200), overlays: [terminal, bug]}, 'zeichen.szene.json');
+    expect(parsed.overlays?.map((overlay) => [overlay.kind, overlay.sign, overlay.size, overlay.green])).toEqual([
+      ['zeichen', 'nz-terminal', 96, false],
+      ['zeichen', 'nz-bug', 64, true],
+    ]);
+  });
+
+  it('lässt die grüne Signatur wie einen Marker nach dem Erscheinen und einer Pause wachsen', () => {
+    expect(overlayMarkerStart(bug)).toBe(126 + OVERLAY_MOVE_FRAMES + FRAME_CARD_PAUSE_FRAMES);
+    expect(overlayMarkerStart(terminal)).toBeNull();
+    expect(() => parseSceneFile({...sceneFile(140), overlays: [bug]}, 'kurz.szene.json')).toThrow(/Einblendung fehler.*Bild 150.*140 Bilder/);
+  });
+
+  it('verlangt das Zeichen als SVG in seiner Größe', () => {
+    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...terminal, svg: undefined}]}, 'a.szene.json')).toThrow(/Einblendung konsole.*zeichen braucht svg/);
+    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...terminal, size: 100}]}, 'b.szene.json')).toThrow(/b\.szene\.json/);
+    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...terminal, size: 128}]}, 'c.szene.json')).toThrow(/Einblendung konsole.*96 × 96 px.*128 px/);
+  });
+
+  it('weist Schrift, Skripte, Verweise und fremde Farben im Zeichen ab', () => {
+    const inner = (svg: string) => terminal.svg!.replace('<path d="M28 46 H54"/>', svg);
+    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...terminal, svg: inner('<text>root</text>')}]}, 'a.szene.json')).toThrow(/Einblendung konsole.*text/);
+    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...terminal, svg: inner('<script>x()</script>')}]}, 'b.szene.json')).toThrow(/Einblendung konsole.*script/);
+    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...terminal, svg: inner('<path d="M0 0" onload="x()"/>')}]}, 'c.szene.json')).toThrow(/Einblendung konsole.*onload/);
+    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...terminal, svg: inner('<image href="a.png"/>')}]}, 'd.szene.json')).toThrow(/Einblendung konsole.*image/);
+    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...terminal, svg: inner('<path d="M0 0" fill="#B7FFE0"/>')}]}, 'e.szene.json')).toThrow(/Einblendung konsole.*#B7FFE0/);
+  });
+
+  it('hat Grün nur als Signatur und nur mit green', () => {
+    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...bug, green: false}]}, 'a.szene.json')).toThrow(/Einblendung fehler.*grün/);
+    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...terminal, green: true}]}, 'b.szene.json')).toThrow(/Einblendung konsole.*Signatur/);
+    const flaeche = bug.svg!.replace('<rect x="20" y="20" width="24" height="30"/>', '<rect x="20" y="20" width="24" height="30" fill="#00FF9C"/>');
+    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...bug, svg: flaeche}]}, 'c.szene.json')).toThrow(/Einblendung fehler.*grün/);
+  });
+
+  it('kennt an einem Zeichen keine Texte und an anderen Arten keine Zeichenfelder', () => {
+    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...terminal, text: 'root'}]}, 'a.szene.json')).toThrow(/Einblendung konsole.*zeichen hat kein text/);
+    expect(() => parseSceneFile({...sceneFile(200), overlays: [{id: 'z', kind: 'zeile', frame: 1, x: 0, y: 0, anchor: 'oben-links', text: 'Wer?', size: 96}]}, 'b.szene.json')).toThrow(/Einblendung z.*zeile hat kein size/);
+  });
+});
+
 describe('parseSceneFile mit Tabelle und Balkenbild', () => {
   // So rechnet build-kamera des CI eine Tabelle, deren Spalten mit ihrem Stichwort erscheinen, und ein Balkenbild,
   // dessen Balken zusammen wachsen; Breiten, Längen und Bilder stehen fest, das Studio zeichnet nur.
