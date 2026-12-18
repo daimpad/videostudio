@@ -1619,3 +1619,24 @@ Geprüft in einer Linux-Umgebung:
 Die drei gescheiterten Tests sind dieselben wie in den vorigen Nachträgen und liegen an der Umgebung (FFmpeg 6 ohne `-/af`, kein `netstat`).
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner.
+
+### Nachtrag zu Phase 8: WebVTT neben dem Erklärfilm, umgesetzt am 18. Dezember 2026
+
+Die Webseite blendet die Untertitel aus WebVTT-Dateien ein (`untertitel.de.vtt` im Web-Paket). Bisher entstand nur SRT.
+
+- `toWebVtt` (`src/shared/srt.ts`) schreibt dieselben Einträge wie `toSrt` als WebVTT: Kopf `WEBVTT`, Zeitmarken mit Punkt (`formatVttTimestamp`), ohne Nummern, `&`, `<` und `>` maskiert (ein Pfeil im Text wäre sonst eine neue Zeitzeile). Ohne Einträge nur der Kopf.
+- `renderExplainer` legt `<name>-vorschau-vNNN.vtt` neben SRT und Film, über `finalizeFile`, ohne Untertitel keine Datei. Ergebnis `webVtt`, Bericht `captions.vtt`, die Kommandozeile nennt die Datei.
+- Tests: `tests/unit/srt.test.ts` (4 Fälle, schlugen vor dem Code fehl), `tests/render/explainer.test.ts` (Datei mit Nummer und Inhalt, Bericht).
+
+Geprüft in einer Linux-Umgebung:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 157 bestanden |
+| Python-Tests | 31 bestanden |
+| Unit- und Integrationstests | 1396 bestanden, 1 übersprungen, 3 gescheitert |
+
+Die drei gescheiterten Tests sind dieselben wie in den vorigen Nachträgen und liegen an der Umgebung (FFmpeg 6 ohne `-/af`, kein `netstat`).
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner.
