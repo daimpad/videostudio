@@ -44,7 +44,7 @@ export interface ExplainerRequest {
   name?: string;
   /** Halbe Auflösung, schneller. */
   draft?: boolean;
-  /** false: Untertitel nur in der SRT-Datei, nicht im Bild (Web-Fassung). Standard: im Bild. */
+  /** true: Untertitel zusätzlich im Bild (Prüffassung). Standard: nur in der SRT-Datei (VIDEO.md des CI, Abschnitt 2). */
   captionsInPicture?: boolean;
   onProgress?: (percent: number) => void;
 }
@@ -411,7 +411,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
   const output = path.join(outputDir, versionedName(prefix, version, 'mp4'));
   const propsFile = path.join(analysisDir, versionedName(prefix, version, 'props.json'));
   const reportFile = path.join(analysisDir, versionedName(prefix, version, 'bericht.json'));
-  const captionsInPicture = request.captionsInPicture ?? true;
+  const captionsInPicture = request.captionsInPicture ?? false;
 
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'videostudio-erklaer-'));
   let media: MediaServer | null = null;
@@ -428,7 +428,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       for (const image of frameImages) images.set(image.name, media.fileUrl(image.file));
     }
     const built = buildExplainerProps(title, sources.scenes, DEFAULT_EXPLAINER_DESIGN, fps, films, images);
-    const props = captionsInPicture ? built : {...built, captionsInPicture: false};
+    const props = captionsInPicture ? {...built, captionsInPicture: true} : built;
     const cues = explainerSrtCues(props, fps);
     const subtitles = cues.length > 0 ? path.join(outputDir, versionedName(prefix, version, 'srt')) : null;
     const pieces = placeExplainerVoice(props, (name) => sources.sceneFiles.get(name)?.data.voice ?? []);

@@ -50,8 +50,10 @@ Schnitte bei render, still und preview:
   --uncut                                Ohne Schnitte, auch wenn ein Plan freigegeben ist
 
 Erklärfilm im Querformat (1920 x 1080), Vorschau aus Szenenplan und Sprechertext:
-  studio erklaer <szenenliste.tsv> [--name "Name"] [--draft] [--ohne-untertitel]
-                                         Eine Tafel je Szene, Sprechertext als Untertitel, Dauer aus dem Szenenplan.
+  studio erklaer <szenenliste.tsv> [--name "Name"] [--draft] [--mit-untertitel]
+                                         Eine Tafel je Szene, Dauer aus dem Szenenplan. Der Sprechertext kommt als
+                                         SRT-Datei neben den Film, nie ins Bild; --mit-untertitel zeichnet ihn nur
+                                         für eine Prüffassung zusätzlich ins Bild.
                                          Nennt die Spalte szenendatei eine gezeichnete Szene, spielt der Film deren
                                          Bilder und Klänge (Klänge direkt aus den genannten Dateien, ohne Kopie).
                                          Text- und Szenendateien liegen relativ zur Szenenliste. Ergebnis unter
@@ -413,7 +415,7 @@ async function commandList(): Promise<number> {
 async function commandExplainer(args: string[]): Promise<number> {
   const sceneList = args.find((arg, index) => !arg.startsWith('--') && args[index - 1] !== '--name');
   if (!sceneList) {
-    console.error('Bitte die Szenenliste angeben: studio erklaer <szenenliste.tsv> [--name "Name"] [--draft] [--ohne-untertitel]');
+    console.error('Bitte die Szenenliste angeben: studio erklaer <szenenliste.tsv> [--name "Name"] [--draft] [--mit-untertitel]');
     return 2;
   }
   const nameIndex = args.indexOf('--name');
@@ -425,7 +427,8 @@ async function commandExplainer(args: string[]): Promise<number> {
     sceneList,
     name,
     draft: args.includes('--draft'),
-    captionsInPicture: !args.includes('--ohne-untertitel'),
+    // Untertitel stehen nie im Bild, nur in der SRT-Datei. --ohne-untertitel ist deshalb die Vorgabe und bleibt erlaubt.
+    captionsInPicture: args.includes('--mit-untertitel'),
     onProgress: (percent) => {
       if (percent >= last + 10 || percent === 100) {
         last = percent;
@@ -444,7 +447,7 @@ async function commandExplainer(args: string[]): Promise<number> {
   console.log(`${result.scenes} Szenen${drawn}${frames}${loose}${cards}, ${minutes}:${String(seconds).padStart(2, '0')} Minuten. Angaben: ${result.props}`);
   console.log(result.loudnessAdjusted ? 'Lautheit eingestellt.' : 'Lautheit gemessen, nicht eingestellt (ohne Stimme oder Entwurf).');
   for (const warning of result.warnings) console.log(`Hinweis: ${warning}`);
-  if (result.subtitles) console.log(`Untertitel: ${result.subtitles}${args.includes('--ohne-untertitel') ? ' (nicht im Bild)' : ''}`);
+  if (result.subtitles) console.log(`Untertitel: ${result.subtitles}${args.includes('--mit-untertitel') ? ' (auch im Bild, nur zum Durchsehen)' : ''}`);
   console.log(`Bericht: ${result.report}`);
   return 0;
 }

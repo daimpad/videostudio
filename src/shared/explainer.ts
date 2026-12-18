@@ -870,8 +870,8 @@ export const explainerPropsSchema = z.strictObject({
   design: explainerDesignSchema,
   scenes: z.array(placedSceneSchema).min(1),
   /**
-   * false: Die Untertitel stehen nicht im Bild, nur in der SRT-Datei neben dem Film (Web-Fassung, deren Seite die
-   * Untertitel selbst einblendet). Fehlt das Feld, stehen sie im Bild wie bisher.
+   * Untertitel stehen nie im Bild, nur in der SRT-Datei neben dem Film (VIDEO.md des CI, Abschnitt 2, entschieden am
+   * 18. 12. 2026). true zeichnet sie zusätzlich ins Bild, nur für eine Prüffassung zum Durchsehen.
    */
   captionsInPicture: z.boolean().optional(),
 });
