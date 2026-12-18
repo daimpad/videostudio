@@ -839,7 +839,8 @@ const Progress: React.FC<{props: ExplainerProps}> = ({props}) => {
 export const Erklaerfilm: React.FC<ExplainerProps> = (props) => {
   loadExplainerFonts(props.design.fontFiles);
   // Ohne Untertitel im Bild (Web-Fassung) zeichnet keine Szene ihre Untertitel, sie stehen nur in der SRT-Datei.
-  const scenes = props.captionsInPicture === false ? props.scenes.map((scene) => ({...scene, captions: []})) : props.scenes;
+  // Untertitel stehen nie im Bild (VIDEO.md des CI, Abschnitt 2), nur auf ausdrücklichen Wunsch in einer Prüffassung.
+  const scenes = props.captionsInPicture === true ? props.scenes : props.scenes.map((scene) => ({...scene, captions: []}));
   return (
     <AbsoluteFill style={{background: props.design.colors.background}}>
       {scenes.map((scene) => (

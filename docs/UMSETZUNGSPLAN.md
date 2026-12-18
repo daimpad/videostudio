@@ -1597,3 +1597,25 @@ Geprüft in einer Linux-Umgebung:
 Die drei gescheiterten Tests sind dieselben wie im vorigen Nachtrag und liegen an der Umgebung (FFmpeg 6 ohne `-/af`, kein `netstat`).
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner.
+
+### Nachtrag zu Phase 8: Untertitel nie im Bild, umgesetzt am 18. Dezember 2026
+
+Entschieden vom Nutzer am 18. Dezember 2026: Untertitel stehen in keinem Erklärfilm im Bild, nur als Datei daneben (VIDEO.md des CI, Abschnitt 2). Die Web-Fassung vom 17. Dezember ist damit die einzige Fassung.
+
+- Die Komposition `Erklaerfilm` gibt jeder Szene leere `captions`, wenn `captionsInPicture` nicht `true` ist. Fehlt das Feld, stehen die Untertitel nur in der SRT-Datei.
+- `renderExplainer` rendert ohne Untertitel im Bild, `captionsInPicture: true` (Kommandozeile `--mit-untertitel`) zeichnet sie nur für eine Prüffassung zusätzlich ein; die Prüfung fertiger Videos des CI meldet das als Fehler. `--ohne-untertitel` ist die Vorgabe und bleibt erlaubt. Der Bericht nennt unter `captions.inPicture` den Stand.
+- Talking-Head und Montage bleiben unverändert.
+- Tests: `tests/render/explainer.test.ts` (Freizone leer bei Tafel, gezeichneter Szene und gesprochener Leitfrage, Untertitel bleiben in den Angaben; Untertitel im Bild nur mit `captionsInPicture: true`; Bericht und Angaben der Prüffassung). Vier Fälle schlugen vor der Änderung an Komposition und Dienst fehl (bis zu 4873 dunkle Bildpunkte in der Freizone).
+
+Geprüft in einer Linux-Umgebung:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 157 bestanden |
+| Python-Tests | 31 bestanden |
+| Unit- und Integrationstests | 1392 bestanden, 1 übersprungen, 3 gescheitert |
+
+Die drei gescheiterten Tests sind dieselben wie in den vorigen Nachträgen und liegen an der Umgebung (FFmpeg 6 ohne `-/af`, kein `netstat`).
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner.
