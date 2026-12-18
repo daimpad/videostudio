@@ -1069,3 +1069,41 @@ describe('Gesprochene Rahmenkarten', () => {
     );
   });
 });
+
+describe('Übergänge zwischen gezeichneten Szenen', () => {
+  const LIST = `${HEADER}\tszenendatei\tuebergang\tuebergang_aus\tuebergang_in`;
+  const films = new Map([
+    ['a.szene.json', {src: 'http://127.0.0.1:1/a', frames: 60}],
+    ['b.szene.json', {src: 'http://127.0.0.1:1/b', frames: 90}],
+  ]);
+
+  it('liest Art und Ziele aus den Spalten uebergang, uebergang_aus und uebergang_in', () => {
+    const tsv = [LIST, '1\tBüro\t2\t0\t\tBüro\t\tBüro\t\ta.szene.json\t\t\t', '2\tWiese\t3\t0\t\tWiese\t\tWiese\t\tb.szene.json\tblende-eckig\t969,456\t970,400'].join('\n');
+    const scenes = parseSceneList(tsv, () => null);
+    expect('transition' in scenes[0]).toBe(false);
+    expect(scenes[1].transition).toEqual({kind: 'blende-eckig', out: [969, 456], in: [970, 400]});
+  });
+
+  it('weist eine unbekannte Art und ein fehlendes Ziel mit Hinweis ab', () => {
+    const row = (cells: string) => [LIST, `2\tWiese\t3\t0\t\tWiese\t\tWiese\t\tb.szene.json\t${cells}`].join('\n');
+    expect(() => parseSceneList(row('aufloesen\t\t'), () => null)).toThrow(/Szene 2/);
+    expect(() => parseSceneList(row('zoom-durch\t\t'), () => null)).toThrow(/uebergang_aus und uebergang_in/);
+    expect(() => parseSceneList(row('\t969,456\t'), () => null)).toThrow(/Szene 2: In den Spalten uebergang_aus oder uebergang_in steht ein Ziel, aber in der Spalte uebergang kein Übergang/);
+  });
+
+  it('setzt den Übergang als eigenes Stück zwischen die Szenen, mit den Bildern beider Szenen', () => {
+    const a: ExplainerScene = {...scene('1', 2), sceneFile: 'a.szene.json'};
+    const b: ExplainerScene = {...scene('2', 3), sceneFile: 'b.szene.json', transition: {kind: 'vorhang'}};
+    const props = buildExplainerProps('Probe', [a, b], DEFAULT_EXPLAINER_DESIGN, 30, films);
+    expect(props.scenes.map((s) => [s.id, s.startFrame, s.frames])).toEqual([['1', 0, 60], ['U2', 60, 39], ['2', 99, 90]]);
+    expect(props.scenes[1].transitionPiece).toEqual({kind: 'vorhang', from: {src: 'http://127.0.0.1:1/a', frames: 60}, to: {src: 'http://127.0.0.1:1/b', frames: 90}});
+    expect(props.scenes[1].captions).toEqual([]);
+    expect(props.durationInFrames).toBe(189);
+  });
+
+  it('bricht mit dem Befund ab, wenn ein Übergang gegen die Regeln steht', () => {
+    const tafel = scene('1', 2);
+    const b: ExplainerScene = {...scene('2', 3), sceneFile: 'b.szene.json', transition: {kind: 'wischen'}};
+    expect(() => buildExplainerProps('Probe', [tafel, b], DEFAULT_EXPLAINER_DESIGN, 30, films)).toThrow(/Szene 2: Der Übergang wischen steht nur zwischen zwei gezeichneten Szenen/);
+  });
+});

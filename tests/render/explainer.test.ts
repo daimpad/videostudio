@@ -11,7 +11,7 @@ import {buildMeasureArgs, parseLoudnormReport} from '../../src/services/render/l
 import {fingerprintFile} from '../../src/services/files';
 import {startMediaServer} from '../../src/services/media/server';
 import {renderExplainer, type ExplainerReport} from '../../src/services/render/renderExplainer';
-import {buildExplainerProps, CHAPTER_CARD_FRAMES, CHAPTER_SOUND_LEVEL_DB, CHAPTER_TITLE_FRAME, DEFAULT_EXPLAINER_DESIGN, EXPLAINER_COMPOSITION_ID, type ExplainerProps} from '../../src/shared/explainer';
+import {buildExplainerProps, CHAPTER_CARD_FRAMES, CHAPTER_SOUND_LEVEL_DB, CHAPTER_TITLE_FRAME, DEFAULT_EXPLAINER_DESIGN, EXPLAINER_COMPOSITION_ID, type ExplainerProps, type ExplainerScene} from '../../src/shared/explainer';
 import {average, isDark, isWhite, readMonoSamples, readRegion, toneLevel} from './helpers';
 import {testConfig} from '../testConfig';
 
@@ -185,6 +185,65 @@ describe('Erklaerfilm mit gezeichneter Szene', () => {
     } finally {
       await media.close();
     }
+  });
+});
+
+describe('Erklaerfilm mit Übergang', () => {
+  /** Zwei gezeichnete Szenen mit je 3 Bildern und ein Übergang dazwischen; gibt die Kontrollbilder an den Bildern `at` des Übergangs zurück. */
+  async function stills(name: string, transition: ExplainerScene['transition'], at: number[]): Promise<string[]> {
+    const dir = path.join(temp, name);
+    await fs.mkdir(dir, {recursive: true});
+    const fileA = path.join(dir, 'a.szene.json');
+    const fileB = path.join(dir, 'b.szene.json');
+    const still = (x: number) => JSON.stringify({scene: 'probe', fps: 30, width: 1920, height: 1080, frames: [svgFrame(x), svgFrame(x), svgFrame(x)], sounds: []});
+    await fs.writeFile(fileA, still(100), 'utf8');
+    await fs.writeFile(fileB, still(1100), 'utf8');
+    const media = await startMediaServer(temp);
+    try {
+      const filmProps = buildExplainerProps(
+        'Probe',
+        [
+          {id: '1', section: 'Ufer', durationSec: 1, picture: '', animation: '', content: '', text: '', sceneFile: 'a.szene.json'},
+          {id: '2', section: 'Wiese', durationSec: 1, picture: '', animation: '', content: '', text: '', sceneFile: 'b.szene.json', transition},
+        ],
+        DEFAULT_EXPLAINER_DESIGN,
+        30,
+        new Map([
+          ['a.szene.json', {src: media.fileUrl(fileA), frames: 3}],
+          ['b.szene.json', {src: media.fileUrl(fileB), frames: 3}],
+        ]),
+      );
+      const inputProps = filmProps as unknown as Record<string, unknown>;
+      const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
+      const outputs: string[] = [];
+      for (const frame of at) {
+        const output = path.join(dir, `bild-${frame}.png`);
+        await renderStill({composition, serveUrl, output, inputProps, frame: 3 + frame});
+        outputs.push(output);
+      }
+      return outputs;
+    } finally {
+      await media.close();
+    }
+  }
+
+  it('schließt die eckige Blende in Schwarz auf das Ziel, hält es im Fenster und öffnet am Ziel der neuen Szene', async () => {
+    const [held, open] = await stills('blende', {kind: 'blende-eckig', out: [200, 400], in: [1200, 400]}, [20, 44]);
+    // Im Fenster von 300 px um das Ziel steht das Quadrat der alten Szene, außen ist alles schwarz.
+    expect(isDark(average(await readRegion(held, {x: 150, y: 350, width: 100, height: 100})))).toBe(true);
+    expect(isDark(average(await readRegion(held, {x: 60, y: 260, width: 20, height: 20})))).toBe(false);
+    expect(isDark(average(await readRegion(held, {x: 1500, y: 100, width: 100, height: 100})))).toBe(true);
+    // Beim Öffnen steht um das neue Ziel schon die neue Szene, die Ecken sind noch schwarz.
+    expect(isDark(average(await readRegion(open, {x: 1150, y: 350, width: 100, height: 100})))).toBe(true);
+    expect(isDark(average(await readRegion(open, {x: 1100, y: 600, width: 40, height: 40})))).toBe(false);
+    expect(isDark(average(await readRegion(open, {x: 10, y: 10, width: 40, height: 40})))).toBe(true);
+  });
+
+  it('fährt beim Zoom ins Ziel, ohne die Bühne in die Zone der Untertitel zu vergrößern', async () => {
+    const [deep] = await stills('zoom', {kind: 'zoom-durch', out: [200, 400], in: [1200, 400]}, [30]);
+    // 4,5-fach auf die Mitte des Quadrats: Es füllt das Bild bis zur Zone der Untertitel, darunter bleibt Papier.
+    expect(isDark(average(await readRegion(deep, {x: 900, y: 500, width: 100, height: 100})))).toBe(true);
+    expect(isDark(average(await readRegion(deep, {x: 900, y: 900, width: 100, height: 100})))).toBe(false);
   });
 });
 

@@ -59,7 +59,7 @@ export interface ExplainerResult {
   /** Dieselben Untertitel als WebVTT für die Webseite, null bei einem Film ohne Untertitel. */
   webVtt: string | null;
   durationSec: number;
-  /** Szenen aus der Szenenliste, mit Rahmenkarten, ohne Kapitelkarten. */
+  /** Szenen aus der Szenenliste, mit Rahmenkarten, ohne Kapitelkarten und Übergänge. */
   scenes: number;
   /** Davon gezeichnete Szenen. */
   drawnScenes: number;
@@ -67,6 +67,8 @@ export interface ExplainerResult {
   frameCards: number;
   /** Kapitelkarten vor den Szenen. */
   chapterCards: number;
+  /** Übergänge mit Zweck zwischen gezeichneten Szenen. */
+  transitions: number;
   sounds: number;
   /** Stücke der Stimme. */
   voicePieces: number;
@@ -598,10 +600,11 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       subtitles,
       webVtt,
       durationSec: props.durationInFrames / fps,
-      scenes: props.scenes.filter((scene) => scene.chapterCard === undefined).length,
+      scenes: props.scenes.filter((scene) => scene.chapterCard === undefined && scene.transitionPiece === undefined).length,
       drawnScenes: props.scenes.filter((scene) => scene.film !== undefined && scene.frameCard === undefined).length,
       frameCards: props.scenes.filter((scene) => scene.frameCard !== undefined).length,
       chapterCards: props.scenes.filter((scene) => scene.chapterCard !== undefined).length,
+      transitions: props.scenes.filter((scene) => scene.transitionPiece !== undefined).length,
       sounds: placed.length,
       voicePieces: pieces.length,
       loudnessAdjusted: loudness?.adjusted ?? false,

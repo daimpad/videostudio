@@ -1620,6 +1620,28 @@ Die drei gescheiterten Tests sind dieselben wie in den vorigen Nachträgen und l
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner.
 
+### Nachtrag zu Phase 8: Übergänge mit Zweck, umgesetzt am 18. Dezember 2026
+
+Entschieden im CI (VIDEO.md, Abschnitt 6, G-67): Statt des harten Schnitts zu einer anderen Bühne darf ein Übergang aus dem Zeichentrick stehen, sparsam (höchstens 3 je Film, 1 je Teil) und jeder nur für seinen festen Zweck: Zoom durch das Motiv, Übersicht, Blende eckig und rund, Vorhang, Wischen, Schieben. Gezeichnet wird er im Studio, weil er zwei Szenen verbindet.
+
+- Szenenliste: Spalte `uebergang` an der neuen Szene, für Zoom und Blenden dazu `uebergang_aus` und `uebergang_in` (Ziel im letzten Bild der Szene davor und im ersten der neuen, `969,456`). Unbekannte Art, fehlendes oder überzähliges Ziel und ein Ziel ohne Übergang sind Fehler mit Szenennummer.
+- `transitionIssues` (`src/shared/explainerTransition.ts`): nur zwischen zwei gezeichneten Szenen, nicht an der ersten Szene, nicht an einer Kapitelkarte, höchstens 3 je Film und 1 je Teil. `buildExplainerProps` bricht mit dem Befund ab.
+- Der Übergang ist ein eigenes Stück `U<szene>` (24 bis 69 Bilder), ohne Stimme, Untertitel und Fortschritt; `transitionState` rechnet jedes Bild, `TransitionPiece` zeichnet. Kamerabewegungen schneiden an der Zone der Untertitel ab: Am ersten Probefilm las die Prüfung fertiger Videos die vergrößerte Bühne sonst als Untertitel im Bild.
+- Drei Probefilme mit allen sieben Übergängen aus Szenen von build-kamera: `pruefe-video.py` meldet nur die Lautheit (Proben ohne Stimme), Hinweise auf Schwarz (Tinte über 8 %) während Blende und Vorhang sind gewollt.
+
+Geprüft in einer Linux-Umgebung:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 159 von 159, nach dem Zusammenführen mit „Untertitel nie im Bild“ die 41 des Erklärfilms erneut |
+| Python-Tests | 31 von 31 |
+| Unit- und Integrationstests | 1399 bestanden, 1 übersprungen, 12 gescheitert |
+
+Die zwölf gescheiterten Tests in acht Dateien scheitern ebenso auf `main` in dieser Umgebung (Windows-Python, FFmpeg 6 ohne `-/af`, kein Prüfmodell, kein `netstat`).
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner.
+
 ### Nachtrag zu Phase 8: WebVTT neben dem Erklärfilm, umgesetzt am 18. Dezember 2026
 
 Die Webseite blendet die Untertitel aus WebVTT-Dateien ein (`untertitel.de.vtt` im Web-Paket). Bisher entstand nur SRT.
@@ -1633,9 +1655,9 @@ Geprüft in einer Linux-Umgebung:
 | Prüfung | Ergebnis |
 |---|---|
 | Typprüfung | ohne Fehler |
-| Render-Tests | 157 bestanden |
+| Render-Tests | 159 bestanden (nach dem Zusammenführen mit den Übergängen) |
 | Python-Tests | 31 bestanden |
-| Unit- und Integrationstests | 1396 bestanden, 1 übersprungen, 3 gescheitert |
+| Unit- und Integrationstests | 1412 bestanden, 1 übersprungen, 3 gescheitert |
 
 Die drei gescheiterten Tests sind dieselben wie in den vorigen Nachträgen und liegen an der Umgebung (FFmpeg 6 ohne `-/af`, kein `netstat`).
 
