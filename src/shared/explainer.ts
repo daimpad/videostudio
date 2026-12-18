@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import type {SrtCue} from './srt';
 import {formatIssues} from './validation';
+import {explainerTransitionSchema, parseTransitionPoint, TRANSITION_SPEC, TRANSITION_KINDS, transitionIssues, type ExplainerTransition} from './explainerTransition';
 
 /**
  * Erklärfilm im Querformat: eine Folge von Szenen aus einem Szenenplan mit Sprechertext.
@@ -189,6 +190,8 @@ export const explainerSceneSchema = z.strictObject({
   chapter: explainerChapterSchema.optional(),
   /** Rahmenkarte statt der Tafel, aus den Spalten karte, inhalt, karte_klang und karte_bild. */
   frameCard: explainerFrameCardSchema.optional(),
+  /** Übergang mit Zweck aus der Szene davor, aus den Spalten uebergang, uebergang_aus und uebergang_in. */
+  transition: explainerTransitionSchema.optional(),
 });
 export type ExplainerScene = z.infer<typeof explainerSceneSchema>;
 
@@ -842,7 +845,7 @@ export interface ExplainerFilmSource extends ExplainerFilm {
 export const captionChunkSchema = z.strictObject({text: z.string().min(1), from: z.number().int().min(0), to: z.number().int().min(1)});
 export type CaptionChunk = z.infer<typeof captionChunkSchema>;
 
-const {chapter: _chapterBefore, ...sceneShape} = explainerSceneSchema.shape;
+const {chapter: _chapterBefore, transition: _transitionBefore, ...sceneShape} = explainerSceneSchema.shape;
 
 export const placedSceneSchema = z.strictObject({
   ...sceneShape,
@@ -854,6 +857,19 @@ export const placedSceneSchema = z.strictObject({
   film: explainerFilmSchema.optional(),
   /** Dieses Stück des Films ist eine Kapitelkarte. */
   chapterCard: explainerChapterSchema.optional(),
+  /**
+   * Dieses Stück des Films ist ein Übergang mit Zweck: Er zeigt das letzte Bild der Szene davor (from) und das erste der
+   * nächsten (to), ohne Untertitel und ohne Stimme.
+   */
+  transitionPiece: z
+    .strictObject({
+      kind: z.enum(TRANSITION_KINDS),
+      out: z.tuple([z.number(), z.number()]).optional(),
+      in: z.tuple([z.number(), z.number()]).optional(),
+      from: explainerFilmSchema,
+      to: explainerFilmSchema,
+    })
+    .optional(),
   /** Adresse der Wortmarke eines Abspanns. */
   frameImageSrc: z.string().min(1).optional(),
   /**
@@ -908,6 +924,7 @@ export function parseSceneList(tsv: string, readText: (relativePath: string) => 
     const sceneFile = column(cells, 'szenendatei');
     const chapter = parseChapter(id || String(row + 1), column(cells, 'kapitel'), column(cells, 'kapitel_klang'));
     const frameCard = parseFrameCard(id || String(row + 1), cells, column, sceneFile);
+    const transition = parseTransition(id || String(row + 1), cells, column);
     const parsed = explainerSceneSchema.safeParse({
       id,
       section: column(cells, 'abschnitt'),
@@ -919,6 +936,7 @@ export function parseSceneList(tsv: string, readText: (relativePath: string) => 
       ...(sceneFile ? {sceneFile} : {}),
       ...(chapter ? {chapter} : {}),
       ...(frameCard ? {frameCard} : {}),
+      ...(transition ? {transition} : {}),
     });
     if (!parsed.success) throw new Error(`Szene ${id || row + 1}: ${formatIssues(parsed.error)}`);
     return parsed.data;
@@ -948,6 +966,33 @@ function parseFrameCard(
   }
   const lines = column(cells, 'inhalt').split('|').map((line) => line.trim()).filter(Boolean);
   const parsed = explainerFrameCardSchema.safeParse({kind, lines, ...(sound ? {sound} : {}), ...(image ? {image} : {})});
+  if (!parsed.success) throw new Error(`Szene ${sceneId}: ${parsed.error.issues.map((issue) => issue.message).join(' ')}`);
+  return parsed.data;
+}
+
+/** Übergang aus den Spalten uebergang, uebergang_aus und uebergang_in, oder undefined ohne Übergang. */
+function parseTransition(sceneId: string, cells: string[], column: (cells: string[], name: string) => string): ExplainerTransition | undefined {
+  const kind = column(cells, 'uebergang');
+  const outCell = column(cells, 'uebergang_aus');
+  const inCell = column(cells, 'uebergang_in');
+  if (!kind) {
+    if (outCell || inCell) {
+      throw new Error(`Szene ${sceneId}: In den Spalten uebergang_aus oder uebergang_in steht ein Ziel, aber in der Spalte uebergang kein Übergang.`);
+    }
+    return undefined;
+  }
+  if (!(TRANSITION_KINDS as readonly string[]).includes(kind)) {
+    throw new Error(`Szene ${sceneId}: In der Spalte uebergang steht „${kind}“. Möglich sind ${TRANSITION_KINDS.join(', ')}.`);
+  }
+  let out: [number, number] | undefined;
+  let into: [number, number] | undefined;
+  try {
+    out = parseTransitionPoint(outCell);
+    into = parseTransitionPoint(inCell);
+  } catch (error) {
+    throw new Error(`Szene ${sceneId}: ${(error as Error).message}`);
+  }
+  const parsed = explainerTransitionSchema.safeParse({kind, ...(out ? {out} : {}), ...(into ? {in: into} : {})});
   if (!parsed.success) throw new Error(`Szene ${sceneId}: ${parsed.error.issues.map((issue) => issue.message).join(' ')}`);
   return parsed.data;
 }
@@ -1102,9 +1147,33 @@ export function buildExplainerProps(
   images: ReadonlyMap<string, string> = new Map(),
 ): ExplainerProps {
   if (scenes.length === 0) throw new Error('Ein Erklärfilm braucht mindestens eine Szene.');
+  const issues = transitionIssues(
+    scenes.map((scene) => ({id: scene.id, drawn: scene.sceneFile !== undefined && !scene.frameCard, chapter: scene.chapter !== undefined, ...(scene.transition ? {transition: scene.transition} : {})})),
+  );
+  if (issues.length > 0) throw new Error(issues.join(' '));
   let startFrame = 0;
   const placed: PlacedScene[] = [];
-  for (const {chapter, ...scene} of scenes) {
+  for (const {chapter, transition, ...scene} of scenes) {
+    if (transition) {
+      const before = placed[placed.length - 1]?.film;
+      const after = scene.sceneFile === undefined ? undefined : films.get(scene.sceneFile);
+      if (before === undefined || after === undefined) throw new Error(`Szene ${scene.id}: Für den Übergang ${transition.kind} fehlen die Bilder einer der beiden Szenen.`);
+      const frames = TRANSITION_SPEC[transition.kind].frames;
+      placed.push({
+        id: `U${scene.id}`,
+        section: scene.section,
+        durationSec: frames / fps,
+        picture: '',
+        animation: '',
+        content: transition.kind,
+        text: '',
+        startFrame,
+        frames,
+        captions: [],
+        transitionPiece: {...transition, from: before, to: {src: after.src, frames: after.frames}},
+      });
+      startFrame += frames;
+    }
     if (chapter) {
       placed.push({
         id: `K${chapter.number}`,

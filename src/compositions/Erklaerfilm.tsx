@@ -23,6 +23,7 @@ import {
 } from '../shared/explainer';
 import {polylineLength} from '../shared/explainerGeometry';
 import {drawStroke, openClip, riseTransform} from '../shared/explainerMotion';
+import {prefixSvgIds, TRANSITION, transitionState, type TransitionState} from '../shared/explainerTransition';
 
 const requested = new Set<string>();
 
@@ -796,6 +797,114 @@ const SceneFilm: React.FC<{scene: PlacedScene; film: ExplainerFilm; design: Expl
   );
 };
 
+/** Lädt mehrere Szenendateien und hält das Rendern an, bis alle da sind. */
+function useFilms(srcs: readonly string[], label: string): LoadedFilm[] | null {
+  const ready = () => (srcs.every((src) => loadedFilms.has(src)) ? srcs.map((src) => loadedFilms.get(src)!) : null);
+  const [loaded, setLoaded] = useState<LoadedFilm[] | null>(ready);
+  const [handle] = useState(() => (ready() ? null : delayRender(label)));
+  const key = srcs.join('|');
+  useEffect(() => {
+    if (handle === null) return;
+    Promise.all(srcs.map(loadFilm)).then(
+      (result) => {
+        setLoaded(result);
+        continueRender(handle);
+      },
+      (error: unknown) => cancelRender(error),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, handle]);
+  return loaded;
+}
+
+const WIDTH = 1920;
+const HEIGHT = 1080;
+
+/** Inhalt eines Bilds einer Szene als SVG-Fragment, mit eigenen Kennungen, damit zwei Szenen nebeneinander stehen können. */
+function sceneSvg(frames: readonly string[], which: 'A' | 'B'): string {
+  const svg = which === 'A' ? frames[frames.length - 1] : frames[0];
+  return prefixSvgIds(svg, `u${which}-`);
+}
+
+/**
+ * Übergang mit Zweck (VIDEO.md des CI, Abschnitt 6): zeigt das letzte Bild der Szene davor und das erste der nächsten
+ * nach transitionState. Kamerabewegungen fahren über eine Welt aus beiden Bildern; Striche behalten ihre Stärke
+ * (non-scaling-stroke), das Raster wächst wie in jeder Fahrt. Blenden, Vorhang und Wischen decken mit Schwarz ab.
+ * Ohne Deckkraft, ohne Untertitel.
+ */
+const TransitionPiece: React.FC<{piece: NonNullable<PlacedScene['transitionPiece']>; design: ExplainerDesign}> = ({piece, design}) => {
+  const frame = useCurrentFrame();
+  const films = useFilms([piece.from.src, piece.to.src], `Übergang ${piece.kind} laden`);
+  if (!films) return null;
+  const svg = {A: sceneSvg(films[0].frames, 'A'), B: sceneSvg(films[1].frames, 'B')};
+  const state: TransitionState = transitionState(piece, frame, HOUSE_EASING);
+  const ink = design.colors.ink;
+  const black = '#000000';
+  if (state.mode === 'welt') {
+    const [, , viewWidth] = state.view;
+    const perPixel = viewWidth / WIDTH;
+    return (
+      <AbsoluteFill className="uebergang" style={{background: design.colors.background}}>
+        <style>{'.uebergang svg *{vector-effect:non-scaling-stroke}'}</style>
+        <svg width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
+          <defs>
+            <clipPath id="uebergang-frei">
+              <rect width={WIDTH} height={TRANSITION.free} />
+            </clipPath>
+          </defs>
+          <g clipPath="url(#uebergang-frei)">
+            <svg width={WIDTH} height={HEIGHT} viewBox={state.view.join(' ')}>
+              {state.sheets.map((sheet) => (
+                <g key={sheet.scene}>
+                  {state.framed ? (
+                    <rect x={sheet.x + TRANSITION.shadow * perPixel} y={sheet.y + TRANSITION.shadow * perPixel} width={WIDTH} height={HEIGHT} fill={ink} />
+                  ) : null}
+                  <svg x={sheet.x} y={sheet.y} width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} overflow="hidden" dangerouslySetInnerHTML={{__html: svg[sheet.scene]}} />
+                  {state.framed ? <rect x={sheet.x} y={sheet.y} width={WIDTH} height={HEIGHT} fill="none" stroke={ink} strokeWidth={TRANSITION.edge} /> : null}
+                </g>
+              ))}
+              {state.black.map(([x, y, w, h]) => (
+                <rect key={`${x}-${y}`} x={x} y={y} width={w} height={h} fill={black} />
+              ))}
+            </svg>
+          </g>
+        </svg>
+      </AbsoluteFill>
+    );
+  }
+  const {wipe, curtain, iris} = state;
+  const hole = iris
+    ? iris.round
+      ? <circle cx={iris.cx} cy={iris.cy} r={iris.r} fill="#000000" />
+      : <rect x={iris.cx - iris.r} y={iris.cy - iris.r} width={2 * iris.r} height={2 * iris.r} fill="#000000" />
+    : null;
+  return (
+    <AbsoluteFill style={{background: design.colors.background}}>
+      <svg width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} shapeRendering="crispEdges">
+        <defs>
+          <clipPath id="uebergang-wisch">
+            <rect width={wipe ? Math.round(wipe.reveal) : 0} height={HEIGHT} />
+          </clipPath>
+          <mask id="uebergang-blende">
+            <rect width={WIDTH} height={HEIGHT} fill="#ffffff" />
+            {hole}
+          </mask>
+        </defs>
+        <g shapeRendering="auto" dangerouslySetInnerHTML={{__html: svg[state.base]}} />
+        {wipe ? <g shapeRendering="auto" clipPath="url(#uebergang-wisch)" dangerouslySetInnerHTML={{__html: svg.B}} /> : null}
+        {wipe ? <rect x={Math.round(wipe.band[0])} y={0} width={wipe.band[2]} height={HEIGHT} fill={black} /> : null}
+        {curtain !== undefined && curtain > 0 ? (
+          <>
+            <rect x={0} y={0} width={Math.round(curtain)} height={HEIGHT} fill={black} />
+            <rect x={WIDTH - Math.round(curtain)} y={0} width={Math.round(curtain)} height={HEIGHT} fill={black} />
+          </>
+        ) : null}
+        {iris ? <rect width={WIDTH} height={HEIGHT} fill={black} mask="url(#uebergang-blende)" /> : null}
+      </svg>
+    </AbsoluteFill>
+  );
+};
+
 /**
  * Fortschritt: Linie über den ganzen Film oberhalb der Freizone, Marker für die laufende Szene, Uhr und Titel oben rechts.
  * Nur über Tafeln: In einer gezeichneten Szene, auf einer Kapitel- und einer Rahmenkarte gehört das Bild ihr allein.
@@ -805,7 +914,7 @@ const Progress: React.FC<{props: ExplainerProps}> = ({props}) => {
   const {fps} = useVideoConfig();
   const {design, scenes, durationInFrames, title} = props;
   const current = sceneAtFrame(props, frame);
-  if (current.film || current.chapterCard || current.frameCard) return null;
+  if (current.film || current.chapterCard || current.frameCard || current.transitionPiece) return null;
   const width = 1920 - 2 * MARGIN_X;
   const scale = width / durationInFrames;
   return (
@@ -852,6 +961,8 @@ export const Erklaerfilm: React.FC<ExplainerProps> = (props) => {
             </AbsoluteFill>
           ) : scene.chapterCard ? (
             <ChapterCard card={scene.chapterCard} design={props.design} />
+          ) : scene.transitionPiece ? (
+            <TransitionPiece piece={scene.transitionPiece} design={props.design} />
           ) : scene.film ? (
             <SceneFilm scene={scene} film={scene.film} design={props.design} />
           ) : (
