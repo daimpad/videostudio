@@ -43,7 +43,7 @@ describe('Komposition Erklaerfilm', () => {
     expect([composition.width, composition.height, composition.fps, composition.durationInFrames]).toEqual([1920, 1080, 30, 90]);
   });
 
-  it('zeichnet die weiße Tafel auf hellem Grund und den Untertitel in dunkler Schrift', async () => {
+  it('zeichnet die weiße Tafel auf hellem Grund und keinen Untertitel ins Bild', async () => {
     const inputProps = props as unknown as Record<string, unknown>;
     const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
     const output = path.join(temp, 'tafel.png');
@@ -54,9 +54,11 @@ describe('Komposition Erklaerfilm', () => {
     const ground = average(await readRegion(output, {x: 20, y: 400, width: 60, height: 60}));
     expect(ground.r).toBeGreaterThan(240);
     expect(ground.b).toBeLessThan(240);
-    // Der Untertitel steht in der Freizone (unteres Fünftel, ab y 864) in dunkler Schrift.
-    const caption = await readRegion(output, {x: 600, y: 930, width: 720, height: 50});
-    expect(caption.filter(isDark).length).toBeGreaterThan(50);
+    // Untertitel stehen nie im Bild (VIDEO.md des CI, Abschnitt 2): Die Freizone (unteres Fünftel, ab y 864) bleibt
+    // leer, die Untertitel stehen in den Angaben und kommen als Datei neben den Film.
+    const freizone = await readRegion(output, {x: 0, y: 866, width: 1920, height: 214});
+    expect(freizone.filter(isDark).length).toBe(0);
+    expect(props.scenes[0].captions.length).toBeGreaterThan(0);
     // Der harte Schatten der Tafel reicht 12 px nach rechts (Tafel endet bei x 1800).
     expect(isDark(average(await readRegion(output, {x: 1809, y: 400, width: 2, height: 40})))).toBe(true);
     expect(isDark(average(await readRegion(output, {x: 1813, y: 400, width: 4, height: 40})))).toBe(false);
@@ -77,14 +79,13 @@ describe('Komposition Erklaerfilm', () => {
     const freizone = await readRegion(output, {x: 0, y: 866, width: 1920, height: 214});
     expect(freizone.filter(isDark).length).toBe(0);
   });
-  it('zeigt ohne Untertitel im Bild nichts in der Freizone, die Untertitel bleiben in den Angaben', async () => {
-    const inputProps = {...props, captionsInPicture: false} as unknown as Record<string, unknown>;
+  it('zeigt den Untertitel nur auf ausdrücklichen Wunsch im Bild, in dunkler Schrift in der Freizone', async () => {
+    const inputProps = {...props, captionsInPicture: true} as unknown as Record<string, unknown>;
     const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
-    const output = path.join(temp, 'ohne-untertitel.png');
+    const output = path.join(temp, 'mit-untertitel.png');
     await renderStill({composition, serveUrl, output, inputProps, frame: 30});
-    const freizone = await readRegion(output, {x: 0, y: 866, width: 1920, height: 214});
-    expect(freizone.filter(isDark).length).toBe(0);
-    expect(props.scenes[0].captions.length).toBeGreaterThan(0);
+    const caption = await readRegion(output, {x: 600, y: 930, width: 720, height: 50});
+    expect(caption.filter(isDark).length).toBeGreaterThan(50);
   });
 });
 
@@ -114,16 +115,17 @@ describe('renderExplainer', () => {
     // Neben jedem Film liegen seine Untertitel als SRT mit derselben Nummer.
     expect(first.subtitles && path.basename(first.subtitles)).toBe('probe-vorschau-v001.srt');
     expect(await fs.readFile(first.subtitles!, 'utf8')).toBe('1\n00:00:00,000 --> 00:00:01,000\nErika Beispiel liest den Pegel ab.\n');
+    // Untertitel stehen nie im Bild (VIDEO.md des CI, Abschnitt 2), nur in der Datei.
     expect(saved.captionsInPicture).toBeUndefined();
     const report = JSON.parse(await fs.readFile(first.report, 'utf8')) as ExplainerReport;
-    expect(report.captions).toEqual({inPicture: true, srt: first.subtitles, cues: 1});
+    expect(report.captions).toEqual({inPicture: false, srt: first.subtitles, cues: 1});
 
-    // Web-Fassung: dieselben Untertitel nur in der Datei, nicht im Bild.
-    const web = await renderExplainer({root, config, sceneList: list, draft: true, captionsInPicture: false});
-    expect(path.basename(web.output)).toBe('probe-vorschau-v003.mp4');
-    expect(await fs.readFile(web.subtitles!, 'utf8')).toBe(await fs.readFile(first.subtitles!, 'utf8'));
-    expect((JSON.parse(await fs.readFile(web.props, 'utf8')) as ExplainerProps).captionsInPicture).toBe(false);
-    expect((JSON.parse(await fs.readFile(web.report, 'utf8')) as ExplainerReport).captions.inPicture).toBe(false);
+    // Prüffassung auf ausdrücklichen Wunsch: dieselben Untertitel zusätzlich im Bild.
+    const check = await renderExplainer({root, config, sceneList: list, draft: true, captionsInPicture: true});
+    expect(path.basename(check.output)).toBe('probe-vorschau-v003.mp4');
+    expect(await fs.readFile(check.subtitles!, 'utf8')).toBe(await fs.readFile(first.subtitles!, 'utf8'));
+    expect((JSON.parse(await fs.readFile(check.props, 'utf8')) as ExplainerProps).captionsInPicture).toBe(true);
+    expect((JSON.parse(await fs.readFile(check.report, 'utf8')) as ExplainerReport).captions.inPicture).toBe(true);
     // Ohne B-Bilder und ohne Makroblock-Baum: Sonst bessert der Kodierer Kanten nach, wenn eine Bewegung längst
     // steht, und die Prüfung fertiger Videos misst sie bis zu 8 Bilder zu lang (EXPLAINER_X264 in renderExplainer.ts).
     const encoder = (await fs.readFile(first.output)).toString('latin1').match(/x264 - core[^\0]*/)?.[0] ?? '';
@@ -145,7 +147,7 @@ function sceneFileJson(frames: number, sounds: {frame: number; id: string; file:
 const dB = (ratio: number) => 20 * Math.log10(ratio);
 
 describe('Erklaerfilm mit gezeichneter Szene', () => {
-  it('spielt die Bilder der Szenendatei statt der Tafel, mit Untertitel und ohne Fortschritt', async () => {
+  it('spielt die Bilder der Szenendatei statt der Tafel, ohne Untertitel im Bild und ohne Fortschritt', async () => {
     const file = path.join(temp, 'gezeichnet', 'bruecke.szene.json');
     await fs.mkdir(path.dirname(file), {recursive: true});
     await fs.writeFile(file, sceneFileJson(3), 'utf8');
@@ -174,9 +176,9 @@ describe('Erklaerfilm mit gezeichneter Szene', () => {
       // Keine Tafel (deren Schatten stünde bei x 1809) und keine Linie des Fortschritts bei y 820.
       expect(isDark(average(await readRegion(output, {x: 1809, y: 400, width: 2, height: 40})))).toBe(false);
       expect(isDark(average(await readRegion(output, {x: 1500, y: 820, width: 60, height: 2})))).toBe(false);
-      // Der Untertitel steht in der Freizone.
-      const caption = await readRegion(output, {x: 600, y: 930, width: 720, height: 50});
-      expect(caption.filter(isDark).length).toBeGreaterThan(50);
+      // Der Untertitel steht in den Angaben, nicht im Bild: Die Freizone bleibt leer.
+      expect(filmProps.scenes[1].captions.length).toBeGreaterThan(0);
+      expect((await readRegion(output, {x: 0, y: 866, width: 1920, height: 214})).filter(isDark).length).toBe(0);
     } finally {
       await media.close();
     }
@@ -753,7 +755,7 @@ describe('Erklaerfilm mit Rahmenkarten', () => {
     await free(end);
   });
 
-  it('lässt bei einer gesprochenen Leitfrage jede Zeile auf ihrem Bild steigen, mit Untertitel und ohne Fortschritt', async () => {
+  it('lässt bei einer gesprochenen Leitfrage jede Zeile auf ihrem Bild steigen, ohne Untertitel im Bild und ohne Fortschritt', async () => {
     // Zeile 1 steigt ab Bild 5, Zeile 2 ab Bild 56, der Marker an „trägt“ wächst ab Bild 80. Die Bilder der Szenendatei
     // werden nicht geholt: Die Adresse dient nur der Stimme.
     const words = [['Wo', 0.3, 0.5], ['steht', 0.5, 0.8], ['die', 0.8, 0.9], ['Brücke,', 0.9, 1.4], ['und', 2.0, 2.2], ['wer', 2.2, 2.4], ['trägt', 2.4, 2.8], ['sie?', 2.8, 3.0]] as const;
@@ -780,8 +782,9 @@ describe('Erklaerfilm mit Rahmenkarten', () => {
     expect((await readRegion(early, caption)).filter(isDark).length).toBe(0);
     expect((await readRegion(first, line1)).filter(isDark).length).toBeGreaterThan(3000);
     expect((await readRegion(first, line2)).filter(isDark).length).toBe(0);
-    // Der Untertitel steht wie in jeder Szene mit Stimme.
-    expect((await readRegion(first, caption)).filter(isDark).length).toBeGreaterThan(500);
+    // Die Untertitel entstehen wie in jeder Szene mit Stimme aus den Wortzeiten, stehen aber nicht im Bild.
+    expect(cardProps.scenes[0].captions.length).toBeGreaterThan(0);
+    expect((await readRegion(first, caption)).filter(isDark).length).toBe(0);
     expect((await readRegion(both, line2)).filter(isDark).length).toBeGreaterThan(3000);
     expect((await readRegion(both, line2)).filter(isSignal).length).toBe(0);
     expect((await readRegion(marked, line2)).filter(isSignal).length).toBeGreaterThan(2000);
