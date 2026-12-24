@@ -426,7 +426,10 @@ const explainerShapeFieldSchema = z.strictObject({
   fill: z.enum(['weiss', 'tinte', 'gruen']).optional(),
   dash: z.tuple([z.number().positive(), z.number().positive()]).optional(),
 });
-/** Ein Stichwort in seinem Kasten, in der Höhe mittig: Bezeichnung (Space Mono, Versalien) oder Text (Inter), in Tinte oder weiß auf Tinte. */
+/**
+ * Ein Stichwort in seinem Kasten, in der Höhe mittig: Bezeichnung (Space Mono, Versalien), Text (Inter) oder Titel
+ * (Zilla Slab, für Begriff, Zitat und Zahl der Karten, bis 240 px), in Tinte oder weiß auf Tinte.
+ */
 const explainerShapeTextSchema = z.strictObject({
   shape: z.literal('text'),
   x: z.number(),
@@ -434,8 +437,8 @@ const explainerShapeTextSchema = z.strictObject({
   width: z.number().positive(),
   height: z.number().positive(),
   text: z.string().min(1),
-  font: z.enum(['bezeichnung', 'text']),
-  size: z.number().min(16).max(128),
+  font: z.enum(['bezeichnung', 'text', 'titel']),
+  size: z.number().min(16).max(240),
   align: z.enum(['links', 'mitte', 'rechts']),
   color: z.literal('weiss').optional(),
 });
@@ -467,7 +470,20 @@ const explainerShapesSchema = z.strictObject({
   name: z.string().min(1).max(32),
   width: z.number().positive(),
   height: z.number().positive(),
-  sheets: z.array(z.strictObject({x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), frame: frameSchema})).min(1).max(4),
+  sheets: z
+    .array(
+      z.strictObject({
+        x: z.number(),
+        y: z.number(),
+        width: z.number().positive(),
+        height: z.number().positive(),
+        frame: frameSchema,
+        /** Ohne Fläche: Die Gruppen stehen auf dem Papier (Begriffs- und Zahlkarte), nichts öffnet sich. */
+        plain: z.literal(true).optional(),
+      }),
+    )
+    .min(1)
+    .max(4),
   groups: z.array(explainerShapeGroupSchema).min(1),
 });
 export type ExplainerShapes = z.infer<typeof explainerShapesSchema>;
@@ -728,6 +744,7 @@ function shapeIssues(frame: number, shapes: ExplainerShapes, markerFrame: number
     }
     if (group.enter === 'steht') {
       if (group.frame !== undefined) issues.push(`Gruppe ${index} steht mit ihrem Blatt und hat kein frame.`);
+      if (sheet.plain) issues.push(`Gruppe ${index} steht mit ihrem Blatt, aber Blatt ${group.sheet} ist ohne Fläche: Nichts deckt sie auf, sie braucht ihre eigene Bewegung.`);
     } else if (group.frame === undefined) {
       issues.push(`Gruppe ${index} (${word}) braucht frame.`);
     } else if (group.frame < sheet.frame) {

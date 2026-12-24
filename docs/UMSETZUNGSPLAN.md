@@ -1706,3 +1706,24 @@ Geprüft in einer Linux-Umgebung:
 Die zwölf gescheiterten Tests sind dieselben wie auf dem Stand davor und liegen an der Umgebung (FFmpeg 6 ohne `-/af`, kein `netstat`, keine Python-Umgebung mit Whisper unter `python/.venv`).
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner.
+
+### Nachtrag zu Phase 8: Begriffs-, Zitat- und Zahlkarte, umgesetzt am 24. Dezember 2026
+
+Das CI hat drei Karten bekommen, die eine Szene ohne Bühne füllen (`begriffskarte`, `zitatkarte`, `zahlkarte`, entschieden am 24. Dezember an einem Musterbogen). Sie kommen wie die sieben Blätter aus Formen als Art `formen` an; das Studio lernt keine neue Art, sondern zwei Dinge, die die Karten brauchen.
+
+- Schrift `titel` an einem Text (`explainerShapeTextSchema`): Zilla Slab 700 mit Zeilenhöhe 1, Größe bis 240 px (Begriff 128 px, Zitat 80 px, Zahl 240 px).
+- Blatt ohne Fläche (`plain: true` an einem Eintrag von `sheets`): keine Fläche, keine Kante, kein Schatten, es öffnet sich nicht. Begriffs- und Zahlkarte stehen so auf dem Papier, jede Gruppe kommt in ihrer eigenen Bewegung. `shapeIssues` weist dort eine Gruppe ab, die mit dem Blatt steht. Mit `leaveFrame` schließt sich auch ein solches Blatt.
+- Tests: `tests/unit/explainer.test.ts` (4 Fälle mit den drei Karten, wie build-kamera des CI sie rechnet), `tests/render/explainer.test.ts` (Bezeichnung steigt, Begriff steigt, während seine Linie gezogen wird, keine weiße Fläche bei Begriff und Zahl, Blatt des Zitats mit Kante und Schatten, je Karte eine grüne Stelle, die Karte geht wieder).
+
+Geprüft in einer Linux-Umgebung:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 162 bestanden |
+| Python-Tests | 31 bestanden |
+| Unit- und Integrationstests | 1421 bestanden, 1 übersprungen, 12 gescheitert |
+
+Die zwölf gescheiterten Tests sind dieselben wie auf dem Stand davor und liegen an der Umgebung.
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner.
