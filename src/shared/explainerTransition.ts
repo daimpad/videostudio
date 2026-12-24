@@ -6,7 +6,7 @@ import {z} from 'zod';
  * für seinen festen Zweck. Hier stehen Takt und Geometrie als reine Funktionen; die Komposition zeichnet nur.
  */
 
-export const TRANSITION_KINDS = ['zoom-durch', 'uebersicht', 'blende-eckig', 'blende-rund', 'vorhang', 'wischen', 'schieben'] as const;
+export const TRANSITION_KINDS = ['zoom-durch', 'uebersicht', 'blende-eckig', 'blende-rund', 'vorhang', 'wischen', 'schieben', 'blatt-zurueck', 'blatt-vor'] as const;
 export type TransitionKind = (typeof TRANSITION_KINDS)[number];
 
 /** Länge in Bildern und Zweck je Übergang, wie VIDEO.json des CI unter ablauf.uebergaenge. */
@@ -18,7 +18,13 @@ export const TRANSITION_SPEC: Record<TransitionKind, {frames: number; purpose: s
   vorhang: {frames: 39, purpose: 'Zeitsprung, vorher und nachher', targets: false},
   wischen: {frames: 24, purpose: 'Vergleich, Gegenüberstellung', targets: false},
   schieben: {frames: 30, purpose: 'von Station zu Station in einem Ablauf', targets: false},
+  'blatt-zurueck': {frames: 30, purpose: 'Rückblende: das Frühere schiebt sich als Blatt über das Bild', targets: false},
+  'blatt-vor': {frames: 30, purpose: 'Ende der Rückblende: das Blatt wird weggezogen', targets: false},
 };
+
+/** Die Rückblende beginnt mit blatt-zurueck und endet mit blatt-vor; das Paar zählt als ein Übergang. */
+const FLASHBACK_OPEN: TransitionKind = 'blatt-zurueck';
+const FLASHBACK_CLOSE: TransitionKind = 'blatt-vor';
 
 export const TRANSITIONS_PER_FILM = 3;
 export const TRANSITIONS_PER_PART = 1;
@@ -36,6 +42,8 @@ export const TRANSITION = {
   shadow: 6,
   /** Kante der Blätter, im Bild gemessen. */
   edge: 3,
+  /** Harter Schatten rechts neben dem Blatt der Rückblende. */
+  leafShadow: 12,
   /** Eine Kamerafahrt (1000 ms) und die Bewegung eines Blatts oder einer Blende (500 ms). */
   move: 30,
   sheet: 15,
@@ -97,6 +105,8 @@ export type TransitionState =
       curtain?: number;
       /** Blende: Mittelpunkt und halbe Seite oder Halbmesser des Fensters, außen Schwarz. */
       iris?: {round: boolean; cx: number; cy: number; r: number};
+      /** Rückblende: Eine Szene liegt als Blatt mit Kante und Schatten an ihrer rechten Seite über der anderen, x ist ihre linke Kante. */
+      leaf?: {scene: 'A' | 'B'; x: number};
     };
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -156,6 +166,16 @@ export function transitionState(transition: ExplainerTransition, frame: number, 
       if (frame < sheet + pause) return {mode: 'flach', base: 'B', curtain: half};
       return {mode: 'flach', base: 'B', curtain: half * (1 - step(sheet + pause, sheet))};
     }
+    case 'blatt-zurueck':
+    case 'blatt-vor': {
+      // Das Frühere ist ein Blatt: Es schiebt sich von links über das Bild, bis Kante und Schatten rechts draußen liegen,
+      // und wird am Ende der Rückblende ebenso nach links weggezogen. Kein Schwarz, keine Deckkraft.
+      const out = -(WIDTH + TRANSITION.edge + TRANSITION.leafShadow);
+      const t = step(0, TRANSITION_SPEC[transition.kind].frames);
+      return transition.kind === 'blatt-zurueck'
+        ? {mode: 'flach', base: 'A', leaf: {scene: 'B', x: lerp(out, 0, t)}}
+        : {mode: 'flach', base: 'B', leaf: {scene: 'A', x: lerp(0, out, t)}};
+    }
     case 'blende-eckig':
     case 'blende-rund': {
       const round = transition.kind === 'blende-rund';
@@ -196,24 +216,46 @@ export interface TransitionSceneInfo {
 /**
  * Prüft die Übergänge einer Szenenliste: nur zwischen zwei gezeichneten Szenen, nie an der ersten Szene und nie an
  * einer Kapitelkarte (ein neuer Teil beginnt mit Karte und hartem Schnitt), höchstens drei je Film und einer je Teil.
+ * Eine Rückblende (blatt-zurueck) endet in ihrem Teil mit blatt-vor; beide zusammen zählen als ein Übergang.
  */
 export function transitionIssues(scenes: readonly TransitionSceneInfo[]): string[] {
   const issues: string[] = [];
   let total = 0;
   let inPart = 0;
+  /** Szene, vor der die laufende Rückblende begann. */
+  let flashback: string | undefined;
+  const unfinished = (id: string) => `Szene ${id}: Die Rückblende endet mit ${FLASHBACK_CLOSE} in ihrem Teil, vor der nächsten Kapitelkarte und vor dem Ende des Films.`;
   scenes.forEach((scene, index) => {
-    if (scene.chapter) inPart = 0;
+    if (scene.chapter) {
+      inPart = 0;
+      if (flashback !== undefined) issues.push(unfinished(flashback));
+      flashback = undefined;
+    }
     if (!scene.transition) return;
     const kind = scene.transition.kind;
-    total += 1;
-    inPart += 1;
+    // Das Ende einer Rückblende zählt nicht eigens: Rückblende und Rückkehr sind ein Übergang.
+    const closes = kind === FLASHBACK_CLOSE;
+    if (!closes) {
+      total += 1;
+      inPart += 1;
+    }
     if (index === 0) issues.push(`Szene ${scene.id}: Die erste Szene hat keinen Übergang davor.`);
     else if (scene.chapter) issues.push(`Szene ${scene.id}: Ein neuer Teil beginnt mit der Kapitelkarte und einem harten Schnitt, nicht mit dem Übergang ${kind}.`);
     else if (!scene.drawn || !scenes[index - 1].drawn) {
       issues.push(`Szene ${scene.id}: Der Übergang ${kind} steht nur zwischen zwei gezeichneten Szenen, nicht an einer Tafel oder Karte.`);
     }
+    if (closes) {
+      if (flashback === undefined) issues.push(`Szene ${scene.id}: ${FLASHBACK_CLOSE} beendet eine Rückblende; davor beginnt keine mit ${FLASHBACK_OPEN}.`);
+      flashback = undefined;
+      return;
+    }
+    if (kind === FLASHBACK_OPEN) {
+      if (flashback !== undefined) issues.push(`Szene ${scene.id}: In einer Rückblende beginnt keine zweite.`);
+      flashback = scene.id;
+    }
     if (inPart === TRANSITIONS_PER_PART + 1) issues.push(`Szene ${scene.id}: Höchstens ${TRANSITIONS_PER_PART} Übergang je Teil. Sonst bleibt es beim harten Schnitt.`);
     if (total === TRANSITIONS_PER_FILM + 1) issues.push(`Szene ${scene.id}: Höchstens ${TRANSITIONS_PER_FILM} Übergänge je Film. Sonst bleibt es beim harten Schnitt.`);
   });
+  if (flashback !== undefined) issues.push(unfinished(flashback));
   return issues;
 }

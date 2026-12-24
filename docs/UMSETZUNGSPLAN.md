@@ -1727,3 +1727,25 @@ Geprüft in einer Linux-Umgebung:
 Die zwölf gescheiterten Tests sind dieselben wie auf dem Stand davor und liegen an der Umgebung.
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner.
+
+### Nachtrag zu Phase 8: Rückblende als Übergang, umgesetzt am 24. Dezember 2026
+
+Die Serien erzählen öfter, wie es früher war. Entschieden am 24. Dezember an einem Musterbogen: Die Rückblende ist ein Übergang ohne Schwarz. Das Frühere schiebt sich als Blatt über das Bild und wird am Ende wieder weggezogen.
+
+- Zwei Arten in der Spalte `uebergang` (`src/shared/explainerTransition.ts`): `blatt-zurueck` an der ersten Szene der Rückblende, `blatt-vor` an der ersten Szene danach, je 30 Bilder auf der Hauskurve, ohne Ziel.
+- `transitionState` gibt im Zustand `flach` ein `leaf` aus (Szene und linke Kante des Blatts). `TransitionPiece` zeichnet das Blatt auf ganzen Bildpunkten mit Papier, Szene, Kante 3 px und hartem Schatten 12 px an der rechten Seite.
+- `transitionIssues`: Jede Rückblende endet in ihrem Teil mit `blatt-vor`; beide zusammen zählen als ein Übergang. `blatt-vor` ohne Rückblende davor und eine Rückblende in der Rückblende sind Fehler.
+- Tests: `tests/unit/explainerTransition.test.ts` (2 neue Fälle), `tests/render/explainer.test.ts` (Streifen aus Kante und Schatten an der gerechneten Stelle über die ganze Höhe, das Frühere links davon, das Heute rechts, am Ende deckt das Blatt das Bild und wird wieder weggezogen).
+
+Geprüft in einer Linux-Umgebung:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 163 bestanden |
+| Python-Tests | 31 bestanden |
+| Unit- und Integrationstests | 1423 bestanden, 1 übersprungen, 12 gescheitert |
+
+Die zwölf gescheiterten Tests sind dieselben wie auf dem Stand davor und liegen an der Umgebung.
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner; die Prüfung fertiger Videos des CI an einem Film mit Rückblende.
