@@ -19,9 +19,10 @@ import {
   type ExplainerFilm,
   type ExplainerOverlay,
   type ExplainerProps,
+  type ExplainerShapeGroup,
   type PlacedScene,
 } from '../shared/explainer';
-import {polylineLength} from '../shared/explainerGeometry';
+import {crispPolyline, partialPolyline, polylineLength} from '../shared/explainerGeometry';
 import {drawStroke, openClip, riseTransform} from '../shared/explainerMotion';
 import {prefixSvgIds, TRANSITION, transitionState, type TransitionState} from '../shared/explainerTransition';
 
@@ -377,6 +378,11 @@ const CRISP = (EDGE % 2) / 2;
 /** Liniendiagramm (regeln.json, liniendiagramm): Teilstrich, Abstände der Bezeichnungen, Quadrat am markierten Punkt. */
 const CHART = {tick: 12, axisGap: 16, label: 36, unitGap: 16, endGap: 16, point: 14} as const;
 
+/** Satz eines Stichworts in seinem Kasten auf einem Blatt aus Formen. */
+const SHAPE_ALIGN = {links: 'flex-start', mitte: 'center', rechts: 'flex-end'} as const;
+/** Platz neben einem Kasten, aus dem ein Stichwort steigt: Der Marker ragt seitlich über sein Wort hinaus. */
+const SHAPE_RISE_SIDE = 24;
+
 const OVERLAY_ANCHOR: Record<ExplainerOverlay['anchor'], string | undefined> = {
   'oben-links': undefined,
   'oben-mitte': 'translateX(-50%)',
@@ -513,6 +519,113 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
           </RisingLine>
         </div>
       );
+    case 'formen': {
+      // Blatt aus Formen (scripts/formen.py des CI): Blätter öffnen sich von oben, mit ihrem Schatten. Jede Gruppe kommt ab
+      // ihrem Bild, wie die Szenendatei es nennt: Sie steht mit dem Blatt, steigt aus ihrem Kasten, ihre Felder wachsen,
+      // ihre Linien werden gezogen oder sie steht hart. Gruppen liegen in ihrer Reihenfolge übereinander, in einer Gruppe
+      // der Text über Linien und Feldern.
+      const shapes = overlay.shapes;
+      if (!shapes) return null;
+      const {width, height} = shapes;
+      const whole: React.CSSProperties = {position: 'absolute', left: 0, top: 0, width, height};
+      const fills = {weiss: colors.sheet, tinte: colors.ink, gruen: colors.marker} as const;
+      const drawGroup = (group: ExplainerShapeGroup, key: number, from: number) => {
+        if (group.enter !== 'steht' && frame < from) return null;
+        const progress = group.enter === 'steht' || group.enter === 'hart' ? 1 : move(from);
+        const marks = group.items.map((item, index) => {
+          if (item.shape === 'linie') {
+            if (group.enter === 'zieht' && progress <= 0) return null;
+            const points = crispPolyline(item.points, item.width);
+            const d = (group.enter === 'zieht' ? partialPolyline(points, progress) : points).map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x} ${y}`).join('');
+            return <path key={index} d={d} fill="none" stroke={colors.ink} strokeWidth={item.width} strokeLinecap={item.cap ? 'square' : undefined} strokeDasharray={item.dash?.join(' ')} />;
+          }
+          if (item.shape === 'feld') {
+            // Außenmaße auf ganzen Bildpunkten, die Kante liegt innen; ein Feld wächst von links oder von unten.
+            const grows = group.enter === 'waechst';
+            const full = {x: Math.round(item.x), y: Math.round(item.y), width: Math.round(item.width), height: Math.round(item.height)};
+            const w = grows && group.from !== 'unten' ? full.width * progress : full.width;
+            const h = grows && group.from === 'unten' ? full.height * progress : full.height;
+            const y = full.y + full.height - h;
+            if (w <= 0 || h <= 0) return null;
+            if (w <= item.edge || h <= item.edge) return <rect key={index} x={full.x} y={y} width={w} height={h} fill={colors.ink} />;
+            return (
+              <rect
+                key={index}
+                x={full.x + item.edge / 2}
+                y={y + item.edge / 2}
+                width={w - item.edge}
+                height={h - item.edge}
+                fill={item.fill ? fills[item.fill] : 'none'}
+                stroke={item.edge ? colors.ink : undefined}
+                strokeWidth={item.edge || undefined}
+                strokeDasharray={item.edge ? item.dash?.join(' ') : undefined}
+              />
+            );
+          }
+          return null;
+        });
+        const texts = group.items.map((item, index) =>
+          item.shape === 'text' ? (
+            <div
+              key={index}
+              style={{
+                position: 'absolute',
+                left: item.x,
+                top: item.y,
+                width: item.width,
+                height: item.height,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: SHAPE_ALIGN[item.align],
+                whiteSpace: 'nowrap',
+                color: item.color === 'weiss' ? colors.sheet : colors.ink,
+                ...(item.font === 'bezeichnung'
+                  ? {fontFamily: fonts.label, fontWeight: 700, fontSize: item.size, lineHeight: 1, letterSpacing: '0.12em', textTransform: 'uppercase' as const}
+                  : {fontFamily: fonts.text, fontSize: item.size, lineHeight: 1.4}),
+              }}
+            >
+              <div>{line(item.text)}</div>
+            </div>
+          ) : null,
+        );
+        const layer = (
+          <>
+            <svg width={width} height={height} style={{position: 'absolute', left: 0, top: 0, overflow: 'visible'}}>
+              {marks}
+            </svg>
+            {texts}
+          </>
+        );
+        if (group.enter === 'steigt' && group.box) {
+          const [, top, , boxHeight] = group.box;
+          return (
+            <div key={key} style={{...whole, clipPath: `inset(${top}px -${SHAPE_RISE_SIDE}px ${height - top - boxHeight}px -${SHAPE_RISE_SIDE}px)`}}>
+              <div style={{...whole, transform: `translateY(${(1 - progress) * boxHeight}px)`}}>{layer}</div>
+            </div>
+          );
+        }
+        return (
+          <div key={key} style={whole}>
+            {layer}
+          </div>
+        );
+      };
+      return (
+        <div style={{...place, width, height}}>
+          {shapes.sheets.map((sheet, s) => {
+            if (frame < sheet.frame) return null;
+            const open = s === 0 ? enter : move(sheet.frame) * (1 - leave);
+            const clip = `inset(${sheet.y}px ${width - sheet.x - sheet.width - SHADOW}px ${height - sheet.y - open * (sheet.height + SHADOW)}px ${sheet.x}px)`;
+            return (
+              <div key={s} style={{...whole, clipPath: clip}}>
+                <div style={{position: 'absolute', boxSizing: 'border-box', left: sheet.x, top: sheet.y, width: sheet.width, height: sheet.height, background: colors.sheet, border: `${EDGE}px solid ${colors.ink}`, boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`}} />
+                {shapes.groups.map((group, g) => (group.sheet === s ? drawGroup(group, g, group.frame ?? sheet.frame) : null))}
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
     case 'tabelle': {
       const table = overlay.table;
       if (!table) return null;

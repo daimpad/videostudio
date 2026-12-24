@@ -42,6 +42,49 @@ export function polylineLength(points: readonly Point[]): number {
   return length;
 }
 
+/** Ein Punkt als Paar, wie ihn die Szenendatei für ein Blatt aus Formen nennt. */
+export type Pair = readonly [number, number];
+
+/** Der Anfang eines Linienzugs bis zum Anteil `progress` seiner Länge: So wird eine Linie gezogen, auch eine gestrichelte. */
+export function partialPolyline(points: readonly Pair[], progress: number): [number, number][] {
+  const whole = points.map(([x, y]): [number, number] => [x, y]);
+  if (progress >= 1 || points.length < 2) return whole;
+  const lengths = points.slice(1).map(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]));
+  let rest = lengths.reduce((sum, length) => sum + length, 0) * Math.max(0, progress);
+  const drawn: [number, number][] = [whole[0]];
+  for (let i = 1; i < points.length; i++) {
+    const length = lengths[i - 1];
+    if (rest >= length && i < points.length - 1) {
+      drawn.push(whole[i]);
+      rest -= length;
+      continue;
+    }
+    const share = length ? Math.min(1, rest / length) : 0;
+    if (share === 0 && drawn.length > 1) break;
+    drawn.push([points[i - 1][0] + (points[i][0] - points[i - 1][0]) * share, points[i - 1][1] + (points[i][1] - points[i - 1][1]) * share]);
+    break;
+  }
+  return drawn;
+}
+
+/**
+ * Ein Linienzug nur aus waagerechten und senkrechten Stücken, so gelegt, dass seine Striche ganze Bildpunkte decken:
+ * quer zur Richtung auf die Lage, in der ein Strich der Breite `width` an Bildpunktgrenzen endet, längs auf ganze
+ * Bildpunkte. Sonst bessert der Kodierer die Zwischentöne an der Kante nach, wenn die Linie längst steht. Ein Linienzug
+ * mit einem schrägen Stück bleibt, wie er ist.
+ */
+export function crispPolyline(points: readonly Pair[], width: number): [number, number][] {
+  const straight = points.every(([x, y], i) => i === 0 || x === points[i - 1][0] || y === points[i - 1][1]);
+  if (!straight) return points.map(([x, y]): [number, number] => [x, y]);
+  const across = (value: number) => Math.round(value - width / 2) + width / 2;
+  return points.map(([x, y], i): [number, number] => {
+    const neighbours = [points[i - 1], points[i + 1]].filter((point): point is Pair => point !== undefined);
+    const vertical = neighbours.some((point) => point[0] === x && point[1] !== y);
+    const horizontal = neighbours.some((point) => point[1] === y && point[0] !== x);
+    return [vertical ? across(x) : Math.round(x), horizontal ? across(y) : Math.round(y)];
+  });
+}
+
 /** Treppe von links unten nach rechts oben: je Stufe ein Anstieg und ein Tritt. */
 export function stairPoints({
   steps,

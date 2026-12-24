@@ -1,6 +1,8 @@
 import {describe, expect, it} from 'vitest';
 import {
   axisTicks,
+  crispPolyline,
+  partialPolyline,
   polygonPath,
   radarPoints,
   radarSpokes,
@@ -87,5 +89,31 @@ describe('Rollenformen', () => {
 
   it('zeichnet den Kreis als zwei Bögen', () => {
     expect(rolePath('kreis', {x: 100, y: 100}, 50)).toBe('M 50 100 A 50 50 0 1 0 150 100 A 50 50 0 1 0 50 100 Z');
+  });
+});
+
+describe('Linien eines Blatts aus Formen', () => {
+  it('zieht einen Linienzug bis zum Anteil seiner Länge, auch über eine Ecke', () => {
+    const haken: [number, number][] = [[0, 0], [30, 40], [30, 90]];
+    expect(partialPolyline(haken, 0)).toEqual([[0, 0], [0, 0]]);
+    expect(partialPolyline(haken, 0.25)).toEqual([[0, 0], [15, 20]]);
+    expect(partialPolyline(haken, 0.5)).toEqual([[0, 0], [30, 40]]);
+    expect(partialPolyline(haken, 0.75)).toEqual([[0, 0], [30, 40], [30, 65]]);
+    expect(partialPolyline(haken, 1)).toEqual(haken);
+    expect(partialPolyline(haken, 1.4)).toEqual(haken);
+  });
+
+  it('legt gerade Linien auf ganze Bildpunkte: 3 px um einen halben versetzt, 2 px auf die Grenze', () => {
+    // Waagerecht bei y 100 mit 3 px deckt 99 bis 102 statt 98,5 bis 101,5; die Enden stehen auf ganzen Bildpunkten.
+    expect(crispPolyline([[40, 100], [100.4, 100]], 3)).toEqual([[40, 100.5], [100, 100.5]]);
+    expect(crispPolyline([[3, 76.5], [328, 76.5]], 3)).toEqual([[3, 76.5], [328, 76.5]]);
+    expect(crispPolyline([[100, 88], [100, 150.5]], 2)).toEqual([[100, 88], [100, 151]]);
+    // Eine Ecke aus zwei geraden Stücken liegt in beiden Richtungen auf ganzen Bildpunkten.
+    expect(crispPolyline([[10, 20], [10, 60], [80, 60]], 3)).toEqual([[10.5, 20], [10.5, 60.5], [80, 60.5]]);
+  });
+
+  it('lässt schräge Linien, wie sie sind', () => {
+    expect(crispPolyline([[36, 119], [44, 127], [58, 109]], 3)).toEqual([[36, 119], [44, 127], [58, 109]]);
+    expect(crispPolyline([[10, 20], [10, 60], [80, 61]], 3)).toEqual([[10, 20], [10, 60], [80, 61]]);
   });
 });
