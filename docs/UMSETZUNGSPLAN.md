@@ -1662,3 +1662,24 @@ Geprüft in einer Linux-Umgebung:
 Die drei gescheiterten Tests sind dieselben wie in den vorigen Nachträgen und liegen an der Umgebung (FFmpeg 6 ohne `-/af`, kein `netstat`).
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner.
+
+### Nachtrag zu Phase 8: Gestaltungsdatei mit den Maßen des Films, umgesetzt am 24. Dezember 2026
+
+`config/design-erklaerfilm.json` nannte Schatten 6 px und ein Sechstel als Freizone (900), der Film zeichnet seit dem 16. Dezember mit Schatten 12 px und dem unteren Fünftel (216 px, 864). Gestaltungsprobe und Bausteinseite zeigten deshalb ein anderes Bild als der Film.
+
+- `form.shadowOffset` 12, `captions.zoneShare` 0,2. Linien waren schon gleich (`rule` 3 wie die Kante, `ruleFine` 2 wie die Linie des Films).
+- Die Komposition `Erklaerfilm` ist unverändert und liest die Datei weiter nicht: Tafeln, Karten und Einblendungen behalten ihre festen Maße. Geändert hat sich nur das Bild von Probe und Bausteinseite.
+- Tests: `tests/unit/explainerDesign.test.ts` (Schatten 12 px, Freizone 864, schlugen vor der Änderung fehl), `tests/render/erklaerfilmBausteine.test.ts` (Schatten 12 px weit, danach Papier). `tests/render/explainer.test.ts` legt den Ordner aus `ERKLAERFILM_STILLS` an, bevor es Bilder dorthin kopiert (drei Tests scheiterten sonst, wenn der Ordner fehlte).
+
+Geprüft in einer Linux-Umgebung:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 160 bestanden |
+| Python-Tests | 31 bestanden |
+| Unit- und Integrationstests | 1406 bestanden, 1 übersprungen, 12 gescheitert |
+
+Die zwölf gescheiterten Tests sind dieselben wie auf dem Stand davor und liegen an der Umgebung (FFmpeg 6 ohne `-/af`, kein `netstat`, keine Python-Umgebung mit Whisper unter `python/.venv`).
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner.

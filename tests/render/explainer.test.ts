@@ -486,7 +486,10 @@ describe('Erklaerfilm mit Tabelle und Balkenbild', () => {
       const still = async (frame: number) => {
         const output = path.join(temp, `tabelle-${frame}.png`);
         await renderStill({composition, serveUrl, output, inputProps, frame});
-        if (process.env.ERKLAERFILM_STILLS) await fs.copyFile(output, path.join(process.env.ERKLAERFILM_STILLS, `tabelle-${frame}.png`));
+        if (process.env.ERKLAERFILM_STILLS) {
+          await fs.mkdir(process.env.ERKLAERFILM_STILLS, {recursive: true});
+          await fs.copyFile(output, path.join(process.env.ERKLAERFILM_STILLS, `tabelle-${frame}.png`));
+        }
         return output;
       };
       const [opening, firstColumn, rising, marked, tableDone, barsGrowing, end] = [
@@ -569,7 +572,10 @@ describe('Erklaerfilm mit gestapeltem Balken und Liniendiagramm', () => {
       for (const frame of at) {
         const output = path.join(temp, `${name}-${frame}.png`);
         await renderStill({composition, serveUrl, output, inputProps, frame});
-        if (process.env.ERKLAERFILM_STILLS) await fs.copyFile(output, path.join(process.env.ERKLAERFILM_STILLS, `${name}-${frame}.png`));
+        if (process.env.ERKLAERFILM_STILLS) {
+          await fs.mkdir(process.env.ERKLAERFILM_STILLS, {recursive: true});
+          await fs.copyFile(output, path.join(process.env.ERKLAERFILM_STILLS, `${name}-${frame}.png`));
+        }
         outputs.push(output);
       }
       return outputs;
