@@ -17,6 +17,19 @@ describe('isTransientBrowserError', () => {
     expect(isTransientBrowserError(new Error('Network error fetching http://127.0.0.1:51234/abc/projects/clip/media/working.mp4.'))).toBe(true);
   });
 
+  it('erkennt die Renderseite, die nicht geladen wurde', () => {
+    // Wortlaut von Remotion (set-props-and-env), aufgetreten am 24. Dezember 2026: Der Browser meldete dazu
+    // net::ERR_SOCKET_NOT_CONNECTED nur in seiner Konsole, die Seite war leer.
+    const message = [
+      'Error while getting compositions: Tried to go to http://localhost:3000/index.html and verify that it is a Remotion project by checking if window.getStaticCompositions is defined.',
+      'However, the function was undefined, which indicates that this is not a valid Remotion project. Please check the URL you passed.',
+      'The page loaded contained the following markup:',
+      '',
+      'Does this look like a foreign page? If so, try to stop this server.',
+    ].join('\n');
+    expect(isTransientBrowserError(new Error(message))).toBe(true);
+  });
+
   it('hält inhaltliche Fehler nicht für vorübergehend', () => {
     expect(isTransientBrowserError(new Error('No composition with the ID "TalkingHead" found.'))).toBe(false);
     expect(isTransientBrowserError(new Error('net::ERR_FILE_NOT_FOUND'))).toBe(false);

@@ -24,9 +24,20 @@ const TRANSIENT_CODES = [
   'ERR_SOCKET_NOT_CONNECTED',
 ];
 
+/**
+ * So meldet Remotion eine Renderseite, die der Browser nicht geladen hat: Die Seite ist da, aber leer, der
+ * Netzwerkfehler steht nur in der Konsole des Browsers. Die Seite kommt immer vom Studio selbst. Ist sie wirklich
+ * kaputt, scheitert auch der letzte Versuch und der Lauf endet mit dieser Meldung.
+ */
+const PAGE_NOT_LOADED = 'checking if window.getStaticCompositions is defined';
+
 export function isTransientBrowserError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
-  return isMediaFetchFailure(error.message) || TRANSIENT_CODES.some((code) => error.message.includes(`net::${code}`));
+  return (
+    isMediaFetchFailure(error.message) ||
+    error.message.includes(PAGE_NOT_LOADED) ||
+    TRANSIENT_CODES.some((code) => error.message.includes(`net::${code}`))
+  );
 }
 
 const firstLine = (text: string) => text.split('\n')[0].trim();
