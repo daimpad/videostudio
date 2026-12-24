@@ -723,6 +723,48 @@ describe('parseSceneFile mit gestapeltem Balken und Liniendiagramm', () => {
   });
 });
 
+describe('parseSceneFile mit Begriffs-, Zitat- und Zahlkarte', () => {
+  // So rechnet build-kamera des CI (scripts/formen.py) die drei Karten: Begriff und Zahl stehen ohne Fläche auf dem Papier
+  // (`plain`), jede Zeile steigt ab ihrem Bild; das Zitat steht auf einem Blatt. Titel und Zahl in Zilla Slab (`titel`).
+  const term = {"x": 120, "y": 264, "anchor": "oben-links", "id": "karte", "kind": "formen", "frame": 0, "shapes": {"name": "begriffskarte", "width": 746, "height": 433, "sheets": [{"x": 0, "y": 0, "width": 746, "height": 433, "frame": 0, "plain": true}], "groups": [{"sheet": 0, "enter": "steigt", "frame": 0, "box": [0, 0, 144, 42], "items": [{"shape": "text", "x": 0, "y": 0, "width": 144, "height": 42, "text": "Begriff", "font": "bezeichnung", "size": 28, "align": "links"}]}, {"sheet": 0, "enter": "steigt", "frame": 34, "box": [0, 62, 746, 138], "items": [{"shape": "text", "x": 0, "y": 62, "width": 746, "height": 138, "text": "*Offene* Daten", "font": "titel", "size": 128, "align": "links"}]}, {"sheet": 0, "enter": "zieht", "frame": 34, "items": [{"shape": "linie", "points": [[0, 233.5], [720, 233.5]], "width": 3}]}, {"sheet": 0, "enter": "steigt", "frame": 73, "box": [0, 267, 709, 73], "items": [{"shape": "text", "x": 0, "y": 267, "width": 709, "height": 73, "text": "Daten, die alle nutzen dürfen", "font": "text", "size": 52, "align": "links"}]}, {"sheet": 0, "enter": "steigt", "frame": 94, "box": [0, 360, 366, 73], "items": [{"shape": "text", "x": 0, "y": 360, "width": 366, "height": 73, "text": "frei zugänglich", "font": "text", "size": 52, "align": "links"}]}]}, "markerFrame": 58} as ExplainerOverlay;
+  const quote = {"x": 120, "y": 278, "anchor": "oben-links", "id": "karte", "kind": "formen", "frame": 0, "shapes": {"name": "zitatkarte", "width": 1156, "height": 403, "sheets": [{"x": 0, "y": 0, "width": 1156, "height": 403, "frame": 0}], "groups": [{"sheet": 0, "enter": "steigt", "frame": 34, "box": [67, 59, 795, 92], "items": [{"shape": "text", "x": 67, "y": 59, "width": 795, "height": 92, "text": "Daten sind dann offen,", "font": "titel", "size": 80, "align": "links"}]}, {"sheet": 0, "enter": "steigt", "frame": 64, "box": [67, 159, 1014, 92], "items": [{"shape": "text", "x": 67, "y": 159, "width": 1014, "height": 92, "text": "wenn *alle* sie nutzen können.", "font": "titel", "size": 80, "align": "links"}]}, {"sheet": 0, "enter": "zieht", "frame": 103, "items": [{"shape": "linie", "points": [[67, 288.5], [307, 288.5]], "width": 3}]}, {"sheet": 0, "enter": "steigt", "frame": 103, "box": [67, 310, 349, 42], "items": [{"shape": "text", "x": 67, "y": 310, "width": 349, "height": 42, "text": "Satzung der Stadt", "font": "bezeichnung", "size": 28, "align": "links"}]}]}, "markerFrame": 88} as ExplainerOverlay;
+  const figure = {"x": 120, "y": 286, "anchor": "oben-links", "id": "karte", "kind": "formen", "frame": 0, "shapes": {"name": "zahlkarte", "width": 641, "height": 387, "sheets": [{"x": 0, "y": 0, "width": 641, "height": 387, "frame": 0, "plain": true}], "groups": [{"sheet": 0, "enter": "steigt", "frame": 0, "box": [0, 0, 308, 42], "items": [{"shape": "text", "x": 0, "y": 0, "width": 308, "height": 42, "text": "Anträge im Jahr", "font": "bezeichnung", "size": 28, "align": "links"}]}, {"sheet": 0, "enter": "steigt", "frame": 34, "box": [0, 50, 354, 240], "items": [{"shape": "text", "x": 0, "y": 50, "width": 354, "height": 240, "text": "312", "font": "titel", "size": 240, "align": "links"}]}, {"sheet": 0, "enter": "steigt", "frame": 64, "box": [0, 314, 641, 73], "items": [{"shape": "text", "x": 0, "y": 314, "width": 641, "height": 73, "text": "davon *84 Prozent* im Netz", "font": "text", "size": 52, "align": "links"}]}]}, "markerFrame": 88} as ExplainerOverlay;
+  const parse = (overlay: unknown, frames = 151, name = 'karte.szene.json') => parseSceneFile({...sceneFile(frames), overlays: [overlay]}, name);
+  type Shapes = NonNullable<ExplainerOverlay['shapes']>;
+  const withGroup = (overlay: ExplainerOverlay, index: number, change: Partial<Shapes['groups'][number]>) => ({
+    ...overlay,
+    shapes: {...overlay.shapes!, groups: overlay.shapes!.groups.map((group, i) => (i === index ? {...group, ...change} : group))},
+  });
+  const withItem = (overlay: ExplainerOverlay, index: number, change: Record<string, unknown>) =>
+    withGroup(overlay, index, {items: [{...overlay.shapes!.groups[index].items[0], ...change}] as Shapes['groups'][number]['items']});
+
+  it('nimmt die drei Karten an: Schrift titel bis 240 px, Blatt ohne Fläche, Marker ab dem Bild der Szene', () => {
+    expect(parse(term).overlays?.[0].shapes?.sheets[0].plain).toBe(true);
+    expect(parse(quote).overlays?.[0].shapes?.sheets[0].plain).toBeUndefined();
+    expect(parse(figure).overlays?.[0].shapes?.groups[1].items[0]).toMatchObject({font: 'titel', size: 240, text: '312'});
+    expect(overlayMarkerStart(term)).toBe(58);
+    expect(overlayMarkerStart(quote)).toBe(88);
+    expect(overlayMarkerStart(figure)).toBe(88);
+    expect(overlayLastStart(term)).toBe(94);
+    expect(overlayLastStart(quote)).toBe(103);
+  });
+
+  it('lässt auf einem Blatt ohne Fläche keine Gruppe mit dem Blatt stehen: nichts deckt sie auf', () => {
+    expect(() => parse(withGroup(term, 0, {enter: 'steht', frame: undefined, box: undefined}))).toThrow(/Einblendung karte.*Gruppe 0 steht mit ihrem Blatt.*ohne Fläche/);
+    expect(parse(withGroup(quote, 0, {enter: 'steht', frame: undefined, box: undefined})).overlays).toHaveLength(1);
+  });
+
+  it('hält Schrift und Größe bei dem, was der Film setzt', () => {
+    expect(() => parse(withItem(figure, 1, {size: 241}))).toThrow(/karte\.szene\.json/);
+    expect(() => parse(withItem(figure, 1, {font: 'serif'}))).toThrow(/karte\.szene\.json/);
+    expect(() => parse({...term, shapes: {...term.shapes!, sheets: [{...term.shapes!.sheets[0], plain: false}]}})).toThrow(/karte\.szene\.json/);
+  });
+
+  it('weist eine Karte ab, deren letzte Zeile nach dem Ende der Szene käme', () => {
+    expect(() => parse(term, 90)).toThrow(/Einblendung karte.*Bild 94.*90 Bilder/);
+  });
+});
+
 describe('parseSceneFile mit einem Blatt aus Formen', () => {
   // So rechnet build-kamera des CI (scripts/formen.py) einen Zeitstrahl, dessen zweite und dritte Station mit ihrem
   // Stichwort kommen, und eine Prüfliste mit einem Haken im grünen Feld: Blätter und Gruppen aus Linie, Feld und Text,

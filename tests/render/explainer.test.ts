@@ -713,6 +713,115 @@ describe('Erklaerfilm mit gestapeltem Balken und Liniendiagramm', () => {
   });
 });
 
+describe('Erklaerfilm mit Begriffs-, Zitat- und Zahlkarte', () => {
+  const isSignal = (p: {r: number; g: number; b: number}) => p.g > 200 && p.r < 90 && p.b > 110 && p.b < 210;
+  const isSheet = (p: {r: number; g: number; b: number}) => p.r > 245 && p.g > 245 && p.b > 245;
+  const paper = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"><rect width="1920" height="1080" fill="#FFFEE5"/></svg>';
+  // Wie build-kamera des CI sie rechnet (scripts/formen.py), jede ab Bild 0 ihrer Szene, links an der Satzkante und in der
+  // Höhe mittig. Hier stehen sie nacheinander in einer Szene: Begriffskarte ab Bild 0 (geht ab 115), Zitatkarte ab 135
+  // (geht ab 260), Zahlkarte ab 280.
+  type Card = {frame: number; markerFrame?: number; leaveFrame?: number; shapes: {sheets: {frame: number}[]; groups: {frame?: number}[]}};
+  const later = <T extends Card>(card: T, by: number, id: string, leaveFrame?: number): T => ({
+    ...card,
+    id,
+    frame: card.frame + by,
+    ...(card.markerFrame === undefined ? {} : {markerFrame: card.markerFrame + by}),
+    ...(leaveFrame === undefined ? {} : {leaveFrame}),
+    shapes: {
+      ...card.shapes,
+      sheets: card.shapes.sheets.map((sheet) => ({...sheet, frame: sheet.frame + by})),
+      groups: card.shapes.groups.map((group) => (group.frame === undefined ? group : {...group, frame: group.frame + by})),
+    },
+  });
+  const term = {"x": 120, "y": 264, "anchor": "oben-links", "id": "karte", "kind": "formen", "frame": 0, "shapes": {"name": "begriffskarte", "width": 746, "height": 433, "sheets": [{"x": 0, "y": 0, "width": 746, "height": 433, "frame": 0, "plain": true}], "groups": [{"sheet": 0, "enter": "steigt", "frame": 0, "box": [0, 0, 144, 42], "items": [{"shape": "text", "x": 0, "y": 0, "width": 144, "height": 42, "text": "Begriff", "font": "bezeichnung", "size": 28, "align": "links"}]}, {"sheet": 0, "enter": "steigt", "frame": 34, "box": [0, 62, 746, 138], "items": [{"shape": "text", "x": 0, "y": 62, "width": 746, "height": 138, "text": "*Offene* Daten", "font": "titel", "size": 128, "align": "links"}]}, {"sheet": 0, "enter": "zieht", "frame": 34, "items": [{"shape": "linie", "points": [[0, 233.5], [720, 233.5]], "width": 3}]}, {"sheet": 0, "enter": "steigt", "frame": 73, "box": [0, 267, 709, 73], "items": [{"shape": "text", "x": 0, "y": 267, "width": 709, "height": 73, "text": "Daten, die alle nutzen dürfen", "font": "text", "size": 52, "align": "links"}]}, {"sheet": 0, "enter": "steigt", "frame": 94, "box": [0, 360, 366, 73], "items": [{"shape": "text", "x": 0, "y": 360, "width": 366, "height": 73, "text": "frei zugänglich", "font": "text", "size": 52, "align": "links"}]}]}, "markerFrame": 58};
+  const quote = {"x": 120, "y": 278, "anchor": "oben-links", "id": "karte", "kind": "formen", "frame": 0, "shapes": {"name": "zitatkarte", "width": 1156, "height": 403, "sheets": [{"x": 0, "y": 0, "width": 1156, "height": 403, "frame": 0}], "groups": [{"sheet": 0, "enter": "steigt", "frame": 34, "box": [67, 59, 795, 92], "items": [{"shape": "text", "x": 67, "y": 59, "width": 795, "height": 92, "text": "Daten sind dann offen,", "font": "titel", "size": 80, "align": "links"}]}, {"sheet": 0, "enter": "steigt", "frame": 64, "box": [67, 159, 1014, 92], "items": [{"shape": "text", "x": 67, "y": 159, "width": 1014, "height": 92, "text": "wenn *alle* sie nutzen können.", "font": "titel", "size": 80, "align": "links"}]}, {"sheet": 0, "enter": "zieht", "frame": 103, "items": [{"shape": "linie", "points": [[67, 288.5], [307, 288.5]], "width": 3}]}, {"sheet": 0, "enter": "steigt", "frame": 103, "box": [67, 310, 349, 42], "items": [{"shape": "text", "x": 67, "y": 310, "width": 349, "height": 42, "text": "Satzung der Stadt", "font": "bezeichnung", "size": 28, "align": "links"}]}]}, "markerFrame": 88};
+  const figure = {"x": 120, "y": 286, "anchor": "oben-links", "id": "karte", "kind": "formen", "frame": 0, "shapes": {"name": "zahlkarte", "width": 641, "height": 387, "sheets": [{"x": 0, "y": 0, "width": 641, "height": 387, "frame": 0, "plain": true}], "groups": [{"sheet": 0, "enter": "steigt", "frame": 0, "box": [0, 0, 308, 42], "items": [{"shape": "text", "x": 0, "y": 0, "width": 308, "height": 42, "text": "Anträge im Jahr", "font": "bezeichnung", "size": 28, "align": "links"}]}, {"sheet": 0, "enter": "steigt", "frame": 34, "box": [0, 50, 354, 240], "items": [{"shape": "text", "x": 0, "y": 50, "width": 354, "height": 240, "text": "312", "font": "titel", "size": 240, "align": "links"}]}, {"sheet": 0, "enter": "steigt", "frame": 64, "box": [0, 314, 641, 73], "items": [{"shape": "text", "x": 0, "y": 314, "width": 641, "height": 73, "text": "davon *84 Prozent* im Netz", "font": "text", "size": 52, "align": "links"}]}]}, "markerFrame": 88};
+  const overlays = [later(term, 0, 'begriff', 115), later(quote, 135, 'zitat', 260), later(figure, 280, 'zahl')];
+
+  it('lässt Begriff und Zahl ohne Blatt Zeile für Zeile steigen, zieht die Linie und öffnet das Blatt des Zitats', async () => {
+    const file = path.join(temp, 'karten', 'karten.szene.json');
+    await fs.mkdir(path.dirname(file), {recursive: true});
+    await fs.writeFile(file, JSON.stringify({scene: 'karten', fps: 30, width: 1920, height: 1080, frames: Array.from({length: 400}, () => paper), sounds: [], overlays}), 'utf8');
+    const media = await startMediaServer(temp);
+    try {
+      const filmProps = buildExplainerProps(
+        'Probe',
+        [{id: '1', section: 'Karten', durationSec: 400 / 30, picture: '', animation: '', content: '', text: '', sceneFile: 'karten.szene.json'}],
+        DEFAULT_EXPLAINER_DESIGN,
+        30,
+        new Map([['karten.szene.json', {src: media.fileUrl(file), frames: 400}]]),
+      );
+      const inputProps = filmProps as unknown as Record<string, unknown>;
+      const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
+      const still = async (frame: number) => {
+        const output = path.join(temp, `karten-${frame}.png`);
+        await renderStill({composition, serveUrl, output, inputProps, frame});
+        if (process.env.ERKLAERFILM_STILLS) {
+          await fs.mkdir(process.env.ERKLAERFILM_STILLS, {recursive: true});
+          await fs.copyFile(output, path.join(process.env.ERKLAERFILM_STILLS, `karten-${frame}.png`));
+        }
+        return output;
+      };
+      const dark = async (output: string, region: {x: number; y: number; width: number; height: number}) => (await readRegion(output, region)).filter(isDark).length;
+      const green = async (output: string, region = {x: 0, y: 0, width: 1920, height: 860}) => (await readRegion(output, region)).filter(isSignal).length;
+      const white = async (output: string, region: {x: number; y: number; width: number; height: number}) => (await readRegion(output, region)).filter(isSheet).length;
+      const all = {x: 100, y: 240, width: 1300, height: 500};
+      const [label, drawing, term0, gone, sheet, quoted, number0, number1] = [await still(20), await still(37), await still(110), await still(132), await still(152), await still(255), await still(302), await still(399)];
+      // Begriffskarte ohne Blatt: Die Bezeichnung ist mit dem Schnitt gestiegen, der Begriff kommt erst ab Bild 34. Nirgends
+      // liegt eine weiße Fläche, die Karte steht auf dem Papier.
+      expect(await dark(label, {x: 120, y: 264, width: 160, height: 42})).toBeGreaterThan(500);
+      expect(await dark(label, {x: 120, y: 320, width: 1200, height: 400})).toBe(0);
+      expect(await white(label, all)).toBe(0);
+      // Ab Bild 34 steigt der Begriff aus seiner Zeile, in derselben Bewegung wird die Linie darunter von links gezogen:
+      // 3 px auf ganzen Bildpunkten (y 496 bis 498), nach drei Bildern erst der Anfang. Die Zeilen fehlen noch.
+      expect(isDark(average(await readRegion(drawing, {x: 122, y: 496, width: 40, height: 3})))).toBe(true);
+      expect(await dark(drawing, {x: 500, y: 490, width: 400, height: 14})).toBe(0);
+      expect(await dark(drawing, {x: 120, y: 326, width: 760, height: 138})).toBeGreaterThan(3000);
+      expect(await dark(drawing, {x: 120, y: 520, width: 900, height: 190})).toBe(0);
+      // Alles steht: Begriff in Zilla Slab 128 px, Linie 720 px lang, beide Zeilen; der Marker am Begriff ist die eine
+      // grüne Stelle.
+      expect(isDark(average(await readRegion(term0, {x: 122, y: 496, width: 716, height: 3})))).toBe(true);
+      expect(await dark(term0, {x: 120, y: 490, width: 720, height: 5})).toBe(0);
+      expect(await dark(term0, {x: 120, y: 326, width: 760, height: 138})).toBeGreaterThan(20000);
+      expect(await dark(term0, {x: 120, y: 531, width: 709, height: 73})).toBeGreaterThan(4000);
+      expect(await dark(term0, {x: 120, y: 624, width: 366, height: 73})).toBeGreaterThan(2500);
+      expect(await green(term0, {x: 120, y: 326, width: 760, height: 138})).toBeGreaterThan(15000);
+      expect(await green(term0)).toBe(await green(term0, {x: 120, y: 326, width: 760, height: 138}));
+      expect(await white(term0, all)).toBe(0);
+      // Die Karte geht ab Bild 115, wie eine Einblendung geht; danach ist das Papier leer.
+      expect(await dark(gone, all)).toBe(0);
+      expect(await green(gone)).toBe(0);
+      // Zitatkarte: Das Blatt (1156 x 403 an 120, 278) hat sich von oben geöffnet, mit Kante und hartem Schatten rechts und
+      // unten; das Zitat steigt erst ab Bild 169.
+      expect(await white(sheet, {x: 130, y: 290, width: 1130, height: 380})).toBe(1130 * 380);
+      expect(isDark(average(await readRegion(sheet, {x: 130, y: 278, width: 1100, height: 3})))).toBe(true);
+      expect(isDark(average(await readRegion(sheet, {x: 1277, y: 300, width: 10, height: 370})))).toBe(true);
+      expect(isDark(average(await readRegion(sheet, {x: 140, y: 682, width: 1100, height: 10})))).toBe(true);
+      expect(await dark(sheet, {x: 187, y: 337, width: 1020, height: 300})).toBe(0);
+      // Beide Zeilen in Zilla Slab 80 px, die kurze Linie (240 px, y 565 bis 567) und die Herkunft stehen; der Marker liegt
+      // an einem Wort der zweiten Zeile.
+      expect(await dark(quoted, {x: 187, y: 337, width: 795, height: 92})).toBeGreaterThan(12000);
+      expect(await dark(quoted, {x: 187, y: 437, width: 1014, height: 92})).toBeGreaterThan(15000);
+      expect(isDark(average(await readRegion(quoted, {x: 189, y: 565, width: 236, height: 3})))).toBe(true);
+      expect(await dark(quoted, {x: 430, y: 560, width: 300, height: 12})).toBe(0);
+      expect(await dark(quoted, {x: 187, y: 588, width: 349, height: 42})).toBeGreaterThan(1200);
+      expect(await green(quoted, {x: 187, y: 437, width: 1014, height: 92})).toBeGreaterThan(3000);
+      expect(await green(quoted)).toBe(await green(quoted, {x: 187, y: 437, width: 1014, height: 92}));
+      // Zahlkarte ohne Blatt: erst die Bezeichnung, die Zahl kommt ab Bild 314 mit ihrem Wert in Zilla Slab 240 px, die
+      // Zeile darunter ab Bild 344 mit dem Marker.
+      expect(await dark(number0, {x: 120, y: 286, width: 308, height: 42})).toBeGreaterThan(1200);
+      expect(await dark(number0, {x: 120, y: 336, width: 400, height: 340})).toBe(0);
+      expect(await dark(number1, {x: 120, y: 336, width: 354, height: 240})).toBeGreaterThan(18000);
+      expect(await dark(number1, {x: 120, y: 600, width: 641, height: 73})).toBeGreaterThan(4000);
+      expect(await green(number1, {x: 120, y: 600, width: 641, height: 73})).toBeGreaterThan(8000);
+      expect(await green(number1)).toBe(await green(number1, {x: 120, y: 600, width: 641, height: 73}));
+      expect(await white(number1, all)).toBe(0);
+    } finally {
+      await media.close();
+    }
+  });
+});
+
 describe('Erklaerfilm mit einem Blatt aus Formen', () => {
   const isSignal = (p: {r: number; g: number; b: number}) => p.g > 200 && p.r < 90 && p.b > 110 && p.b < 210;
   const isSheet = (p: {r: number; g: number; b: number}) => p.r > 245 && p.g > 245 && p.b > 245;

@@ -581,7 +581,9 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
                 color: item.color === 'weiss' ? colors.sheet : colors.ink,
                 ...(item.font === 'bezeichnung'
                   ? {fontFamily: fonts.label, fontWeight: 700, fontSize: item.size, lineHeight: 1, letterSpacing: '0.12em', textTransform: 'uppercase' as const}
-                  : {fontFamily: fonts.text, fontSize: item.size, lineHeight: 1.4}),
+                  : item.font === 'titel'
+                    ? {fontFamily: fonts.display, fontWeight: 700, fontSize: item.size, lineHeight: 1}
+                    : {fontFamily: fonts.text, fontSize: item.size, lineHeight: 1.4}),
               }}
             >
               <div>{line(item.text)}</div>
@@ -614,11 +616,15 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
         <div style={{...place, width, height}}>
           {shapes.sheets.map((sheet, s) => {
             if (frame < sheet.frame) return null;
-            const open = s === 0 ? enter : move(sheet.frame) * (1 - leave);
+            // Ein Blatt ohne Fläche (Begriffs- und Zahlkarte) öffnet sich nicht: Jede Gruppe kommt in ihrer eigenen Bewegung.
+            // Beim Gehen schließt es sich wie jedes Blatt.
+            const open = sheet.plain ? 1 - leave : s === 0 ? enter : move(sheet.frame) * (1 - leave);
             const clip = `inset(${sheet.y}px ${width - sheet.x - sheet.width - SHADOW}px ${height - sheet.y - open * (sheet.height + SHADOW)}px ${sheet.x}px)`;
             return (
               <div key={s} style={{...whole, clipPath: clip}}>
-                <div style={{position: 'absolute', boxSizing: 'border-box', left: sheet.x, top: sheet.y, width: sheet.width, height: sheet.height, background: colors.sheet, border: `${EDGE}px solid ${colors.ink}`, boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`}} />
+                {sheet.plain ? null : (
+                  <div style={{position: 'absolute', boxSizing: 'border-box', left: sheet.x, top: sheet.y, width: sheet.width, height: sheet.height, background: colors.sheet, border: `${EDGE}px solid ${colors.ink}`, boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`}} />
+                )}
                 {shapes.groups.map((group, g) => (group.sheet === s ? drawGroup(group, g, group.frame ?? sheet.frame) : null))}
               </div>
             );
