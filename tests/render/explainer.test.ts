@@ -36,6 +36,19 @@ afterAll(async () => {
   await fs.rm(temp, {recursive: true, force: true});
 });
 
+/** Kontrollbilder eines Films als PNG, in der Reihenfolge der Bilder. */
+const stills = async (cardProps: ExplainerProps, frames: number[]) => {
+  const inputProps = cardProps as unknown as Record<string, unknown>;
+  const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
+  const files: string[] = [];
+  for (const frame of frames) {
+    const file = path.join(temp, `rahmen-${cardProps.scenes[0].id}-${frame}.png`);
+    await renderStill({composition, serveUrl, output: file, inputProps, frame});
+    files.push(file);
+  }
+  return files;
+};
+
 describe('Komposition Erklaerfilm', () => {
   it('hat 1920 x 1080 bei 30 fps und die Länge der Szenen', async () => {
     const inputProps = props as unknown as Record<string, unknown>;
@@ -310,6 +323,34 @@ describe('Erklaerfilm mit Einblendungen', () => {
       expect(isDark(average(await readRegion(end, {x: 918, y: 204, width: 10, height: 88})))).toBe(true);
       expect(isDark(average(await readRegion(growing, {x: 918, y: 204, width: 10, height: 88})))).toBe(true);
       expect((await readRegion(opening, {x: 912, y: 200, width: 96, height: 96})).filter(isDark).length).toBe(0);
+    } finally {
+      await media.close();
+    }
+  });
+
+  it('schließt eine Einblendung ab ihrem Bild wieder, wie sie kam, und lässt die anderen stehen', async () => {
+    const file = path.join(temp, 'einblendung', 'geht.szene.json');
+    await fs.mkdir(path.dirname(file), {recursive: true});
+    // Die Karte steht samt Marker ab Bild 54 und geht ab Bild 60, ab Bild 75 ist ihr Platz frei.
+    const leaving = overlays.map((overlay) => (overlay.id === 'pegel' ? {...overlay, leaveFrame: 60} : overlay));
+    await fs.writeFile(file, JSON.stringify({scene: 'geht', fps: 30, width: 1920, height: 1080, frames: Array.from({length: 120}, () => paper), sounds: [], overlays: leaving}), 'utf8');
+    const media = await startMediaServer(temp);
+    try {
+      const filmProps = buildExplainerProps(
+        'Probe',
+        [{id: '1', section: 'Pegel', durationSec: 4, picture: '', animation: '', content: '', text: '', sceneFile: 'geht.szene.json'}],
+        DEFAULT_EXPLAINER_DESIGN,
+        30,
+        new Map([['geht.szene.json', {src: media.fileUrl(file), frames: 120}]]),
+      );
+      const [standing, closing, gone] = await stills(filmProps, [60, 64, 75]);
+      const card = {x: 1100, y: 120, width: 400, height: 200};
+      expect(isSheet(average(await readRegion(standing, {x: 1110, y: 200, width: 40, height: 10})))).toBe(true);
+      // Das Blatt schließt sich von unten nach oben: Die Oberkante steht noch, die Mitte ist schon Papier.
+      expect(isDark(average(await readRegion(closing, {x: 1110, y: 120, width: 200, height: 2})))).toBe(true);
+      expect(isSheet(average(await readRegion(closing, {x: 1110, y: 200, width: 40, height: 10})))).toBe(false);
+      expect((await readRegion(gone, card)).filter((p) => isDark(p) || isSheet(p) || isSignal(p)).length).toBe(0);
+      expect((await readRegion(gone, {x: 120, y: 120, width: 300, height: 52})).filter(isDark).length).toBeGreaterThan(400);
     } finally {
       await media.close();
     }
@@ -711,17 +752,6 @@ describe('Erklaerfilm mit Rahmenkarten', () => {
     Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 100"><rect width="300" height="100" fill="#000"/><rect x="320" y="60" width="40" height="40" fill="#00FF9C"/></svg>').toString('base64');
   const card = (id: string, durationSec: number, frameCard: NonNullable<ExplainerProps['scenes'][number]['frameCard']>) =>
     ({id, section: 'Rahmen', durationSec, picture: '', animation: '', content: '', text: '', frameCard});
-  const stills = async (cardProps: ExplainerProps, frames: number[]) => {
-    const inputProps = cardProps as unknown as Record<string, unknown>;
-    const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
-    const files: string[] = [];
-    for (const frame of frames) {
-      const file = path.join(temp, `rahmen-${cardProps.scenes[0].id}-${frame}.png`);
-      await renderStill({composition, serveUrl, output: file, inputProps, frame});
-      files.push(file);
-    }
-    return files;
-  };
   const free = async (file: string) => {
     // Kein Untertitel in der Freizone, keine Linie des Fortschritts bei y 820.
     expect((await readRegion(file, {x: 120, y: 890, width: 1680, height: 160})).filter(isDark).length).toBe(0);
@@ -745,16 +775,16 @@ describe('Erklaerfilm mit Rahmenkarten', () => {
   it('öffnet das Blatt der Zusammenfassung von oben, so breit wie seine Punkte, mit hartem Schatten und drei Zahlquadraten', async () => {
     const cardProps = buildExplainerProps('Probe', [card('Z', 4, {kind: 'zusammenfassung', lines: ['Ufer vermessen', 'Pfeiler setzen', 'Geländer prüfen']})]);
     const [early, end] = await stills(cardProps, [2, 119]);
-    // Drei Zeilen zu 48 px mit 24 px Abstand und 48 px Rand: Das Blatt reicht etwa von y 333 bis 627, mittig über den Untertiteln.
+    // Drei Zeilen zu 80 px mit 40 px Abstand und 48 px Rand: Das Blatt reicht etwa von y 269 bis 691, mittig über den Untertiteln.
     // Am Anfang ist es oben offen und unten noch Papier.
-    expect(isSheet(average(await readRegion(early, {x: 300, y: 345, width: 40, height: 10})))).toBe(true);
-    expect(isSheet(average(await readRegion(early, {x: 300, y: 605, width: 40, height: 10})))).toBe(false);
-    expect(isSheet(average(await readRegion(end, {x: 300, y: 605, width: 40, height: 10})))).toBe(true);
+    expect(isSheet(average(await readRegion(early, {x: 300, y: 280, width: 40, height: 10})))).toBe(true);
+    expect(isSheet(average(await readRegion(early, {x: 300, y: 670, width: 40, height: 10})))).toBe(false);
+    expect(isSheet(average(await readRegion(end, {x: 300, y: 670, width: 40, height: 10})))).toBe(true);
     // Harter Schatten unter dem Blatt, rechts davon Papier: Das Blatt ist nicht breiter als seine Punkte.
-    expect(isDark(average(await readRegion(end, {x: 300, y: 630, width: 40, height: 6})))).toBe(true);
+    expect(isDark(average(await readRegion(end, {x: 300, y: 694, width: 40, height: 6})))).toBe(true);
     expect(isSheet(average(await readRegion(end, {x: 1200, y: 480, width: 40, height: 10})))).toBe(false);
-    // Drei Zahlquadrate zu 48 × 48 px, weiß auf Schwarz.
-    expect((await readRegion(end, {x: 171, y: 345, width: 48, height: 270})).filter(isDark).length).toBeGreaterThan(5500);
+    // Drei Zahlquadrate zu 80 × 80 px, weiß auf Schwarz.
+    expect((await readRegion(end, {x: 171, y: 310, width: 80, height: 340})).filter(isDark).length).toBeGreaterThan(15000);
     await free(end);
   });
 

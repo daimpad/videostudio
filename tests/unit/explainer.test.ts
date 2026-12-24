@@ -395,6 +395,20 @@ describe('parseSceneFile mit Einblendungen', () => {
     expect(() => parseSceneFile({...sceneFile(150), overlays: [overlays[0], {...overlays[1], id: 'ort'}]}, 'c.szene.json')).toThrow(/Einblendung ort.*zweimal/);
   });
 
+  it('lässt eine Einblendung wieder gehen, frühestens wenn sie samt Marker steht', () => {
+    const card = overlays[2]; // erscheint ab Bild 48, ihr Marker wächst ab Bild 72 und steht ab Bild 87
+    const leaving = (leaveFrame: number, count = 150) => () => parseSceneFile({...sceneFile(count), overlays: [{...card, leaveFrame}]}, 'geht.szene.json');
+    expect(leaving(87)().overlays?.[0].leaveFrame).toBe(87);
+    expect(leaving(86)).toThrow(/geht\.szene\.json.*Einblendung pegel.*geht ab Bild 86.*steht erst ab Bild 87/);
+    expect(() => parseSceneFile({...sceneFile(150), overlays: [{...overlays[0], leaveFrame: overlays[0].frame + 14}]}, 'a.szene.json')).toThrow(/Einblendung ort.*geht/);
+  });
+
+  it('weist eine Einblendung ab, die am Ende der Szene noch dabei ist zu gehen', () => {
+    const card = {...overlays[2], leaveFrame: 100};
+    expect(() => parseSceneFile({...sceneFile(115), overlays: [card]}, 'a.szene.json')).not.toThrow();
+    expect(() => parseSceneFile({...sceneFile(114), overlays: [card]}, 'b.szene.json')).toThrow(/Einblendung pegel.*Bild 115.*114 Bilder/);
+  });
+
   it('kennt keine anderen Arten und Felder', () => {
     expect(() => parseSceneFile({...sceneFile(150), overlays: [{...overlays[0], kind: 'label'}]}, 'a.szene.json')).toThrow(/a\.szene\.json/);
     expect(() => parseSceneFile({...sceneFile(150), overlays: [{...overlays[0], color: '#00FF9C'}]}, 'b.szene.json')).toThrow(/b\.szene\.json/);
