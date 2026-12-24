@@ -76,14 +76,16 @@ describe('Bausteinseite des Erklärfilms', () => {
     expect(isSignal(dot)).toBe(false);
   });
 
-  it('zeigt das weiße Blatt mit hartem Schatten von 6 px', async () => {
+  it('zeigt das weiße Blatt mit hartem Schatten von 12 px', async () => {
     const b = L.blatt;
     const inside = average(await readRegion(stills.aufgebaut, {x: b.x + b.width - 60, y: b.y + b.height - 40, width: 30, height: 20}));
     expect(isWhite(inside)).toBe(true);
-    // Schatten: rechts neben dem Blatt um 3 px versetzt, unterhalb der oberen Schattenkante.
+    // Schatten: rechts neben dem Blatt, unterhalb der oberen Schattenkante, bis 12 px weit.
     const shadow = average(await readRegion(stills.aufgebaut, {x: b.x + b.width + 1, y: b.y + 40, width: 3, height: 40}));
     expect(isInk(shadow)).toBe(true);
-    const beyond = average(await readRegion(stills.aufgebaut, {x: b.x + b.width + 12, y: b.y + 40, width: 6, height: 40}));
+    const far = average(await readRegion(stills.aufgebaut, {x: b.x + b.width + 7, y: b.y + 40, width: 4, height: 40}));
+    expect(isInk(far)).toBe(true);
+    const beyond = average(await readRegion(stills.aufgebaut, {x: b.x + b.width + 16, y: b.y + 40, width: 6, height: 40}));
     expect(isInk(beyond)).toBe(false);
   });
 

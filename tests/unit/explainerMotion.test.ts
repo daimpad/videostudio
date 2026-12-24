@@ -65,8 +65,8 @@ describe('Bewegungsregel im Schema der Gestaltung', () => {
       labelWeight: 700,
       labelTracking: 0.12,
     },
-    form: {radius: 0, rule: 3, ruleDashed: {width: 3, dash: 10, gap: 8}, ruleFine: 2, shadowOffset: 6},
-    captions: {zoneShare: 1 / 6, fontSize: 40},
+    form: {radius: 0, rule: 3, ruleDashed: {width: 3, dash: 10, gap: 8}, ruleFine: 2, shadowOffset: 12},
+    captions: {zoneShare: 0.2, fontSize: 40},
   };
 
   it('nimmt die Hauskurve an', () => {

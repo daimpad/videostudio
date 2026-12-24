@@ -58,7 +58,7 @@
       "gap": 8
     },
     "ruleFine": 2,
-    "shadowOffset": 6
+    "shadowOffset": 12
   },
   "motion": {
     "easing": [
@@ -71,7 +71,7 @@
     "cameraSec": 1
   },
   "captions": {
-    "zoneShare": 0.16666666666666666,
+    "zoneShare": 0.2,
     "fontSize": 40
   }
 }

@@ -41,6 +41,11 @@ describe('Gestaltung config/design-erklaerfilm.json', () => {
     expect(design.form.shadowOffset).toBeGreaterThan(0);
   });
 
+  it('setzt den harten Schatten 12 px nach rechts unten, wie Tafeln und Karten des Films', async () => {
+    const design = await repoExplainerDesign();
+    expect(design.form.shadowOffset).toBe(12);
+  });
+
   it('kennt genau zwei Linienarten in derselben Stärke', async () => {
     const design = await repoExplainerDesign();
     expect(design.form.rule).toBe(design.form.ruleDashed.width);
@@ -63,9 +68,9 @@ describe('Gestaltung config/design-erklaerfilm.json', () => {
     expect(design.motion.cameraSec).toBe(1);
   });
 
-  it('lässt das untere Sechstel des Bildes für die Untertitel frei', async () => {
+  it('lässt das untere Fünftel des Bildes (216 px) für die Untertitel frei', async () => {
     const design = await repoExplainerDesign();
-    expect(captionZoneTop(design, EXPLAINER_FORMAT.height)).toBe(900);
+    expect(captionZoneTop(design, EXPLAINER_FORMAT.height)).toBe(864);
   });
 });
 
