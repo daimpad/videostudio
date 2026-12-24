@@ -994,7 +994,7 @@ const TransitionPiece: React.FC<{piece: NonNullable<PlacedScene['transitionPiece
       </AbsoluteFill>
     );
   }
-  const {wipe, curtain, iris} = state;
+  const {wipe, curtain, iris, leaf} = state;
   const hole = iris
     ? iris.round
       ? <circle cx={iris.cx} cy={iris.cy} r={iris.r} fill="#000000" />
@@ -1022,6 +1022,15 @@ const TransitionPiece: React.FC<{piece: NonNullable<PlacedScene['transitionPiece
           </>
         ) : null}
         {iris ? <rect width={WIDTH} height={HEIGHT} fill={black} mask="url(#uebergang-blende)" /> : null}
+        {leaf ? (
+          // Rückblende: Das Frühere liegt als Blatt über dem Bild, mit Kante und hartem Schatten an seiner rechten Seite,
+          // auf ganzen Bildpunkten. Papier unter der Szene, damit nichts vom Bild darunter durchscheint.
+          <g transform={`translate(${Math.round(leaf.x)} 0)`}>
+            <rect width={WIDTH} height={HEIGHT} fill={design.colors.background} />
+            <svg width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} overflow="hidden" shapeRendering="auto" dangerouslySetInnerHTML={{__html: svg[leaf.scene]}} />
+            <rect x={WIDTH} y={0} width={TRANSITION.edge + TRANSITION.leafShadow} height={HEIGHT} fill={ink} />
+          </g>
+        ) : null}
       </svg>
     </AbsoluteFill>
   );

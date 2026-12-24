@@ -260,6 +260,69 @@ describe('Erklaerfilm mit Übergang', () => {
   });
 });
 
+describe('Erklaerfilm mit Rückblende', () => {
+  it('schiebt das Frühere als Blatt mit Kante und Schatten von links über das Bild und zieht es am Ende wieder weg', async () => {
+    // Drei gezeichnete Szenen mit je 3 Bildern: heute (Quadrat ab x 1500), früher (ab x 1100), wieder heute (ab x 1400).
+    // Bilder des Films: Szene 0 bis 2, blatt-zurueck 3 bis 32, Szene 33 bis 35, blatt-vor 36 bis 65, Szene 66 bis 68.
+    const dir = path.join(temp, 'rueckblende');
+    await fs.mkdir(dir, {recursive: true});
+    const still = (x: number) => JSON.stringify({scene: 'probe', fps: 30, width: 1920, height: 1080, frames: [svgFrame(x), svgFrame(x), svgFrame(x)], sounds: []});
+    const files = {heute: path.join(dir, 'heute.szene.json'), frueher: path.join(dir, 'frueher.szene.json'), weiter: path.join(dir, 'weiter.szene.json')};
+    await fs.writeFile(files.heute, still(1500), 'utf8');
+    await fs.writeFile(files.frueher, still(1100), 'utf8');
+    await fs.writeFile(files.weiter, still(1400), 'utf8');
+    const media = await startMediaServer(temp);
+    try {
+      const row = (id: string, sceneFile: string, transition?: ExplainerScene['transition']) => ({id, section: 'Ufer', durationSec: 1, picture: '', animation: '', content: '', text: '', sceneFile, ...(transition ? {transition} : {})});
+      const filmProps = buildExplainerProps(
+        'Probe',
+        [row('1', 'heute.szene.json'), row('2', 'frueher.szene.json', {kind: 'blatt-zurueck'}), row('3', 'weiter.szene.json', {kind: 'blatt-vor'})],
+        DEFAULT_EXPLAINER_DESIGN,
+        30,
+        new Map([
+          ['heute.szene.json', {src: media.fileUrl(files.heute), frames: 3}],
+          ['frueher.szene.json', {src: media.fileUrl(files.frueher), frames: 3}],
+          ['weiter.szene.json', {src: media.fileUrl(files.weiter), frames: 3}],
+        ]),
+      );
+      expect(filmProps.durationInFrames).toBe(69);
+      const inputProps = filmProps as unknown as Record<string, unknown>;
+      const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
+      const at = async (frame: number) => {
+        const output = path.join(dir, `bild-${frame}.png`);
+        await renderStill({composition, serveUrl, output, inputProps, frame});
+        return output;
+      };
+      const [coming, there, leaving, away] = [await at(3 + 6), await at(3 + 29), await at(36 + 6), await at(36 + 29)];
+      const dark = async (output: string, x: number, y: number, width: number, height: number) => isDark(average(await readRegion(output, {x, y, width, height})));
+
+      // Nach 6 von 30 Bildern liegt die linke Kante des Blatts bei -967 (Hauskurve): Kante und Schatten stehen als Streifen
+      // in Tinte von x 953 bis 967 über die ganze Höhe, auch in der Zone der Untertitel. Links davon das Frühere mit seinem
+      // Quadrat (1100 - 967 = 133), rechts davon steht noch das Heute mit seinem Quadrat. Kein Schwarz daneben.
+      expect(await dark(coming, 954, 0, 13, 1080)).toBe(true);
+      expect(await dark(coming, 940, 0, 10, 1080)).toBe(false);
+      expect(await dark(coming, 970, 0, 10, 1080)).toBe(false);
+      expect(await dark(coming, 150, 320, 160, 160)).toBe(true);
+      expect(await dark(coming, 1520, 320, 160, 160)).toBe(true);
+      expect(await dark(coming, 500, 320, 300, 160)).toBe(false);
+      // Im letzten Bild deckt das Blatt das Bild: Das Frühere steht, vom Heute ist nichts mehr zu sehen, Kante und Schatten
+      // liegen rechts außerhalb.
+      expect(await dark(there, 1120, 320, 160, 160)).toBe(true);
+      expect(await dark(there, 1520, 320, 160, 160)).toBe(false);
+      expect(await dark(there, 1900, 0, 20, 1080)).toBe(false);
+      // Am Ende der Rückblende wird das Frühere nach links weggezogen, darunter steht die neue Szene (Quadrat ab 1400).
+      expect(await dark(leaving, 954, 0, 13, 1080)).toBe(true);
+      expect(await dark(leaving, 150, 320, 160, 160)).toBe(true);
+      expect(await dark(leaving, 1420, 320, 160, 160)).toBe(true);
+      expect(await dark(away, 1420, 320, 160, 160)).toBe(true);
+      expect(await dark(away, 1120, 320, 160, 160)).toBe(false);
+      expect(await dark(away, 0, 0, 20, 1080)).toBe(false);
+    } finally {
+      await media.close();
+    }
+  });
+});
+
 describe('Erklaerfilm mit Einblendungen', () => {
   const isSignal = (p: {r: number; g: number; b: number}) => p.g > 200 && p.r < 90 && p.b > 110 && p.b < 210;
   const isSheet = (p: {r: number; g: number; b: number}) => p.r > 245 && p.g > 245 && p.b > 245;

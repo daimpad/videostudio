@@ -15,8 +15,10 @@ const linear = (t: number) => t;
 const zoom: ExplainerTransition = {kind: 'zoom-durch', out: [969, 456], in: [970, 400]};
 
 describe('Übergänge mit Zweck', () => {
-  it('nennt sieben Übergänge mit Länge und Zweck wie VIDEO.json des CI', () => {
-    expect(TRANSITION_KINDS).toHaveLength(7);
+  it('nennt neun Übergänge mit Länge und Zweck wie VIDEO.json des CI', () => {
+    expect(TRANSITION_KINDS).toHaveLength(9);
+    expect(TRANSITION_SPEC['blatt-zurueck'].frames).toBe(30);
+    expect(TRANSITION_SPEC['blatt-vor'].frames).toBe(30);
     expect(TRANSITION_SPEC['zoom-durch'].frames).toBe(69);
     expect(TRANSITION_SPEC['blende-eckig'].frames).toBe(57);
     expect(TRANSITION_SPEC.vorhang.frames).toBe(39);
@@ -83,6 +85,33 @@ describe('Übergänge mit Zweck', () => {
 
   it('schiebt die neue Szene mit schwarzem Steg herein', () => {
     expect(transitionState({kind: 'schieben'}, 30, linear)).toMatchObject({view: [1920 + TRANSITION.web, 0, 1920, 1080], black: [[1920, -1080, 64, 3240]]});
+  });
+
+  it('schiebt für die Rückblende das Frühere als Blatt von links über das Bild und zieht es am Ende wieder weg', () => {
+    // Das Blatt ist die Szene mit Kante (3 px) und hartem Schatten (12 px) an ihrer rechten Seite: Am Anfang liegt es
+    // samt Kante und Schatten links außerhalb, am Ende deckt es das Bild, Kante und Schatten liegen rechts außerhalb.
+    const out = 1920 + TRANSITION.edge + TRANSITION.leafShadow;
+    expect(out).toBe(1935);
+    expect(transitionState({kind: 'blatt-zurueck'}, 0, linear)).toEqual({mode: 'flach', base: 'A', leaf: {scene: 'B', x: -1935}});
+    expect(transitionState({kind: 'blatt-zurueck'}, 15, linear)).toEqual({mode: 'flach', base: 'A', leaf: {scene: 'B', x: -967.5}});
+    expect(transitionState({kind: 'blatt-zurueck'}, 30, linear)).toEqual({mode: 'flach', base: 'A', leaf: {scene: 'B', x: 0}});
+    // Zurück in die Gegenwart: Das Frühere (die Szene davor) wird nach links weggezogen, darunter steht die neue Szene.
+    expect(transitionState({kind: 'blatt-vor'}, 0, linear)).toEqual({mode: 'flach', base: 'B', leaf: {scene: 'A', x: 0}});
+    expect(transitionState({kind: 'blatt-vor'}, 30, linear)).toEqual({mode: 'flach', base: 'B', leaf: {scene: 'A', x: -1935}});
+    expect(explainerTransitionSchema.safeParse({kind: 'blatt-zurueck', out: [1, 1], in: [1, 1]}).success).toBe(false);
+  });
+
+  it('zählt die Rückblende mit ihrem Ende als einen Übergang und verlangt beide im selben Teil', () => {
+    const s = (id: string, kind?: ExplainerTransition['kind'], chapter = false) => ({id, drawn: true, chapter, ...(kind ? {transition: {kind} as ExplainerTransition} : {})});
+    expect(transitionIssues([s('1'), s('2', 'blatt-zurueck'), s('3', 'blatt-vor')])).toEqual([]);
+    // Drei Rückblenden mit Ende in drei Teilen sind drei Übergänge, nicht sechs.
+    expect(transitionIssues([0, 1, 2].flatMap((n) => [s(`${n}a`, undefined, true), s(`${n}b`, 'blatt-zurueck'), s(`${n}c`, 'blatt-vor')]))).toEqual([]);
+    expect(transitionIssues([s('1'), s('2', 'blatt-vor')])[0]).toContain('Szene 2: blatt-vor beendet eine Rückblende');
+    expect(transitionIssues([s('1'), s('2', 'blatt-zurueck'), s('3')])[0]).toContain('Szene 2: Die Rückblende endet mit blatt-vor');
+    expect(transitionIssues([s('1'), s('2', 'blatt-zurueck'), s('3', undefined, true), s('4', 'blatt-vor')])[0]).toContain('Szene 2: Die Rückblende endet mit blatt-vor in ihrem Teil');
+    expect(transitionIssues([s('1'), s('2', 'blatt-zurueck'), s('3', 'blatt-zurueck'), s('4', 'blatt-vor')]).join(' ')).toContain('Szene 3: In einer Rückblende beginnt keine zweite');
+    // Ein anderer Übergang im selben Teil bleibt einer zu viel.
+    expect(transitionIssues([s('1'), s('2', 'blatt-zurueck'), s('3', 'blatt-vor'), s('4', 'wischen')])).toEqual(['Szene 4: Höchstens 1 Übergang je Teil. Sonst bleibt es beim harten Schnitt.']);
   });
 
   it('gibt Kennungen und Verweise eines SVG ein Präfix', () => {
