@@ -713,6 +713,93 @@ describe('Erklaerfilm mit gestapeltem Balken und Liniendiagramm', () => {
   });
 });
 
+describe('Erklaerfilm mit einem Blatt aus Formen', () => {
+  const isSignal = (p: {r: number; g: number; b: number}) => p.g > 200 && p.r < 90 && p.b > 110 && p.b < 210;
+  const isSheet = (p: {r: number; g: number; b: number}) => p.r > 245 && p.g > 245 && p.b > 245;
+  const paper = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"><rect width="1920" height="1080" fill="#FFFEE5"/></svg>';
+  // Wie build-kamera des CI sie rechnet (scripts/formen.py): Zeitstrahl ab Bild 14 an (120, 96), Blatt 980 x 205, Achse bei
+  // y 100, Station 1 ab Bild 64, Station 2 mit offenem Ende ab Bild 113, geht ab Bild 205. Prüfliste ab Bild 128 an
+  // (1240, 96), Blatt 331 x 321, Haken im ersten Feld ab Bild 163, das Feld wird ab Bild 187 grün.
+  const overlays = [{"x": 120, "y": 96, "anchor": "oben-links", "id": "weg", "kind": "formen", "frame": 14, "shapes": {"name": "zeitstrahl", "width": 980, "height": 205, "sheets": [{"x": 0, "y": 0, "width": 980, "height": 205, "frame": 14}], "groups": [{"sheet": 0, "enter": "steht", "items": [{"shape": "linie", "points": [[40, 100], [100, 100]], "width": 3}, {"shape": "linie", "points": [[100, 88], [100, 150.5]], "width": 2}]}, {"sheet": 0, "enter": "steht", "items": [{"shape": "text", "x": 98, "y": 32, "width": 74.3, "height": 36, "text": "März", "font": "bezeichnung", "size": 24, "align": "links"}]}, {"sheet": 0, "enter": "steht", "items": [{"shape": "text", "x": 112, "y": 128, "width": 113.1, "height": 45, "text": "Antrag", "font": "text", "size": 32, "align": "links"}]}, {"sheet": 0, "enter": "zieht", "frame": 64, "items": [{"shape": "linie", "points": [[100, 100], [420, 100]], "width": 3}, {"shape": "linie", "points": [[420, 88], [420, 150.5]], "width": 2}]}, {"sheet": 0, "enter": "steigt", "frame": 64, "box": [418, 32, 56.7, 36], "items": [{"shape": "text", "x": 418, "y": 32, "width": 56.7, "height": 36, "text": "Mai", "font": "bezeichnung", "size": 24, "align": "links"}]}, {"sheet": 0, "enter": "steigt", "frame": 64, "box": [432, 128, 132.7, 45], "items": [{"shape": "text", "x": 432, "y": 128, "width": 132.7, "height": 45, "text": "Prüfung", "font": "text", "size": 32, "align": "links"}]}, {"sheet": 0, "enter": "zieht", "frame": 113, "items": [{"shape": "linie", "points": [[420, 100], [740, 100]], "width": 3}, {"shape": "linie", "points": [[740, 88], [740, 150.5]], "width": 2}]}, {"sheet": 0, "enter": "steigt", "frame": 113, "box": [738, 32, 109.4, 36], "items": [{"shape": "text", "x": 738, "y": 32, "width": 109.4, "height": 36, "text": "Herbst", "font": "bezeichnung", "size": 24, "align": "links"}]}, {"sheet": 0, "enter": "steigt", "frame": 113, "box": [752, 128, 69.8, 45], "items": [{"shape": "text", "x": 752, "y": 128, "width": 69.8, "height": 45, "text": "Bau", "font": "text", "size": 32, "align": "links"}]}, {"sheet": 0, "enter": "zieht", "frame": 113, "items": [{"shape": "linie", "points": [[740, 100], [940, 100]], "width": 3, "dash": [10, 8]}]}]}, "leaveFrame": 205}, {"x": 1240, "y": 96, "anchor": "oben-links", "id": "liste", "kind": "formen", "frame": 128, "shapes": {"name": "pruefliste", "width": 331, "height": 321, "sheets": [{"x": 0, "y": 0, "width": 331, "height": 321, "frame": 128}], "groups": [{"sheet": 0, "enter": "steht", "items": [{"shape": "linie", "points": [[3, 159], [328, 159]], "width": 2}, {"shape": "linie", "points": [[3, 239], [328, 239]], "width": 2}, {"shape": "text", "x": 27, "y": 3, "width": 277, "height": 72, "text": "Geprüft", "font": "bezeichnung", "size": 24, "align": "links"}, {"shape": "linie", "points": [[3, 76.5], [328, 76.5]], "width": 3}]}, {"sheet": 0, "enter": "steht", "items": [{"shape": "feld", "x": 27, "y": 98, "width": 40, "height": 40, "edge": 3}, {"shape": "text", "x": 91, "y": 78, "width": 212.4, "height": 80, "text": "Fluss-Brücke", "font": "text", "size": 32, "align": "links"}]}, {"sheet": 0, "enter": "waechst", "frame": 187, "from": "links", "items": [{"shape": "feld", "x": 30, "y": 101, "width": 34, "height": 34, "edge": 0, "fill": "gruen"}]}, {"sheet": 0, "enter": "zieht", "frame": 163, "items": [{"shape": "linie", "points": [[36, 119], [44, 127], [58, 109]], "width": 3, "cap": true}]}, {"sheet": 0, "enter": "steht", "items": [{"shape": "feld", "x": 27, "y": 178, "width": 40, "height": 40, "edge": 3}, {"shape": "text", "x": 91, "y": 160, "width": 212.4, "height": 78, "text": "Steg", "font": "text", "size": 32, "align": "links"}]}, {"sheet": 0, "enter": "steht", "items": [{"shape": "feld", "x": 27, "y": 258, "width": 40, "height": 40, "edge": 3}, {"shape": "text", "x": 91, "y": 240, "width": 212.4, "height": 78, "text": "Bahnbrücke", "font": "text", "size": 32, "align": "links"}]}]}, "markerFrame": 187}];
+
+  it('öffnet das Blatt, zieht die Achse von Station zu Station, lässt Stichworte steigen und das eine Feld grün wachsen', async () => {
+    const file = path.join(temp, 'formen', 'formen.szene.json');
+    await fs.mkdir(path.dirname(file), {recursive: true});
+    await fs.writeFile(file, JSON.stringify({scene: 'formen', fps: 30, width: 1920, height: 1080, frames: Array.from({length: 235}, () => paper), sounds: [], overlays}), 'utf8');
+    const media = await startMediaServer(temp);
+    try {
+      const filmProps = buildExplainerProps(
+        'Probe',
+        [{id: '1', section: 'Formen', durationSec: 235 / 30, picture: '', animation: '', content: '', text: '', sceneFile: 'formen.szene.json'}],
+        DEFAULT_EXPLAINER_DESIGN,
+        30,
+        new Map([['formen.szene.json', {src: media.fileUrl(file), frames: 235}]]),
+      );
+      const inputProps = filmProps as unknown as Record<string, unknown>;
+      const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
+      const still = async (frame: number) => {
+        const output = path.join(temp, `formen-${frame}.png`);
+        await renderStill({composition, serveUrl, output, inputProps, frame});
+        if (process.env.ERKLAERFILM_STILLS) {
+          await fs.mkdir(process.env.ERKLAERFILM_STILLS, {recursive: true});
+          await fs.copyFile(output, path.join(process.env.ERKLAERFILM_STILLS, `formen-${frame}.png`));
+        }
+        return output;
+      };
+      const [opening, first, drawing, second, checked, stand, gone] = [await still(16), await still(60), await still(66), await still(112), await still(182), await still(203), await still(234)];
+      const dark = async (output: string, region: {x: number; y: number; width: number; height: number}) => (await readRegion(output, region)).filter(isDark).length;
+      const green = async (output: string, region = {x: 0, y: 0, width: 1920, height: 860}) => (await readRegion(output, region)).filter(isSignal).length;
+
+      // Das Blatt öffnet sich von oben: nach zwei Bildern ist die Oberkante da, der untere Teil noch nicht.
+      expect(isDark(average(await readRegion(opening, {x: 130, y: 96, width: 300, height: 3})))).toBe(true);
+      expect((await readRegion(opening, {x: 130, y: 240, width: 900, height: 50})).filter((p) => isDark(p) || isSheet(p)).length).toBe(0);
+      // Was keinen Schritt hat, steht mit dem Blatt: Achse bis zur ersten Station auf ganzen Bildpunkten (3 px ab y 195),
+      // ihr Querstrich und ihr Stichwort. Die zweite Station fehlt noch.
+      expect(isDark(average(await readRegion(first, {x: 165, y: 195, width: 50, height: 3})))).toBe(true);
+      expect(await dark(first, {x: 165, y: 190, width: 50, height: 5})).toBe(0);
+      expect(await dark(first, {x: 165, y: 198, width: 50, height: 5})).toBe(0);
+      expect(await dark(first, {x: 232, y: 224, width: 113, height: 45})).toBeGreaterThan(100);
+      expect(await dark(first, {x: 226, y: 190, width: 800, height: 12})).toBe(0);
+      expect(await dark(first, {x: 538, y: 128, width: 60, height: 36})).toBe(0);
+      // Ab ihrem Bild wird die Achse zur zweiten Station gezogen: erst der Anfang, dann die ganze Strecke; ihr Querstrich
+      // wird in derselben Bewegung von oben gezogen.
+      expect(isDark(average(await readRegion(drawing, {x: 222, y: 195, width: 4, height: 3})))).toBe(true);
+      expect(await dark(drawing, {x: 500, y: 195, width: 36, height: 3})).toBe(0);
+      expect(await dark(drawing, {x: 545, y: 190, width: 480, height: 12})).toBe(0);
+      expect(isDark(average(await readRegion(second, {x: 230, y: 195, width: 300, height: 3})))).toBe(true);
+      expect(isDark(average(await readRegion(second, {x: 539, y: 200, width: 2, height: 40})))).toBe(true);
+      // Die Stichworte der zweiten Station sind aus ihrem Kasten gestiegen, die dritte fehlt bis zu ihrem Bild.
+      expect(await dark(second, {x: 538, y: 128, width: 60, height: 36})).toBeGreaterThan(60);
+      expect(await dark(second, {x: 552, y: 224, width: 133, height: 45})).toBeGreaterThan(100);
+      expect(await dark(second, {x: 545, y: 190, width: 480, height: 12})).toBe(0);
+      // Das offene Ende ist gestrichelt: 10 px Strich, 8 px Lücke auf 200 px.
+      const open = await dark(stand, {x: 860, y: 195, width: 200, height: 3});
+      expect(open).toBeGreaterThan(250);
+      expect(open).toBeLessThan(420);
+
+      // Prüfliste: Kopflinie 3 px, Haarlinien 2 px, harter Schatten rechts neben dem Blatt.
+      expect(isDark(average(await readRegion(stand, {x: 1250, y: 171, width: 310, height: 3})))).toBe(true);
+      expect(isDark(average(await readRegion(stand, {x: 1250, y: 254, width: 310, height: 2})))).toBe(true);
+      expect(isDark(average(await readRegion(stand, {x: 1572, y: 120, width: 10, height: 280})))).toBe(true);
+      // Das Kästchen hat seine Kante innen (3 px ab y 194), der Haken ist ab Bild 163 gezogen, grün ist noch nichts.
+      expect(isDark(average(await readRegion(checked, {x: 1270, y: 194, width: 34, height: 3})))).toBe(true);
+      expect(await dark(checked, {x: 1272, y: 199, width: 30, height: 30})).toBeGreaterThan(50);
+      expect(isSheet(average(await readRegion(checked, {x: 1272, y: 279, width: 30, height: 30})))).toBe(true);
+      expect(await green(checked)).toBe(0);
+      // Ab Bild 187 wächst das Grün im Kästchen, unter dem Haken; es ist die eine grüne Stelle des Bildes.
+      const box = {x: 1270, y: 197, width: 34, height: 34};
+      expect(await green(stand, box)).toBeGreaterThan(600);
+      expect(await green(stand)).toBe(await green(stand, box));
+      expect(await dark(stand, {x: 1272, y: 199, width: 30, height: 30})).toBeGreaterThan(50);
+      // Der Zeitstrahl geht ab Bild 205, wie er kam; die Prüfliste bleibt stehen.
+      expect((await readRegion(gone, {x: 110, y: 90, width: 1010, height: 240})).filter((p) => isDark(p) || isSheet(p)).length).toBe(0);
+      expect(await green(gone, box)).toBeGreaterThan(600);
+    } finally {
+      await media.close();
+    }
+  });
+});
+
 describe('Erklaerfilm mit Kapitelkarte', () => {
   it('öffnet die Schrittzahl von oben, lässt danach den Zwischentitel steigen und zeigt weder Untertitel noch Fortschritt', async () => {
     const cardProps = buildExplainerProps('Probe', [

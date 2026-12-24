@@ -1683,3 +1683,26 @@ Geprüft in einer Linux-Umgebung:
 Die zwölf gescheiterten Tests sind dieselben wie auf dem Stand davor und liegen an der Umgebung (FFmpeg 6 ohne `-/af`, kein `netstat`, keine Python-Umgebung mit Whisper unter `python/.venv`).
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner.
+
+### Nachtrag zu Phase 8: Blatt aus Formen, umgesetzt am 24. Dezember 2026
+
+Das CI hat sieben neue Einblendungen bekommen (Zeitstrahl, Matrix, Gegenüberstellung, Prüfliste, Treppe, Netz, Bildschirmfenster, entschieden am 24. Dezember an einem Musterbogen). Entschieden: Das Studio lernt dafür keine sieben Arten, sondern eine, die nur zeichnet. `scripts/formen.py` des CI rechnet je Einblendung Blätter und Gruppen aus Linie, Feld und Text mit ihrem Bild, das Studio kennt die Arten nicht. Eine weitere Form des CI braucht so keine Änderung am Studio.
+
+- Art `formen` mit dem Feld `shapes` (`explainerShapesSchema` in `src/shared/explainer.ts`): `name` (Art des CI, zum Nachlesen), `width`, `height`, `sheets` (Lage und Bild, ab dem sich jedes Blatt öffnet), `groups` (`sheet`, `enter`, `frame`, `from`, `box`, `items`). Formen: `linie` (Punkte, 2 oder 3 px, gestrichelt, eckiges Ende), `feld` (Außenmaße, Kante 0, 2 oder 3 px innen, Füllung weiß, Tinte oder Grün), `text` (Kasten, Bezeichnung oder Text, Satz, weiß auf Tinte). Lagen in Bildpunkten ab der linken oberen Ecke des ersten Blatts.
+- Eine Gruppe steht mit ihrem Blatt, steigt aus ihrem Kasten, ihre Felder wachsen von links oder von unten, ihre Linien werden gezogen oder sie steht hart. Nie über Deckkraft.
+- Prüfung im Schema (`shapeIssues`): erstes Blatt mit der Einblendung, jede Gruppe auf einem Blatt, das es gibt, und nicht vor ihm, jede Bewegung mit dem, was sie braucht, Stichworte in einer Zeile, höchstens eine grüne Stelle (Marker im Text oder grünes Feld ab `markerFrame`), Marker erst, wenn sein Teil mit Pause steht.
+- Gezeichnet in `Overlay` (`src/compositions/Erklaerfilm.tsx`). Gerade Linien und Felder liegen auf ganzen Bildpunkten (`crispPolyline`), eine Linie wird bis zu einem Anteil ihrer Länge gezogen, auch gestrichelt (`partialPolyline`, beide in `src/shared/explainerGeometry.ts`).
+- Tests: `tests/unit/explainer.test.ts` (7 Fälle mit Zeitstrahl und Prüfliste, wie build-kamera des CI sie rechnet), `tests/unit/explainerGeometry.test.ts` (3 Fälle), `tests/render/explainer.test.ts` (Blatt öffnet sich, Achse wird von Station zu Station gezogen, Stichworte steigen, Haken wird gezogen, das Kästchen ist die eine grüne Stelle, die Einblendung geht wieder).
+
+Geprüft in einer Linux-Umgebung:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 161 bestanden |
+| Python-Tests | 31 bestanden |
+| Unit- und Integrationstests | 1417 bestanden, 1 übersprungen, 12 gescheitert |
+
+Die zwölf gescheiterten Tests sind dieselben wie auf dem Stand davor und liegen an der Umgebung (FFmpeg 6 ohne `-/af`, kein `netstat`, keine Python-Umgebung mit Whisper unter `python/.venv`).
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner.

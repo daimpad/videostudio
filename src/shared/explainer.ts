@@ -244,6 +244,7 @@ const OVERLAY_REQUIRED = {
   balken: 'bars',
   stapelbalken: 'stack',
   liniendiagramm: 'chart',
+  formen: 'shapes',
   zeichen: 'svg',
 } as const;
 export type ExplainerOverlayKind = keyof typeof OVERLAY_REQUIRED;
@@ -289,8 +290,8 @@ function signIssues(svg: string, size: number | undefined, green: boolean | unde
 /** Eine Bewegung einer Einblendung: Erscheinen oder Marker, auf der Hauskurve in 500 ms. */
 export const OVERLAY_MOVE_FRAMES = FRAME_CARD_MOVE_FRAMES;
 
-/** Arten mit Blatt, Teilen und eigenem Bild des Markers: Tabelle, Balkenbild, gestapelter Balken, Liniendiagramm. */
-const GRAPHIC_KINDS = ['tabelle', 'balken', 'stapelbalken', 'liniendiagramm'] as const satisfies readonly ExplainerOverlayKind[];
+/** Arten mit Blatt, Teilen und eigenem Bild des Markers: Tabelle, Balkenbild, gestapelter Balken, Liniendiagramm, Blatt aus Formen. */
+const GRAPHIC_KINDS = ['tabelle', 'balken', 'stapelbalken', 'liniendiagramm', 'formen'] as const satisfies readonly ExplainerOverlayKind[];
 const isGraphic = (kind: ExplainerOverlayKind) => (GRAPHIC_KINDS as readonly ExplainerOverlayKind[]).includes(kind);
 
 /** Felder, die nur diese Arten haben, und die Felder der übrigen Arten, die diese nicht haben. */
@@ -302,6 +303,7 @@ const OVERLAY_ONLY: Record<string, readonly ExplainerOverlayKind[]> = {
   markedSection: ['stapelbalken'],
   chart: ['liniendiagramm'],
   markedPoint: ['liniendiagramm'],
+  shapes: ['formen'],
   markerFrame: GRAPHIC_KINDS,
   sign: ['zeichen'],
   svg: ['zeichen'],
@@ -405,6 +407,71 @@ const explainerMarkedPointSchema = z.strictObject({
   frame: frameSchema,
 });
 
+/** Eine Linie durch ihre Punkte, 2 oder 3 px stark, auf Wunsch gestrichelt und mit eckigem Ende. */
+const explainerShapeLineSchema = z.strictObject({
+  shape: z.literal('linie'),
+  points: z.array(z.tuple([z.number(), z.number()])).min(2),
+  width: z.union([z.literal(2), z.literal(3)]),
+  dash: z.tuple([z.number().positive(), z.number().positive()]).optional(),
+  cap: z.boolean().optional(),
+});
+/** Ein Feld mit seinen Außenmaßen: die Kante liegt innen (0 heißt ohne Kante), die Füllung ist weiß, Tinte oder das Grün des Bilds. */
+const explainerShapeFieldSchema = z.strictObject({
+  shape: z.literal('feld'),
+  x: z.number(),
+  y: z.number(),
+  width: z.number().positive(),
+  height: z.number().positive(),
+  edge: z.union([z.literal(0), z.literal(2), z.literal(3)]),
+  fill: z.enum(['weiss', 'tinte', 'gruen']).optional(),
+  dash: z.tuple([z.number().positive(), z.number().positive()]).optional(),
+});
+/** Ein Stichwort in seinem Kasten, in der Höhe mittig: Bezeichnung (Space Mono, Versalien) oder Text (Inter), in Tinte oder weiß auf Tinte. */
+const explainerShapeTextSchema = z.strictObject({
+  shape: z.literal('text'),
+  x: z.number(),
+  y: z.number(),
+  width: z.number().positive(),
+  height: z.number().positive(),
+  text: z.string().min(1),
+  font: z.enum(['bezeichnung', 'text']),
+  size: z.number().min(16).max(128),
+  align: z.enum(['links', 'mitte', 'rechts']),
+  color: z.literal('weiss').optional(),
+});
+const explainerShapeSchema = z.discriminatedUnion('shape', [explainerShapeLineSchema, explainerShapeFieldSchema, explainerShapeTextSchema]);
+export type ExplainerShape = z.infer<typeof explainerShapeSchema>;
+
+/** Wie eine Gruppe kommt: mit ihrem Blatt, aus ihrem Kasten steigend, wachsend, gezogen oder hart. */
+export const SHAPE_ENTER = ['steht', 'steigt', 'waechst', 'zieht', 'hart'] as const;
+const SHAPE_ENTER_WORD: Record<(typeof SHAPE_ENTER)[number], string> = {steht: 'steht', steigt: 'steigt', waechst: 'wächst', zieht: 'zieht', hart: 'hart'};
+
+/** Formen, die zusammen kommen: auf ihrem Blatt, ab ihrem Bild. `box` ist der Kasten, aus dem eine Gruppe steigt, `from` die Seite, von der ihre Felder wachsen. */
+const explainerShapeGroupSchema = z.strictObject({
+  sheet: z.number().int().min(0),
+  enter: z.enum(SHAPE_ENTER),
+  frame: frameSchema.optional(),
+  from: z.enum(['links', 'unten']).optional(),
+  box: z.tuple([z.number(), z.number(), z.number().positive(), z.number().positive()]).optional(),
+  items: z.array(explainerShapeSchema).min(1),
+});
+export type ExplainerShapeGroup = z.infer<typeof explainerShapeGroupSchema>;
+
+/**
+ * Blatt aus Formen (scripts/formen.py des CI: Zeitstrahl, Matrix, Gegenüberstellung, Prüfliste, Treppe, Netz, Fenster):
+ * weiße Blätter mit Kante und hartem Schatten, darauf Gruppen aus Linie, Feld und Text. Lagen in Bildpunkten ab der
+ * linken oberen Ecke des ersten Blatts. Alle Maße, Lagen und Bilder rechnet build-kamera des CI, das Studio zeichnet nur
+ * und kennt die Arten nicht; `name` nennt die Art zum Nachlesen.
+ */
+const explainerShapesSchema = z.strictObject({
+  name: z.string().min(1).max(32),
+  width: z.number().positive(),
+  height: z.number().positive(),
+  sheets: z.array(z.strictObject({x: z.number(), y: z.number(), width: z.number().positive(), height: z.number().positive(), frame: frameSchema})).min(1).max(4),
+  groups: z.array(explainerShapeGroupSchema).min(1),
+});
+export type ExplainerShapes = z.infer<typeof explainerShapesSchema>;
+
 /**
  * Einblendung über einer gezeichneten Szene (VIDEO.md des CI, Abschnitt 6, Einblendungen): Bezeichnung, Karte, Zeile,
  * Schritt oder Linie. Ort in Bildpunkten 1920 × 1080: „oben-links“ ist die linke obere Ecke, „oben-mitte“ die Mitte
@@ -450,7 +517,9 @@ export const explainerOverlaySchema = z
     chart: explainerChartSchema.optional(),
     /** Der Wert, der zählt, an seinem Punkt; er trägt den Marker. */
     markedPoint: explainerMarkedPointSchema.optional(),
-    /** Bild, ab dem der Marker einer Tabelle, eines Balkenbilds, eines gestapelten Balkens oder eines Liniendiagramms wächst. */
+    /** Blatt aus Formen mit den Bildern seiner Blätter und Gruppen. */
+    shapes: explainerShapesSchema.optional(),
+    /** Bild, ab dem der Marker einer Tabelle, eines Balkenbilds, eines gestapelten Balkens, eines Liniendiagramms oder eines Blatts aus Formen wächst. */
     markerFrame: frameSchema.optional(),
     /** Name des Zeichens im Zeichensatz des CI (icon-… oder nz-…), zum Nachlesen. */
     sign: z.string().regex(/^(icon|nz)-[a-z0-9-]+$/).optional(),
@@ -502,6 +571,9 @@ export const explainerOverlaySchema = z
     }
     for (const message of overlay.chart ? chartIssues(overlay.frame, overlay.chart, overlay.markedPoint, overlay.markerFrame) : []) {
       context.addIssue({code: 'custom', path: ['chart'], message: `Einblendung ${overlay.id}: ${message}`});
+    }
+    for (const message of overlay.shapes ? shapeIssues(overlay.frame, overlay.shapes, overlay.markerFrame) : []) {
+      context.addIssue({code: 'custom', path: ['shapes'], message: `Einblendung ${overlay.id}: ${message}`});
     }
   });
 export type ExplainerOverlay = z.infer<typeof explainerOverlaySchema>;
@@ -632,6 +704,64 @@ function chartIssues(frame: number, chart: ExplainerChart, markedPoint: z.infer<
   return issues;
 }
 
+/**
+ * Befunde zu einem Blatt aus Formen: das erste Blatt öffnet sich mit der Einblendung, jede Gruppe liegt auf einem Blatt,
+ * das es gibt, und kommt nicht vor ihm; was nicht mit dem Blatt steht, hat sein Bild und was seine Bewegung braucht;
+ * Stichworte in einer Zeile; höchstens eine grüne Stelle, ein Marker im Text oder ein grünes Feld, das ab `markerFrame` wächst.
+ */
+function shapeIssues(frame: number, shapes: ExplainerShapes, markerFrame: number | undefined): string[] {
+  const issues: string[] = [];
+  const count = shapes.sheets.length;
+  shapes.sheets.forEach((sheet, index) => {
+    if (index === 0 && sheet.frame !== frame) issues.push(`das erste Blatt öffnet sich ab Bild ${sheet.frame}, die Einblendung beginnt mit Bild ${frame}.`);
+    if (index > 0 && sheet.frame < frame) issues.push(`Blatt ${index} öffnet sich ab Bild ${sheet.frame}, vor der Einblendung (Bild ${frame}).`);
+  });
+  let markedFrom: number | undefined;
+  let marked = 0;
+  let green = 0;
+  shapes.groups.forEach((group, index) => {
+    const sheet = shapes.sheets[group.sheet];
+    const word = SHAPE_ENTER_WORD[group.enter];
+    if (!sheet) {
+      issues.push(`Gruppe ${index} liegt auf Blatt ${group.sheet}, die Einblendung hat ${count} ${count === 1 ? 'Blatt' : 'Blätter'}.`);
+      return;
+    }
+    if (group.enter === 'steht') {
+      if (group.frame !== undefined) issues.push(`Gruppe ${index} steht mit ihrem Blatt und hat kein frame.`);
+    } else if (group.frame === undefined) {
+      issues.push(`Gruppe ${index} (${word}) braucht frame.`);
+    } else if (group.frame < sheet.frame) {
+      issues.push(`Gruppe ${index} erscheint ab Bild ${group.frame}, vor ihrem Blatt (Bild ${sheet.frame}).`);
+    }
+    if (group.enter === 'steigt' && !group.box) issues.push(`Gruppe ${index} steigt und braucht box, den Kasten, aus dem sie steigt.`);
+    if (group.enter !== 'steigt' && group.box) issues.push(`Gruppe ${index} (${word}) hat kein box, das hat nur eine Gruppe, die steigt.`);
+    if (group.enter !== 'waechst' && group.from) issues.push(`Gruppe ${index} (${word}) hat kein from, das hat nur eine Gruppe, die wächst.`);
+    if (group.enter === 'zieht' && !group.items.some((item) => item.shape === 'linie')) issues.push(`Gruppe ${index} zieht, hat aber keine Linie.`);
+    if (group.enter === 'waechst' && !group.items.some((item) => item.shape === 'feld')) issues.push(`Gruppe ${index} wächst, hat aber kein Feld.`);
+    const from = group.frame ?? sheet.frame;
+    for (const item of group.items) {
+      if (item.shape === 'text') {
+        if (item.text.includes('\n')) issues.push(`„${item.text.split('\n')[0]} …“: ein Stichwort steht in einer Zeile.`);
+        const stars = item.text.split('*').length - 1;
+        if (stars >= 2) {
+          marked += Math.floor(stars / 2);
+          markedFrom = from;
+        }
+      } else if (item.shape === 'feld' && item.fill === 'gruen') {
+        green += 1;
+        if (group.enter !== 'waechst') issues.push(`das grüne Feld wächst wie ein Marker: Gruppe ${index} ${word}.`);
+        else if (group.frame !== undefined && group.frame !== markerFrame) {
+          issues.push(`das grüne Feld wächst ab Bild ${group.frame}, markerFrame nennt ${markerFrame === undefined ? 'kein Bild' : `Bild ${markerFrame}`}.`);
+        }
+        markedFrom = sheet.frame;
+      }
+    }
+  });
+  if (marked + green > 1) issues.push('höchstens eine grüne Stelle: ein Marker (*wort*) oder ein grünes Feld.');
+  else issues.push(...markerIssues(marked + green === 1 ? markedFrom : undefined, markerFrame, 'ein Text mit *wort* oder ein grünes Feld'));
+  return issues;
+}
+
 /** Marker und sein Bild gehören zusammen; der Marker wächst frühestens, wenn sein Teil steht, nach einer Pause wie auf den Rahmenkarten. */
 function markerIssues(partFrame: number | undefined, markerFrame: number | undefined, marker: string): string[] {
   if (partFrame === undefined) return markerFrame === undefined ? [] : [`markerFrame ohne Marker (${marker}).`];
@@ -649,6 +779,7 @@ export function overlayLastStart(overlay: ExplainerOverlay): number {
     ...(overlay.stack ? [...overlay.stack.sections.map((section) => section.frame), ...overlay.stack.changeFrames] : []),
     ...(overlay.chart ? overlay.chart.lines.flatMap((line) => line.steps.map((step) => step.frame)) : []),
     ...(overlay.markedPoint ? [overlay.markedPoint.frame] : []),
+    ...(overlay.shapes ? [...overlay.shapes.sheets.map((sheet) => sheet.frame), ...overlay.shapes.groups.flatMap((group) => (group.frame === undefined ? [] : [group.frame]))] : []),
   ];
   const marker = overlayMarkerStart(overlay);
   return Math.max(...starts, ...(marker === null ? [] : [marker]));

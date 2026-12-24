@@ -723,6 +723,82 @@ describe('parseSceneFile mit gestapeltem Balken und Liniendiagramm', () => {
   });
 });
 
+describe('parseSceneFile mit einem Blatt aus Formen', () => {
+  // So rechnet build-kamera des CI (scripts/formen.py) einen Zeitstrahl, dessen zweite und dritte Station mit ihrem
+  // Stichwort kommen, und eine Prüfliste mit einem Haken im grünen Feld: Blätter und Gruppen aus Linie, Feld und Text,
+  // jede mit ihrem Bild. Lagen in Bildpunkten ab der linken oberen Ecke des ersten Blatts, das Studio zeichnet nur.
+  const line = {id: 'weg', kind: 'formen', frame: 14, x: 120, y: 96, anchor: 'oben-links', shapes: {"name": "zeitstrahl", "width": 980, "height": 205, "sheets": [{"x": 0, "y": 0, "width": 980, "height": 205, "frame": 14}], "groups": [{"sheet": 0, "enter": "steht", "items": [{"shape": "linie", "points": [[40, 100], [100, 100]], "width": 3}, {"shape": "linie", "points": [[100, 88], [100, 150.5]], "width": 2}]}, {"sheet": 0, "enter": "steht", "items": [{"shape": "text", "x": 98, "y": 32, "width": 74.3, "height": 36, "text": "März", "font": "bezeichnung", "size": 24, "align": "links"}]}, {"sheet": 0, "enter": "steht", "items": [{"shape": "text", "x": 112, "y": 128, "width": 113.1, "height": 45, "text": "Antrag", "font": "text", "size": 32, "align": "links"}]}, {"sheet": 0, "enter": "zieht", "frame": 64, "items": [{"shape": "linie", "points": [[100, 100], [420, 100]], "width": 3}, {"shape": "linie", "points": [[420, 88], [420, 150.5]], "width": 2}]}, {"sheet": 0, "enter": "steigt", "frame": 64, "box": [418, 32, 56.7, 36], "items": [{"shape": "text", "x": 418, "y": 32, "width": 56.7, "height": 36, "text": "Mai", "font": "bezeichnung", "size": 24, "align": "links"}]}, {"sheet": 0, "enter": "steigt", "frame": 64, "box": [432, 128, 132.7, 45], "items": [{"shape": "text", "x": 432, "y": 128, "width": 132.7, "height": 45, "text": "*Prüfung*", "font": "text", "size": 32, "align": "links"}]}, {"sheet": 0, "enter": "zieht", "frame": 113, "items": [{"shape": "linie", "points": [[420, 100], [740, 100]], "width": 3}, {"shape": "linie", "points": [[740, 88], [740, 150.5]], "width": 2}]}, {"sheet": 0, "enter": "steigt", "frame": 113, "box": [738, 32, 109.4, 36], "items": [{"shape": "text", "x": 738, "y": 32, "width": 109.4, "height": 36, "text": "Herbst", "font": "bezeichnung", "size": 24, "align": "links"}]}, {"sheet": 0, "enter": "steigt", "frame": 113, "box": [752, 128, 69.8, 45], "items": [{"shape": "text", "x": 752, "y": 128, "width": 69.8, "height": 45, "text": "Bau", "font": "text", "size": 32, "align": "links"}]}, {"sheet": 0, "enter": "zieht", "frame": 113, "items": [{"shape": "linie", "points": [[740, 100], [940, 100]], "width": 3, "dash": [10, 8]}]}]}, markerFrame: 88} as ExplainerOverlay;
+  const list = {id: 'liste', kind: 'formen', frame: 128, x: 1240, y: 96, anchor: 'oben-links', shapes: {"name": "pruefliste", "width": 331, "height": 321, "sheets": [{"x": 0, "y": 0, "width": 331, "height": 321, "frame": 128}], "groups": [{"sheet": 0, "enter": "steht", "items": [{"shape": "linie", "points": [[3, 159], [328, 159]], "width": 2}, {"shape": "linie", "points": [[3, 239], [328, 239]], "width": 2}, {"shape": "text", "x": 27, "y": 3, "width": 277, "height": 72, "text": "Geprüft", "font": "bezeichnung", "size": 24, "align": "links"}, {"shape": "linie", "points": [[3, 76.5], [328, 76.5]], "width": 3}]}, {"sheet": 0, "enter": "steht", "items": [{"shape": "feld", "x": 27, "y": 98, "width": 40, "height": 40, "edge": 3}, {"shape": "text", "x": 91, "y": 78, "width": 212.4, "height": 80, "text": "Fluss-Brücke", "font": "text", "size": 32, "align": "links"}]}, {"sheet": 0, "enter": "waechst", "frame": 187, "from": "links", "items": [{"shape": "feld", "x": 30, "y": 101, "width": 34, "height": 34, "edge": 0, "fill": "gruen"}]}, {"sheet": 0, "enter": "zieht", "frame": 163, "items": [{"shape": "linie", "points": [[36, 119], [44, 127], [58, 109]], "width": 3, "cap": true}]}, {"sheet": 0, "enter": "steht", "items": [{"shape": "feld", "x": 27, "y": 178, "width": 40, "height": 40, "edge": 3}, {"shape": "text", "x": 91, "y": 160, "width": 212.4, "height": 78, "text": "Steg", "font": "text", "size": 32, "align": "links"}]}, {"sheet": 0, "enter": "steht", "items": [{"shape": "feld", "x": 27, "y": 258, "width": 40, "height": 40, "edge": 3}, {"shape": "text", "x": 91, "y": 240, "width": 212.4, "height": 78, "text": "Bahnbrücke", "font": "text", "size": 32, "align": "links"}]}]}, markerFrame: 187} as ExplainerOverlay;
+  const parse = (overlay: unknown, frames = 240, name = 'formen.szene.json') => parseSceneFile({...sceneFile(frames), overlays: [overlay]}, name);
+  type Shapes = NonNullable<ExplainerOverlay['shapes']>;
+  const withGroup = (overlay: ExplainerOverlay, index: number, change: Partial<Shapes['groups'][number]>) => ({
+    ...overlay,
+    shapes: {...overlay.shapes!, groups: overlay.shapes!.groups.map((group, i) => (i === index ? {...group, ...change} : group))},
+  });
+  const withItem = (overlay: ExplainerOverlay, index: number, item: number, change: Record<string, unknown>) =>
+    withGroup(overlay, index, {items: overlay.shapes!.groups[index].items.map((shape, i) => (i === item ? {...shape, ...change} : shape)) as Shapes['groups'][number]['items']});
+
+  it('nimmt Zeitstrahl und Prüfliste an und lässt Marker und grünes Feld ab dem Bild wachsen, das die Szene nennt', () => {
+    expect(parse(line).overlays?.[0].shapes?.name).toBe('zeitstrahl');
+    expect(parse(list).overlays?.[0].shapes?.groups).toHaveLength(6);
+    expect(overlayMarkerStart(line)).toBe(88);
+    expect(overlayMarkerStart(list)).toBe(187);
+    expect(overlayLastStart(line)).toBe(113);
+    expect(overlayLastStart(list)).toBe(187);
+    expect(overlayLastStart({...line, markerFrame: undefined, shapes: {...line.shapes!, groups: line.shapes!.groups.slice(0, 4)}})).toBe(64);
+  });
+
+  it('verlangt die Formen ihrer Art und gibt sie keiner anderen', () => {
+    expect(() => parse({...line, shapes: undefined})).toThrow(/formen\.szene\.json.*Einblendung weg.*formen braucht shapes/);
+    expect(() => parse({id: 'z', kind: 'zeile', frame: 1, x: 0, y: 0, anchor: 'oben-links', text: 'Wer?', shapes: line.shapes})).toThrow(/Einblendung z.*zeile hat kein shapes/);
+    expect(() => parse({...line, text: 'Weg'})).toThrow(/Einblendung weg.*formen hat kein text/);
+    expect(() => parse(withItem(line, 0, 0, {shape: 'kreis'}))).toThrow(/formen\.szene\.json/);
+    expect(() => parse(withItem(line, 0, 0, {color: 'gruen'}))).toThrow(/formen\.szene\.json/);
+  });
+
+  it('öffnet das erste Blatt mit der Einblendung und legt jede Gruppe auf ein Blatt, das es gibt', () => {
+    const sheet = line.shapes!.sheets[0];
+    expect(() => parse({...line, shapes: {...line.shapes!, sheets: [{...sheet, frame: 20}]}})).toThrow(/Einblendung weg.*erste Blatt.*Bild 20.*Bild 14/);
+    expect(() => parse({...line, shapes: {...line.shapes!, sheets: [sheet, {...sheet, x: 600, frame: 10}]}})).toThrow(/Einblendung weg.*Blatt 1.*Bild 10.*vor der Einblendung \(Bild 14\)/);
+    expect(() => parse(withGroup(line, 3, {sheet: 1}))).toThrow(/Einblendung weg.*Gruppe 3.*Blatt 1.*1 Blatt/);
+  });
+
+  it('gibt jeder Gruppe, die nicht mit ihrem Blatt steht, ihr Bild und was ihre Bewegung braucht', () => {
+    expect(() => parse(withGroup(line, 0, {frame: 30}))).toThrow(/Einblendung weg.*Gruppe 0 steht mit ihrem Blatt.*kein frame/);
+    expect(() => parse(withGroup(line, 3, {frame: undefined}))).toThrow(/Einblendung weg.*Gruppe 3 \(zieht\) braucht frame/);
+    expect(() => parse(withGroup(line, 3, {frame: 10}))).toThrow(/Einblendung weg.*Gruppe 3.*Bild 10.*vor ihrem Blatt \(Bild 14\)/);
+    expect(() => parse(withGroup(line, 4, {box: undefined}))).toThrow(/Einblendung weg.*Gruppe 4 steigt.*box/);
+    expect(() => parse(withGroup(line, 3, {box: [0, 0, 10, 10]}))).toThrow(/Einblendung weg.*Gruppe 3.*box.*nur.*steigt/);
+    expect(() => parse(withGroup(line, 4, {enter: 'zieht', box: undefined}))).toThrow(/Einblendung weg.*Gruppe 4 zieht.*keine Linie/);
+    expect(() => parse(withGroup(line, 3, {enter: 'waechst'}))).toThrow(/Einblendung weg.*Gruppe 3 wächst.*kein Feld/);
+    expect(() => parse(withGroup(line, 3, {from: 'links'}))).toThrow(/Einblendung weg.*Gruppe 3.*from.*nur.*wächst/);
+  });
+
+  it('hält Texte in einer Zeile und Formen bei ihren Maßen', () => {
+    expect(() => parse(withItem(line, 2, 0, {text: 'Antrag\nstellen'}))).toThrow(/Einblendung weg.*„Antrag …“.*einer Zeile/);
+    expect(() => parse(withItem(line, 0, 0, {points: [[40, 100]]}))).toThrow(/formen\.szene\.json/);
+    expect(() => parse(withItem(line, 0, 0, {width: 5}))).toThrow(/formen\.szene\.json/);
+    expect(() => parse(withItem(list, 1, 0, {edge: 1}))).toThrow(/formen\.szene\.json/);
+    expect(() => parse(withItem(list, 1, 0, {width: 0}))).toThrow(/formen\.szene\.json/);
+  });
+
+  it('lässt höchstens eine grüne Stelle zu: einen Marker im Text oder ein grünes Feld, mit ihrem Bild', () => {
+    expect(() => parse(withItem(line, 2, 0, {text: '*Antrag*'}))).toThrow(/Einblendung weg.*höchstens eine grüne Stelle/);
+    expect(() => parse(withItem(list, 1, 1, {text: '*Fluss-Brücke*'}))).toThrow(/Einblendung liste.*höchstens eine grüne Stelle/);
+    expect(() => parse({...line, markerFrame: undefined})).toThrow(/Einblendung weg.*Marker ohne markerFrame/);
+    expect(() => parse({...line, markerFrame: 80})).toThrow(/Einblendung weg.*Marker.*Bild 80.*Bild 88/);
+    expect(() => parse({...list, markerFrame: 190})).toThrow(/Einblendung liste.*grüne Feld.*Bild 187.*markerFrame.*Bild 190/);
+    expect(() => parse(withGroup(list, 2, {enter: 'hart', from: undefined}))).toThrow(/Einblendung liste.*grüne Feld wächst/);
+    expect(() => parse({...line, markerFrame: 88, shapes: {...line.shapes!, groups: line.shapes!.groups.filter((_, i) => i !== 5)}})).toThrow(/Einblendung weg.*markerFrame ohne Marker/);
+  });
+
+  it('weist Teile nach dem Ende der Szene und einen zu frühen Abgang ab', () => {
+    expect(() => parse(line, 100)).toThrow(/Einblendung weg.*Bild 113.*100 Bilder/);
+    expect(() => parse({...line, leaveFrame: 120})).toThrow(/Einblendung weg geht ab Bild 120, sie steht erst ab Bild 128/);
+    expect(parse({...line, leaveFrame: 160}).overlays?.[0].leaveFrame).toBe(160);
+  });
+});
+
 describe('captionsFromWords', () => {
   it('beginnt jeden Untertitel mit seinem ersten Wort und beendet ihn am Satzende', () => {
     const captions = captionsFromWords(words(['Erika', 0.6, 0.9], ['zeigt.', 0.9, 1.4], ['Die', 1.9, 2.1], ['Brücke', 2.1, 2.5], ['trägt.', 2.5, 3.0]), 150, 30, 42);
