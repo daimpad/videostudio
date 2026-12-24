@@ -7,6 +7,8 @@ import {isMediaFetchFailure} from '../../shared/mediaErrors';
  * "net::ERR_NO_BUFFER_SPACE" (einmal in acht Läufen, gemessen am 7. Dezember 2026). Die Zahl der Verbindungen
  * war dabei unauffällig (19 zum Medienserver für ein ganzes Video). Remotion selbst wiederholt den Seitenaufruf
  * nur bei ECONNRESET und ERR_CONNECTION_TIMED_OUT. Inhaltliche Fehler werden hier nie wiederholt.
+ * "net::ERR_SOCKET_NOT_CONNECTED" trat am 24. Dezember 2026 einmal beim Laden der Renderseite auf, als der Rechner
+ * nebenher belastet war; zwei Läufe derselben Tests danach bestanden.
  *
  * Derselbe Fehler kann mitten im Rendern den Abruf des Videos treffen. Die Komposition bricht den Lauf dann ab
  * (onMediaErrorWhileRendering), statt dass das Video still auf einem anderen Weg gezeichnet wird, und der Schritt beginnt hier von vorn.
@@ -19,6 +21,7 @@ const TRANSIENT_CODES = [
   'ERR_CONNECTION_RESET',
   'ERR_CONNECTION_ABORTED',
   'ERR_NETWORK_CHANGED',
+  'ERR_SOCKET_NOT_CONNECTED',
 ];
 
 export function isTransientBrowserError(error: unknown): boolean {

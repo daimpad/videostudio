@@ -8,6 +8,7 @@ describe('isTransientBrowserError', () => {
     expect(isTransientBrowserError(transient())).toBe(true);
     expect(isTransientBrowserError(new Error('net::ERR_CONNECTION_REFUSED at http://localhost:3000/index.html'))).toBe(true);
     expect(isTransientBrowserError(new Error('net::ERR_INSUFFICIENT_RESOURCES'))).toBe(true);
+    expect(isTransientBrowserError(new Error('net::ERR_SOCKET_NOT_CONNECTED at http://localhost:3000/index.html'))).toBe(true);
   });
 
   it('erkennt den gescheiterten Abruf eines Videos beim Rendern', () => {
