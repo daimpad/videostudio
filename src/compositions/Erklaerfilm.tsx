@@ -235,8 +235,8 @@ const RisingLine: React.FC<{progress: number; children: React.ReactNode}> = ({pr
   </div>
 );
 
-/** Kantenlänge eines Zahlquadrats der Zusammenfassung: etwas höher als eine Zeile Text (32 px, Zeilenabstand 1,4). */
-const SUMMARY_NUMBER_SIZE = 48;
+/** Kantenlänge eines Zahlquadrats der Zusammenfassung: etwas höher als eine Zeile Text (52 px, Zeilenabstand 1,4). */
+const SUMMARY_NUMBER_SIZE = 80;
 /** Breite der Wortmarke im Abspann. */
 const WORDMARK_WIDTH = 560;
 
@@ -297,7 +297,7 @@ const FrameCard: React.FC<{scene: PlacedScene; card: NonNullable<PlacedScene['fr
           padding: '48px 64px 48px 48px',
           display: 'flex',
           flexDirection: 'column',
-          gap: 24,
+          gap: 40,
           background: colors.sheet,
           border: `${EDGE}px solid ${colors.ink}`,
           boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`,
@@ -306,7 +306,7 @@ const FrameCard: React.FC<{scene: PlacedScene; card: NonNullable<PlacedScene['fr
       >
         {card.lines.map((_, index) => (
           <RisingLine key={index} progress={move(1 + index)}>
-            <div style={{display: 'flex', alignItems: 'center', gap: 24}}>
+            <div style={{display: 'flex', alignItems: 'center', gap: 32}}>
               <div
                 style={{
                   width: SUMMARY_NUMBER_SIZE,
@@ -319,12 +319,12 @@ const FrameCard: React.FC<{scene: PlacedScene; card: NonNullable<PlacedScene['fr
                   color: colors.sheet,
                   fontFamily: fonts.label,
                   fontWeight: 700,
-                  fontSize: 24,
+                  fontSize: 40,
                 }}
               >
                 {index + 1}
               </div>
-              <div style={{fontFamily: fonts.text, fontWeight: 400, fontSize: 32, lineHeight: 1.4, color: colors.ink, whiteSpace: 'nowrap'}}>{marker(index)}</div>
+              <div style={{fontFamily: fonts.text, fontWeight: 400, fontSize: 52, lineHeight: 1.4, color: colors.ink, whiteSpace: 'nowrap'}}>{marker(index)}</div>
             </div>
           </RisingLine>
         ))}
@@ -416,7 +416,10 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
   if (frame < overlay.frame) return null;
   const move = (from: number) => interpolate(frame, [from, from + ENTER_FRAMES], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: HOUSE_EASING});
   const {colors, fonts} = design;
-  const enter = move(overlay.frame);
+  // Sie geht, wie sie kam: Die Bewegung läuft auf der Hauskurve zurück.
+  const leave = overlay.leaveFrame === undefined ? 0 : move(overlay.leaveFrame);
+  if (leave >= 1) return null;
+  const enter = move(overlay.frame) * (1 - leave);
   const markerStart = overlayMarkerStart(overlay);
   const marker = markerStart === null ? 0 : move(markerStart);
   const line = (text: string) => <MarkedLine line={text} marker={marker} color={colors.marker} />;
@@ -446,10 +449,10 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
               gap: 12,
             }}
           >
-            {overlay.label ? <div style={label}>{line(overlay.label)}</div> : null}
+            {overlay.label ? <div style={{...label, fontSize: 28}}>{line(overlay.label)}</div> : null}
             <div style={{fontFamily: fonts.display, fontWeight: 700, fontSize: 64, lineHeight: 1.1, color: colors.ink}}>{line(overlay.title ?? '')}</div>
             {(overlay.lines ?? []).map((text, index) => (
-              <div key={index} style={{fontFamily: fonts.text, fontSize: 32, lineHeight: 1.4, color: colors.ink}}>
+              <div key={index} style={{fontFamily: fonts.text, fontSize: 40, lineHeight: 1.4, color: colors.ink}}>
                 {line(text)}
               </div>
             ))}
@@ -506,7 +509,7 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
       return (
         <div style={place}>
           <RisingLine progress={enter}>
-            <div style={{...label, background: colors.sheet, border: `${RULE}px solid ${colors.ink}`, padding: '6px 14px'}}>{line(overlay.text ?? '')}</div>
+            <div style={{...label, fontSize: 32, background: colors.sheet, border: `${RULE}px solid ${colors.ink}`, padding: '6px 14px'}}>{line(overlay.text ?? '')}</div>
           </RisingLine>
         </div>
       );

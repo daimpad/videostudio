@@ -411,13 +411,15 @@ const explainerMarkedPointSchema = z.strictObject({
  * der Oberkante (ein Schritt über seiner Zahl), „unten-mitte“ die Mitte der Unterkante (eine Bezeichnung über einem
  * Ding), bei einer Linie ihr Anfang. Ort und Bild rechnet die
  * Szenenbeschreibung aus dem Takt (scripts/build-kamera.py des CI), hier wird nur gezeichnet. Ab `frame` erscheint
- * sie in einer Bewegung, ein Marker (*wort*) wächst danach in einer zweiten.
+ * sie in einer Bewegung, ein Marker (*wort*) wächst danach in einer zweiten. Mit `leaveFrame` geht sie wieder.
  */
 export const explainerOverlaySchema = z
   .strictObject({
     id: z.string().min(1).max(64),
     kind: z.enum(Object.keys(OVERLAY_REQUIRED) as [ExplainerOverlayKind, ...ExplainerOverlayKind[]]),
     frame: z.number().int().min(0),
+    /** Bild, ab dem die Einblendung wieder geht, wie sie kam. Ohne Angabe steht sie bis zum Ende der Szene. */
+    leaveFrame: z.number().int().min(0).optional(),
     x: z.number(),
     y: z.number(),
     anchor: z.enum(['oben-links', 'oben-mitte', 'unten-mitte']),
@@ -471,6 +473,10 @@ export const explainerOverlaySchema = z
       if (overlay[field as keyof typeof overlay] !== undefined && !kinds.includes(overlay.kind)) {
         context.addIssue({code: 'custom', path: [field], message: `Einblendung ${overlay.id}: ${overlay.kind} hat kein ${field}, das ${kinds.length === 1 ? 'hat nur' : 'haben nur'} ${kinds.join(', ')}.`});
       }
+    }
+    const standsFrom = overlayLastStart(overlay) + OVERLAY_MOVE_FRAMES;
+    if (overlay.leaveFrame !== undefined && overlay.leaveFrame < standsFrom) {
+      context.addIssue({code: 'custom', path: ['leaveFrame'], message: `Einblendung ${overlay.id} geht ab Bild ${overlay.leaveFrame}, sie steht erst ab Bild ${standsFrom}.`});
     }
     if (isGraphic(overlay.kind) || overlay.kind === 'zeichen') {
       for (const field of OVERLAY_TEXT_FIELDS) {
@@ -798,6 +804,9 @@ export const explainerSceneFileSchema = z
         context.addIssue({code: 'custom', path, message: `Einblendung ${overlay.id} erscheint auf Bild ${overlay.frame}, die Szene hat aber nur ${file.frames.length} Bilder.`});
       } else if (overlayLastStart(overlay) >= file.frames.length) {
         context.addIssue({code: 'custom', path, message: `Einblendung ${overlay.id} lässt auf Bild ${overlayLastStart(overlay)} noch etwas erscheinen, die Szene hat aber nur ${file.frames.length} Bilder.`});
+      }
+      if (overlay.leaveFrame !== undefined && overlay.leaveFrame + OVERLAY_MOVE_FRAMES > file.frames.length) {
+        context.addIssue({code: 'custom', path, message: `Einblendung ${overlay.id} geht bis Bild ${overlay.leaveFrame + OVERLAY_MOVE_FRAMES}, die Szene hat aber nur ${file.frames.length} Bilder.`});
       }
       if (overlayIds.has(overlay.id)) context.addIssue({code: 'custom', path, message: `Einblendung ${overlay.id} steht zweimal in der Szene.`});
       overlayIds.add(overlay.id);
