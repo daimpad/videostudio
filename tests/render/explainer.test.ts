@@ -486,6 +486,35 @@ describe('Erklaerfilm mit Einblendungen', () => {
     }
   });
 
+  it('lässt ein Zeichen direkt nach dem markierten Wort vollständig stehen', async () => {
+    const file = path.join(temp, 'einblendung', 'zeichen.szene.json');
+    await fs.mkdir(path.dirname(file), {recursive: true});
+    // Der Marker ragt 6 px über das Wort hinaus. Das Zeichen danach liegt vor ihm: gleich viel Tinte wie ohne Marker.
+    const signs = [
+      {id: 'mit', kind: 'karte', frame: 0, x: 120, y: 120, anchor: 'oben-links', title: 'Stand', lines: ['*Wert*,']},
+      {id: 'ohne', kind: 'karte', frame: 0, x: 120, y: 420, anchor: 'oben-links', title: 'Stand', lines: ['Wert,']},
+    ];
+    await fs.writeFile(file, JSON.stringify({scene: 'zeichen', fps: 30, width: 1920, height: 1080, frames: Array.from({length: 90}, () => paper), sounds: [], overlays: signs}), 'utf8');
+    const media = await startMediaServer(temp);
+    try {
+      const filmProps = buildExplainerProps(
+        'Probe',
+        [{id: 'zeichen', section: 'Pegel', durationSec: 3, picture: '', animation: '', content: '', text: '', sceneFile: 'zeichen.szene.json'}],
+        DEFAULT_EXPLAINER_DESIGN,
+        30,
+        new Map([['zeichen.szene.json', {src: media.fileUrl(file), frames: 90}]]),
+      );
+      const [end] = await stills(filmProps, [80]);
+      // Nur der Kasten der Zeile (Kante 3, Rand 28 und 36, Titel 70, Abstand 12): Kante und Schatten zählen nicht mit.
+      const ink = async (y: number) => (await readRegion(end, {x: 159, y: y + 113, width: 118, height: 56})).filter(isDark).length;
+      const [marked, plain] = [await ink(120), await ink(420)];
+      expect((await readRegion(end, {x: 110, y: 110, width: 700, height: 260})).filter(isSignal).length).toBeGreaterThan(500);
+      expect(plain - marked).toBeLessThan(3);
+    } finally {
+      await media.close();
+    }
+  });
+
   it('schließt eine Einblendung ab ihrem Bild wieder, wie sie kam, und lässt die anderen stehen', async () => {
     const file = path.join(temp, 'einblendung', 'geht.szene.json');
     await fs.mkdir(path.dirname(file), {recursive: true});
