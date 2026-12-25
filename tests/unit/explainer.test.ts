@@ -1029,6 +1029,21 @@ describe('Einspieler', () => {
     expect(() => parse(intro, row('T', 'Reihe | Titel.', 'titel', 'signet.mp3'))).toThrow(/Szene T: Nach dem Intro bleibt der Titel still/);
   });
 
+  it('zeigt vor dem Outro einen stillen Abspann nur mit Zeilen', () => {
+    const list = `${HEADER}\tkarte\tkarte_klang\tkarte_bild\tkarte_film`;
+    const zeile = (id: string, inhalt: string, karte: string, klang = '', bild = '', film = '') => `${id}\tRahmen\t3\t0\t\t\t\t${inhalt}\t\t${karte}\t${klang}\t${bild}\t${film}`;
+    const lies = (...rows: string[]) => parseSceneList([list, zeile('1', 'Ufer', ''), ...rows].join('\n'), () => null);
+    const ende = zeile('O', '', 'outro', '', '', 'outro.mp4');
+    const card = lies(zeile('A', 'beispiel.de | Weiter mit Teil 2', 'abspann'), ende)[1].frameCard!;
+    expect(card).toEqual({kind: 'abspann', lines: ['beispiel.de', 'Weiter mit Teil 2']});
+    // Zwei Zeilen, keine Wortmarke, kein Claim: 2 × 15 + 9 + 33 Bilder.
+    expect([frameCardMovements(card), frameCardMinFrames(card)]).toEqual([2, 72]);
+    expect(() => lies(zeile('A', 'beispiel.de', 'abspann', '', 'w.svg'), ende)).toThrow(/Szene A: Vor dem Outro zeigt der Abspann still nur seine Zeilen/);
+    expect(() => lies(zeile('A', 'beispiel.de', 'abspann', 'k.mp3'), ende)).toThrow(/Szene A: Vor dem Outro/);
+    expect(() => lies(zeile('A', '', 'abspann'), ende)).toThrow(/Szene A: Der Abspann ist leer/);
+    expect(() => lies(zeile('A', 'beispiel.de', 'abspann'))).toThrow(/Szene A: Der Abspann braucht die Wortmarke/);
+  });
+
   it('gibt dem Einspieler die Länge seiner Datei, schiebt alles danach und legt seinen Ton auf sein erstes Bild', () => {
     const clips = new Map([['../filme/intro.mp4', {src: 'http://localhost/intro.mp4', frames: 215}]]);
     const props = buildExplainerProps('Probe', parse(intro, titel, row('1', 'Ufer', '')), DEFAULT_EXPLAINER_DESIGN, 30, new Map(), new Map(), clips);
