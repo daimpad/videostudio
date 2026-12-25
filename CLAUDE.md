@@ -39,7 +39,7 @@ Antworten, Dokumentation, Meldungen für den Nutzer und Testnamen sind auf Deuts
 | Musik, Geräusch oder Bild als Kopie in eine Montage legen, Material auflisten | `.\studio.cmd montage material <montage> ["<datei>" [--name <dateiname>]]` |
 | Schnittliste freigeben | `.\studio.cmd montage approve <montage>` |
 | Montagen auflisten | `.\studio.cmd montage list` |
-| Erklärfilm als Vorschau aus der Szenenliste (Tafeln, gezeichnete Szenen, Kapitelkarten, Klänge, Untertitel nur als SRT und WebVTT daneben; `--mit-untertitel` nur für eine Prüffassung) | `.\studio.cmd erklaer "<szenenliste.tsv>" [--name "<name>"] [--draft] [--mit-untertitel]` |
+| Erklärfilm als Vorschau aus der Szenenliste (Intro und Outro, Tafeln, gezeichnete Szenen, Kapitelkarten, Klänge, Untertitel nur als SRT und WebVTT daneben; `--mit-untertitel` nur für eine Prüffassung) | `.\studio.cmd erklaer "<szenenliste.tsv>" [--name "<name>"] [--draft] [--mit-untertitel]` |
 | Wortzeiten einer Aufnahme ohne Projekt messen (Whisper, Form der Zeitmarken von ElevenLabs) | `.\studio.cmd wortzeiten "<aufnahme>" [--name "<name>"]` |
 | Montage ansehen, rendern, prüfen | `preview`, `still`, `render [--draft]` und `qc` nehmen statt eines Projekts auch eine Montage (dort ohne `--cut-preview` und `--uncut`) |
 | Unit- und Integrationstests | `npm test` |

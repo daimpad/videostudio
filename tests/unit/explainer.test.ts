@@ -1005,6 +1005,40 @@ describe('asMixedMeasureFilter', () => {
   });
 });
 
+describe('Einspieler', () => {
+  const LIST = `${HEADER}\tkarte\tkarte_klang\tkarte_film`;
+  const row = (id: string, inhalt: string, karte: string, klang = '', film = '') => `${id}\tRahmen\t5\t0\t\t\t\t${inhalt}\t\t${karte}\t${klang}\t${film}`;
+  const parse = (...rows: string[]) => parseSceneList([LIST, ...rows].join('\n'), () => null);
+  const intro = row('I', '', 'intro', '', '../filme/intro.mp4');
+  const titel = row('T', 'Brücken bauen · Teil 1 von 3 | *Planen*.', 'titel');
+  const outro = row('O', '', 'outro', '', '../filme/outro.mp4');
+
+  it('liest Intro und Outro aus karte und karte_film', () => {
+    const scenes = parse(intro, titel, row('1', 'Ufer', ''), outro);
+    expect(scenes.map((s) => s.clip)).toEqual([{kind: 'intro', file: '../filme/intro.mp4'}, undefined, undefined, {kind: 'outro', file: '../filme/outro.mp4'}]);
+    expect(scenes[0].frameCard).toBeUndefined();
+  });
+
+  it('nennt falsche Plätze, fehlende Dateien und einen Klang am Titel nach dem Intro', () => {
+    expect(() => parse(titel, intro, row('1', 'Ufer', ''))).toThrow(/Szene I: Das Intro steht in der ersten Zeile/);
+    expect(() => parse(outro, titel)).toThrow(/Szene O: Das Outro steht in der letzten Zeile/);
+    expect(() => parse(intro, outro)).toThrow(/nur Einspieler/);
+    expect(() => parse(row('I', '', 'intro'), titel)).toThrow(/Szene I: Das Intro braucht seine Videodatei in der Spalte karte_film/);
+    expect(() => parse(row('I', 'Text', 'intro', 'k.mp3', 'i.mp4'), titel)).toThrow(/Szene I: .*bleibt leer: inhalt, karte_klang\./);
+    expect(() => parse(row('T', 'Reihe | Titel.', 'titel', '', 'i.mp4'))).toThrow(/Szene T: In der Spalte karte_film steht etwas/);
+    expect(() => parse(intro, row('T', 'Reihe | Titel.', 'titel', 'signet.mp3'))).toThrow(/Szene T: Nach dem Intro bleibt der Titel still/);
+  });
+
+  it('gibt dem Einspieler die Länge seiner Datei, schiebt alles danach und legt seinen Ton auf sein erstes Bild', () => {
+    const clips = new Map([['../filme/intro.mp4', {src: 'http://localhost/intro.mp4', frames: 215}]]);
+    const props = buildExplainerProps('Probe', parse(intro, titel, row('1', 'Ufer', '')), DEFAULT_EXPLAINER_DESIGN, 30, new Map(), new Map(), clips);
+    expect(props.scenes.map((s) => [s.id, s.startFrame, s.frames])).toEqual([['I', 0, 215], ['T', 215, 150], ['1', 365, 150]]);
+    expect(props.scenes[0]).toMatchObject({clipSrc: 'http://localhost/intro.mp4', captions: []});
+    expect(placeExplainerSounds(props, () => [])).toEqual([{sceneId: 'I', id: 'intro', file: '../filme/intro.mp4', levelDb: 0, startFrame: 0}]);
+    expect(() => buildExplainerProps('Probe', parse(intro, titel))).toThrow(/Szene I: Der Film .* wurde nicht geladen/);
+  });
+});
+
 describe('Rahmenkarten', () => {
   const LIST = `${HEADER}\tkarte\tkarte_klang\tkarte_bild`;
   const row = (id: string, dauer: string, inhalt: string, karte: string, klang = '', bild = '') =>
@@ -1030,7 +1064,7 @@ describe('Rahmenkarten', () => {
   });
 
   it('nennt fehlerhafte Rahmenkarten mit Szene und dem, was zu tun ist', () => {
-    expect(() => parse(row('T', '6', 'Planen.', 'vorspann'))).toThrow(/Szene T: In der Spalte karte steht „vorspann“\. Möglich sind titel, leitfrage, zusammenfassung und abspann\./);
+    expect(() => parse(row('T', '6', 'Planen.', 'vorspann'))).toThrow(/Szene T: In der Spalte karte steht „vorspann“\. Möglich sind titel, leitfrage, zusammenfassung und abspann, für einen Einspieler intro und outro\./);
     expect(() => parse(row('T', '6', 'Planen.', 'titel'))).toThrow(/Szene T: Der Titel braucht eine Bezeichnung und eine Titelzeile/);
     expect(() => parse(row('L', '6', '*Wo* steht die *Brücke*?', 'leitfrage'))).toThrow(/Szene L: Höchstens ein Wort je Karte trägt den Marker/);
     expect(() => parse(row('L', '6', 'Wo steht *die Brücke?', 'leitfrage'))).toThrow(/Szene L: .*Sternchen/);

@@ -125,6 +125,25 @@ export type ExplainerFrameCard = z.infer<typeof explainerFrameCardSchema>;
 
 const FRAME_CARD_NAMES: Record<FrameCardKind, string> = {titel: 'Titel', leitfrage: 'Leitfrage', zusammenfassung: 'Zusammenfassung', abspann: 'Abspann'};
 
+/**
+ * Einspieler: ein fertiger Film vor dem Titel (Intro) oder nach dem Abspann (Outro), für alle Serien derselbe. Er bringt Bild
+ * und Ton mit und wird beim Rendern gelesen, wo er liegt, nie kopiert. Seine Länge kommt aus der Datei.
+ */
+export const EXPLAINER_CLIP_KINDS = ['intro', 'outro'] as const;
+export type ExplainerClipKind = (typeof EXPLAINER_CLIP_KINDS)[number];
+
+export const explainerClipSchema = z.strictObject({
+  kind: z.enum(EXPLAINER_CLIP_KINDS),
+  /** Videodatei relativ zur Szenenliste, aus der Spalte karte_film. */
+  file: z.string().min(1),
+});
+export type ExplainerClip = z.infer<typeof explainerClipSchema>;
+
+const CLIP_NAMES: Record<ExplainerClipKind, string> = {intro: 'Intro', outro: 'Outro'};
+
+/** Pegel eines Einspielers relativ zur Stimme: Er steht für sich und ist so laut wie sie. */
+export const CLIP_SOUND_LEVEL_DB = 0;
+
 /** Stand zwischen zwei Bewegungen einer Rahmenkarte: eins nach dem anderen, für Auge und Videoprüfung getrennt (0,3 s). */
 export const FRAME_CARD_PAUSE_FRAMES = 9;
 
@@ -191,6 +210,8 @@ export const explainerSceneSchema = z.strictObject({
   chapter: explainerChapterSchema.optional(),
   /** Rahmenkarte statt der Tafel, aus den Spalten karte, inhalt, karte_klang und karte_bild. */
   frameCard: explainerFrameCardSchema.optional(),
+  /** Einspieler statt der Tafel, aus den Spalten karte (intro oder outro) und karte_film. */
+  clip: explainerClipSchema.optional(),
   /** Übergang mit Zweck aus der Szene davor, aus den Spalten uebergang, uebergang_aus und uebergang_in. */
   transition: explainerTransitionSchema.optional(),
 });
@@ -1043,6 +1064,8 @@ export const placedSceneSchema = z.strictObject({
       whole: z.literal(true).optional(),
     })
     .optional(),
+  /** Adresse der Videodatei eines Einspielers. */
+  clipSrc: z.string().min(1).optional(),
   /** Adresse der Wortmarke eines Abspanns. */
   frameImageSrc: z.string().min(1).optional(),
   /**
@@ -1085,7 +1108,7 @@ export function parseSceneList(tsv: string, readText: (relativePath: string) => 
     const index = header.indexOf(name);
     return index < 0 ? '' : (cells[index] ?? '').trim();
   };
-  return lines.slice(1).map((line, row) => {
+  const scenes = lines.slice(1).map((line, row) => {
     const cells = line.split('\t');
     const id = column(cells, 'szene');
     const duration = Number(column(cells, 'dauer_geplant_s').replace(',', '.'));
@@ -1096,7 +1119,8 @@ export function parseSceneList(tsv: string, readText: (relativePath: string) => 
     const text = file ? (readText(file) ?? '') : '';
     const sceneFile = column(cells, 'szenendatei');
     const chapter = parseChapter(id || String(row + 1), column(cells, 'kapitel'), column(cells, 'kapitel_klang'));
-    const frameCard = parseFrameCard(id || String(row + 1), cells, column, sceneFile);
+    const clip = parseClip(id || String(row + 1), cells, column);
+    const frameCard = clip ? undefined : parseFrameCard(id || String(row + 1), cells, column, sceneFile);
     const transition = parseTransition(id || String(row + 1), cells, column);
     const parsed = explainerSceneSchema.safeParse({
       id,
@@ -1109,11 +1133,43 @@ export function parseSceneList(tsv: string, readText: (relativePath: string) => 
       ...(sceneFile ? {sceneFile} : {}),
       ...(chapter ? {chapter} : {}),
       ...(frameCard ? {frameCard} : {}),
+      ...(clip ? {clip} : {}),
       ...(transition ? {transition} : {}),
     });
     if (!parsed.success) throw new Error(`Szene ${id || row + 1}: ${formatIssues(parsed.error)}`);
     return parsed.data;
   });
+  checkClipPlaces(scenes);
+  return scenes;
+}
+
+/** Einspieler aus den Spalten karte (intro oder outro) und karte_film, oder undefined ohne Einspieler. */
+function parseClip(sceneId: string, cells: string[], column: (cells: string[], name: string) => string): ExplainerClip | undefined {
+  const kind = EXPLAINER_CLIP_KINDS.find((name) => name === column(cells, 'karte'));
+  const file = column(cells, 'karte_film');
+  if (kind === undefined) {
+    if (file) throw new Error(`Szene ${sceneId}: In der Spalte karte_film steht etwas, aber in der Spalte karte weder intro noch outro.`);
+    return undefined;
+  }
+  if (!file) throw new Error(`Szene ${sceneId}: Das ${CLIP_NAMES[kind]} braucht seine Videodatei in der Spalte karte_film, relativ zur Szenenliste.`);
+  const extra = ['inhalt', 'datei_vertonung', 'szenendatei', 'kapitel', 'kapitel_klang', 'karte_klang', 'karte_bild', 'uebergang'].filter((name) => column(cells, name));
+  if (extra.length > 0) {
+    throw new Error(`Szene ${sceneId}: Das ${CLIP_NAMES[kind]} ist ein fertiger Film mit Bild und Ton. Hier bleibt leer: ${extra.join(', ')}.`);
+  }
+  return {kind, file};
+}
+
+/** Das Intro steht ganz am Anfang, das Outro ganz am Ende. Nach dem Intro bleibt der Titel still, es endet mit derselben Holzmarke. */
+function checkClipPlaces(scenes: readonly ExplainerScene[]): void {
+  scenes.forEach((scene, index) => {
+    if (scene.clip?.kind === 'intro' && index > 0) throw new Error(`Szene ${scene.id}: Das Intro steht in der ersten Zeile der Szenenliste.`);
+    if (scene.clip?.kind === 'outro' && index < scenes.length - 1) throw new Error(`Szene ${scene.id}: Das Outro steht in der letzten Zeile der Szenenliste.`);
+  });
+  if (scenes.every((scene) => scene.clip !== undefined)) throw new Error('Die Szenenliste enthält nur Einspieler und keine Szene.');
+  const title = scenes.find((scene) => scene.frameCard?.kind === 'titel');
+  if (scenes[0].clip?.kind === 'intro' && title?.frameCard?.sound !== undefined) {
+    throw new Error(`Szene ${title.id}: Nach dem Intro bleibt der Titel still. Die Spalte karte_klang bleibt dort leer.`);
+  }
 }
 
 /** Rahmenkarte aus den Spalten karte, inhalt, karte_klang und karte_bild, oder undefined ohne Karte. */
@@ -1131,7 +1187,7 @@ function parseFrameCard(
     return undefined;
   }
   if (!(FRAME_CARD_KINDS as readonly string[]).includes(kind)) {
-    throw new Error(`Szene ${sceneId}: In der Spalte karte steht „${kind}“. Möglich sind titel, leitfrage, zusammenfassung und abspann.`);
+    throw new Error(`Szene ${sceneId}: In der Spalte karte steht „${kind}“. Möglich sind titel, leitfrage, zusammenfassung und abspann, für einen Einspieler intro und outro.`);
   }
   // Leitfrage und Zusammenfassung können gesprochen werden, dann nennt die Szenendatei Stimme und Takt.
   if (sceneFile && (kind === 'titel' || kind === 'abspann')) {
@@ -1304,12 +1360,19 @@ export function captionsFromWords(words: readonly ExplainerWord[], frames: numbe
   });
 }
 
+/** Wo der Film einen Einspieler abholt und wie viele Bilder er hat. */
+export interface ExplainerClipSource {
+  src: string;
+  frames: number;
+}
+
 /**
  * Legt die Szenen hintereinander auf ganze Bilder. Jede Szene ist mindestens ein Bild lang.
  * Eine gezeichnete Szene ist so lang wie ihre Bilder, die geplante Dauer gilt dann nicht. `films` nennt zu jeder
  * Szenendatei aus der Szenenliste, wo der Film ihre Bilder abholt, und bei einer Szene mit Stimme die Wortzeiten:
  * Die Untertitel kommen dann aus ihnen, sonst sind sie aus dem Sprechertext geschätzt. Hat eine Szene eine
- * Kapitelkarte, steht die Karte als eigenes Stück davor (Kennung K und Schrittzahl, ohne Untertitel).
+ * Kapitelkarte, steht die Karte als eigenes Stück davor (Kennung K und Schrittzahl, ohne Untertitel). `clips` nennt zu
+ * jedem Einspieler Adresse und Länge.
  */
 export function buildExplainerProps(
   title: string,
@@ -1318,6 +1381,7 @@ export function buildExplainerProps(
   fps: number = EXPLAINER_FORMAT.fps,
   films: ReadonlyMap<string, ExplainerFilmSource> = new Map(),
   images: ReadonlyMap<string, string> = new Map(),
+  clips: ReadonlyMap<string, ExplainerClipSource> = new Map(),
 ): ExplainerProps {
   if (scenes.length === 0) throw new Error('Ein Erklärfilm braucht mindestens eine Szene.');
   const issues = transitionIssues(
@@ -1371,6 +1435,13 @@ export function buildExplainerProps(
         chapterCard: chapter,
       });
       startFrame += CHAPTER_CARD_FRAMES;
+    }
+    if (scene.clip) {
+      const source = clips.get(scene.clip.file);
+      if (source === undefined) throw new Error(`Szene ${scene.id}: Der Film ${scene.clip.file} wurde nicht geladen.`);
+      placed.push({...scene, startFrame, frames: source.frames, captions: [], clipSrc: source.src});
+      startFrame += source.frames;
+      continue;
     }
     if (scene.frameCard && scene.sceneFile !== undefined) {
       placed.push(placeSpokenCard(scene, scene.frameCard, scene.sceneFile, startFrame, films, fps, design));
@@ -1471,6 +1542,10 @@ export function placeExplainerSounds(props: Pick<ExplainerProps, 'scenes'>, soun
     if (scene.frameCard?.sound !== undefined) {
       const file = scene.frameCard.sound;
       placed.push({sceneId: scene.id, id: soundIdOf(file), file, levelDb: FRAME_SOUND_LEVEL_DB, startFrame: scene.startFrame});
+    }
+    if (scene.clip !== undefined) {
+      const file = scene.clip.file;
+      placed.push({sceneId: scene.id, id: soundIdOf(file), file, levelDb: CLIP_SOUND_LEVEL_DB, startFrame: scene.startFrame});
     }
     if (scene.sceneFile === undefined || scene.film === undefined) continue;
     for (const {frame, ...sound} of soundsOf(scene.sceneFile)) {
