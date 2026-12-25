@@ -23,6 +23,7 @@ import {
   type PlacedScene,
 } from '../shared/explainer';
 import {crispPolyline, partialPolyline, polylineLength} from '../shared/explainerGeometry';
+import {rasterFrame} from '../shared/explainerEffect';
 import {drawStroke, openClip, riseTransform} from '../shared/explainerMotion';
 import {prefixSvgIds, TRANSITION, transitionState, type TransitionState} from '../shared/explainerTransition';
 
@@ -909,9 +910,11 @@ const SceneFilm: React.FC<{scene: PlacedScene; film: ExplainerFilm; design: Expl
   if (!loaded) return null;
   const {frames} = loaded;
   const svg = frames[Math.min(Math.max(frame, 0), frames.length - 1)];
+  const raster = rasterFrame(svg);
+  const area: React.CSSProperties = {position: 'absolute', left: 0, top: 0, width: 1920, height: 1080};
   return (
     <AbsoluteFill>
-      <div style={{position: 'absolute', left: 0, top: 0, width: 1920, height: 1080}} dangerouslySetInnerHTML={{__html: svg}} />
+      {raster ? <Img src={raster} style={area} /> : <div style={area} dangerouslySetInnerHTML={{__html: svg}} />}
       {loaded.overlays.map((overlay) => (
         <Overlay key={overlay.id} overlay={overlay} frame={frame} design={design} />
       ))}

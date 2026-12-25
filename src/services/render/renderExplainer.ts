@@ -346,6 +346,8 @@ export interface ExplainerReport {
   draft: boolean;
   durationSec: number;
   scenes: {id: string; startFrame: number; frames: number; sceneFile: string | null}[];
+  /** Spezialeffekt des Films mit seinen Bildern im Film. */
+  effect: {sceneId: string; name: string; startFrame: number; frames: number} | null;
   /** Bilder der Rahmenkarten mit Prüfsumme, gelesen, wo sie liegen. */
   images: {sceneId: string; file: string; sizeBytes: number; sha256: string}[];
   /** Stücke der Stimme: Aufnahme mit Prüfsumme, Stück, Stelle im Film und Anpassung auf die Ziellautheit. */
@@ -426,8 +428,8 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
     if (sources.sceneFiles.size > 0 || frameImages.length > 0) {
       media = await startMediaServer(root);
       for (const [name, file] of sources.sceneFiles) {
-        const {words, card} = file.data;
-        films.set(name, {src: media.fileUrl(file.path), frames: file.data.frames.length, ...(words ? {words} : {}), ...(card ? {card} : {})});
+        const {words, card, scene, effect} = file.data;
+        films.set(name, {src: media.fileUrl(file.path), frames: file.data.frames.length, scene, ...(words ? {words} : {}), ...(card ? {card} : {}), ...(effect ? {effect} : {})});
       }
       for (const image of frameImages) images.set(image.name, media.fileUrl(image.file));
     }
@@ -541,11 +543,14 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
     problems.push(...levelProblems);
     if (problems.length > 0) throw new Error(`Die Vorschau entspricht nicht dem Zielformat: ${problems.join(' ')}`);
 
+    const effectScene = props.scenes.find((scene) => scene.sceneFile !== undefined && sources.sceneFiles.get(scene.sceneFile)?.data.effect !== undefined);
+    const effect = effectScene && sources.sceneFiles.get(effectScene.sceneFile!)!.data.effect;
     const report: ExplainerReport = {
       createdAt: new Date().toISOString(),
       draft,
       durationSec: props.durationInFrames / fps,
       scenes: props.scenes.map((scene) => ({id: scene.id, startFrame: scene.startFrame, frames: scene.frames, sceneFile: scene.sceneFile ?? null})),
+      effect: effectScene && effect ? {sceneId: effectScene.id, name: effect.name, startFrame: effectScene.startFrame + effect.from, frames: effect.to - effect.from} : null,
       images: frameImages.map(({sceneId, file, sizeBytes, sha256}) => ({sceneId, file, sizeBytes, sha256})),
       voice: pieces.map((piece, index) => {
         const fact = voiceMeasured.get(audioPath(piece, sources))!;

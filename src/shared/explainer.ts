@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import type {SrtCue} from './srt';
 import {formatIssues} from './validation';
+import {effectIssues, explainerEffectSchema, type ExplainerEffect} from './explainerEffect';
 import {explainerTransitionSchema, parseTransitionPoint, TRANSITION_SPEC, TRANSITION_KINDS, transitionIssues, type ExplainerTransition} from './explainerTransition';
 
 /**
@@ -908,8 +909,17 @@ export const explainerSceneFileSchema = z
     overlays: z.array(explainerOverlaySchema).optional(),
     /** Gesprochene Rahmenkarte: Die Szene zeigt sie statt ihrer Bilder. */
     card: explainerSpokenCardSchema.optional(),
+    /** Seltener Spezialeffekt: Seine Bilder stehen schon in frames, hier steht, welche es sind. */
+    effect: explainerEffectSchema.optional(),
   })
   .superRefine((file, context) => {
+    if (file.effect && file.effect.to > file.frames.length) {
+      context.addIssue({
+        code: 'custom',
+        path: ['effect', 'to'],
+        message: `Der Spezialeffekt ${file.effect.name} reicht bis Bild ${file.effect.to}, die Szene hat aber nur ${file.frames.length} Bilder.`,
+      });
+    }
     const lengthSec = file.frames.length / EXPLAINER_FORMAT.fps;
     file.sounds.forEach((sound, index) => {
       if (sound.frame >= file.frames.length) {
@@ -997,6 +1007,10 @@ export interface ExplainerFilmSource extends ExplainerFilm {
   words?: readonly ExplainerWord[];
   /** Gesprochene Rahmenkarte der Szene. */
   card?: ExplainerSpokenCard;
+  /** Kennung der Szene in der Szenendatei. */
+  scene?: string;
+  /** Spezialeffekt der Szene. */
+  effect?: ExplainerEffect;
 }
 
 export const captionChunkSchema = z.strictObject({text: z.string().min(1), from: z.number().int().min(0), to: z.number().int().min(1)});
@@ -1306,6 +1320,14 @@ export function buildExplainerProps(
   if (scenes.length === 0) throw new Error('Ein Erklärfilm braucht mindestens eine Szene.');
   const issues = transitionIssues(
     scenes.map((scene) => ({id: scene.id, drawn: scene.sceneFile !== undefined && !scene.frameCard, chapter: scene.chapter !== undefined, ...(scene.transition ? {transition: scene.transition} : {})})),
+  );
+  issues.push(
+    ...effectIssues(
+      scenes.map((scene) => {
+        const film = scene.sceneFile === undefined ? undefined : films.get(scene.sceneFile);
+        return {id: scene.id, scene: film?.scene, transition: scene.transition !== undefined, chapter: scene.chapter !== undefined, effect: film?.effect};
+      }),
+    ),
   );
   if (issues.length > 0) throw new Error(issues.join(' '));
   let startFrame = 0;

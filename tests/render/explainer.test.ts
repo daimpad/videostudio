@@ -12,7 +12,7 @@ import {fingerprintFile} from '../../src/services/files';
 import {startMediaServer} from '../../src/services/media/server';
 import {renderExplainer, type ExplainerReport} from '../../src/services/render/renderExplainer';
 import {buildExplainerProps, CHAPTER_CARD_FRAMES, CHAPTER_SOUND_LEVEL_DB, CHAPTER_TITLE_FRAME, DEFAULT_EXPLAINER_DESIGN, EXPLAINER_COMPOSITION_ID, type ExplainerProps, type ExplainerScene} from '../../src/shared/explainer';
-import {average, isDark, isWhite, readMonoSamples, readRegion, toneLevel} from './helpers';
+import {average, extractFrame, isDark, isWhite, readMonoSamples, readRegion, toneLevel} from './helpers';
 import {testConfig} from '../testConfig';
 
 // Prüft die Komposition des Erklärfilms: Format, Tafel, Untertitel, gezeichnete Szenen mit Klängen,
@@ -198,6 +198,49 @@ describe('Erklaerfilm mit gezeichneter Szene', () => {
     } finally {
       await media.close();
     }
+  });
+});
+
+describe('Erklaerfilm mit Spezialeffekt', () => {
+  it('zeigt die Rasterbilder eines Effekts Bild für Bild und nennt ihn im Bericht', async () => {
+    // Acht Bilder: Quadrat bei x 100, dann vier Rasterbilder mit dem Quadrat bei x 500, 800, 1100 und 1400, dann wieder x 100.
+    const root = path.join(temp, 'effekt');
+    await fs.mkdir(path.join(root, 'config'), {recursive: true});
+    await fs.cp(path.join(repoRoot, 'assets'), path.join(root, 'assets'), {recursive: true});
+    await fs.writeFile(path.join(root, 'config', 'studio.json'), JSON.stringify(testConfig), 'utf8');
+    const places = [500, 800, 1100, 1400];
+    const raster = await Promise.all(
+      places.map(async (x) => {
+        const image = path.join(root, `raster-${x}.png`);
+        await run('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=0xFFFEE5:s=1920x1080', '-vf', `drawbox=x=${x}:y=300:w=200:h=200:color=black:t=fill`, '-frames:v', '1', image]);
+        const data = (await fs.readFile(image)).toString('base64');
+        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"><image width="1920" height="1080" href="data:image/png;base64,${data}"/></svg>`;
+      }),
+    );
+    const frames = [svgFrame(100), svgFrame(100), ...raster, svgFrame(100), svgFrame(100)];
+    const list = path.join(root, 'probe_szenenliste.tsv');
+    const rows = ['szene\tabschnitt\tdauer_geplant_s\tbild\tanimation\tinhalt\tdatei_vertonung\tszenendatei', '1\tUfer\t1\t\t\t\t\tufer.szene.json'];
+    await fs.writeFile(list, rows.join('\n'), 'utf8');
+    await fs.writeFile(
+      path.join(root, 'ufer.szene.json'),
+      JSON.stringify({scene: 'ufer', fps: 30, width: 1920, height: 1080, frames, sounds: [], effect: {name: 'schwarzes-loch', from: 2, to: 6}}),
+      'utf8',
+    );
+    const result = await renderExplainer({root, config: await loadStudioConfig(root), sceneList: list, draft: true});
+    for (const [index, x] of [100, 100, ...places, 100, 100].entries()) {
+      const image = await extractFrame(result.output, index, path.join(root, `bild-${index}.png`));
+      for (const place of [100, ...places]) {
+        // Der Entwurf hat die halbe Auflösung.
+        const dark = isDark(average(await readRegion(image, {x: (place + 40) / 2, y: 170, width: 60, height: 60})));
+        expect(dark, `Bild ${index}, Stelle ${place}`).toBe(place === x);
+      }
+    }
+    const report = JSON.parse(await fs.readFile(result.report, 'utf8')) as ExplainerReport;
+    expect(report.effect).toEqual({sceneId: '1', name: 'schwarzes-loch', startFrame: 2, frames: 4});
+
+    // Dieselbe Szene ein zweites Mal wäre der zweite Effekt des Films: Der Lauf endet vor dem Rendern.
+    await fs.writeFile(list, [...rows, '2\tUfer\t1\t\t\t\t\tufer.szene.json'].join('\n'), 'utf8');
+    await expect(renderExplainer({root, config: await loadStudioConfig(root), sceneList: list, draft: true})).rejects.toThrow(/Szene 2: Höchstens 1 Spezialeffekt je Film/);
   });
 });
 
