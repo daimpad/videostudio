@@ -1434,6 +1434,49 @@ describe('renderExplainer mit gezeichneter Szene und Klang', () => {
     );
   });
 
+  it('spielt Intro und Outro bildgenau mit ihrem Ton und liest sie nur', async () => {
+    const filme = path.join(temp, 'filme');
+    await fs.mkdir(filme, {recursive: true});
+    const film = async (name: string, size: string, tone: number) => {
+      const file = path.join(filme, name);
+      // Grün, ab dem 11. Bild Schwarz: So zeigt sich, ob jedes Bild an seiner Stelle steht.
+      await run((await loadStudioConfig(root)).tools.ffmpeg, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=0x00FF9C:s=${size}:r=30:d=1,drawbox=color=black:t=fill:enable='gte(n,10)'`, '-f', 'lavfi', '-i', `sine=frequency=${tone}:sample_rate=48000:duration=1`, '-frames:v', '30', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', file]);
+      return file;
+    };
+    const intro = await film('intro film.mp4', '1920x1080', 1000);
+    await film('outro.mp4', '1920x1080', 440);
+    await film('klein.mp4', '960x540', 440);
+    const clipList = path.join(temp, 'serie', 'einspieler_szenenliste.tsv');
+    const rows = (name: string) =>
+      'szene\tabschnitt\tdauer_geplant_s\tbild\tanimation\tinhalt\tkarte\tkarte_film\n' +
+      `I\tIntro\t9\t\t\t\tintro\t../filme/${name}\n1\tUfer\t1\tTafel\t\tAm Ufer\t\t\nO\tOutro\t9\t\t\t\toutro\t../filme/outro.mp4\n`;
+    await fs.writeFile(clipList, rows('intro film.mp4'), 'utf8');
+    const before = (await fingerprintFile(intro)).sha256;
+    const config = await loadStudioConfig(root);
+    const result = await renderExplainer({root, config, sceneList: clipList, draft: true});
+    expect([result.scenes, result.clips, result.sounds, result.durationSec]).toEqual([3, 2, 2, 3]);
+    const shade = async (frame: number) => {
+      const png = path.join(temp, `einspieler-${frame}.png`);
+      await run(config.tools.ffmpeg, ['-v', 'error', '-y', '-i', result.output, '-vf', `select=eq(n\\,${frame})`, '-frames:v', '1', png]);
+      return average(await readRegion(png, {x: 400, y: 200, width: 40, height: 40}));
+    };
+    for (const start of [0, 60]) {
+      expect((await shade(start + 9)).g).toBeGreaterThan(200);
+      expect((await shade(start + 10)).g).toBeLessThan(40);
+    }
+    const samples = await readMonoSamples(result.output);
+    expect(toneLevel(samples, 0.1, 0.9, 1000)).toBeGreaterThan(50 * toneLevel(samples, 2.1, 2.9, 1000));
+    expect(toneLevel(samples, 2.1, 2.9, 440)).toBeGreaterThan(50 * toneLevel(samples, 1.1, 1.9, 440));
+    const report = JSON.parse(await fs.readFile(result.report, 'utf8')) as ExplainerReport;
+    expect(report.clips.map(({sceneId, startFrame, frames}) => [sceneId, startFrame, frames])).toEqual([['I', 0, 30], ['O', 60, 30]]);
+    expect((await fingerprintFile(intro)).sha256).toBe(before);
+
+    await fs.writeFile(clipList, rows('klein.mp4'), 'utf8');
+    await expect(renderExplainer({root, config, sceneList: clipList, draft: true})).rejects.toThrow(/Szene I: Der Film \.\.\/filme\/klein\.mp4 passt nicht zum Format/);
+    await fs.writeFile(clipList, rows('fehlt.mp4'), 'utf8');
+    await expect(renderExplainer({root, config, sceneList: clipList, draft: true})).rejects.toThrow(/Szene I: Den Film gibt es nicht .* Spalte karte_film/);
+  });
+
   it('bricht vor dem Rendern ab, wenn ein Klang fehlt, und schreibt kein Video', async () => {
     await fs.writeFile(path.join(temp, 'serie', 'szenen', 'bruecke.szene.json'), sceneFileJson(30, [{frame: 0, id: 'fehlt', file: '../../bibliothek/fehlt.mp3', levelDb: -8}]), 'utf8');
     const before = await fs.readdir(path.join(root, 'output', 'probe')).catch(() => []);

@@ -13,6 +13,7 @@ import {
   parseSceneList,
   placeExplainerSounds,
   placeExplainerVoice,
+  type ExplainerClipSource,
   type ExplainerFilmSource,
   type ExplainerScene,
   type ExplainerSceneFile,
@@ -63,6 +64,8 @@ export interface ExplainerResult {
   scenes: number;
   /** Davon gezeichnete Szenen. */
   drawnScenes: number;
+  /** Davon Einspieler: Intro, Outro. */
+  clips: number;
   /** Davon Rahmenkarten: Titel, Leitfrage, Zusammenfassung, Abspann, still oder gesprochen. */
   frameCards: number;
   /** Kapitelkarten vor den Szenen. */
@@ -285,7 +288,7 @@ async function measureSounds(config: StudioConfig, sounds: readonly PlacedExplai
         sceneId: sound.sceneId,
         subject: `Den Klang ${sound.id}`,
         genitive: `des Klangs ${sound.id}`,
-        hint: `Die Klänge werden beim Rendern direkt aus der Bibliothek gelesen: Bitte den Pfad ${sound.sceneFile === undefined ? 'in der Spalte kapitel_klang oder karte_klang der Szenenliste' : 'in der Szenendatei'} und die Bibliothek prüfen.`,
+        hint: `Die Klänge werden beim Rendern direkt aus der Bibliothek gelesen: Bitte den Pfad ${sound.sceneFile === undefined ? 'in der Spalte kapitel_klang, karte_klang oder karte_film der Szenenliste' : 'in der Szenendatei'} und die Bibliothek prüfen.`,
       }),
     );
   }
@@ -340,6 +343,40 @@ async function readFrameImages(sources: Pick<ExplainerSources, 'scenes' | 'listD
   return images;
 }
 
+/** Ein Einspieler, geprüft und mit Länge und Prüfsumme. */
+interface ClipFile {
+  sceneId: string;
+  /** Wie in der Spalte karte_film, relativ zur Szenenliste. */
+  name: string;
+  file: string;
+  frames: number;
+  sizeBytes: number;
+  sha256: string;
+}
+
+/**
+ * Prüft Intro und Outro, bevor gerendert wird: Sie müssen das Format des Films haben, sonst würde das Bild verzerrt oder
+ * ruckeln, und ihren Ton mitbringen. Gelesen werden sie, wo sie liegen, nie kopiert.
+ */
+async function readClips(config: StudioConfig, sources: Pick<ExplainerSources, 'scenes' | 'listDir'>): Promise<ClipFile[]> {
+  const clips: ClipFile[] = [];
+  for (const scene of sources.scenes) {
+    if (scene.clip === undefined) continue;
+    const name = scene.clip.file;
+    const file = path.resolve(sources.listDir, name);
+    const stat = await fs.stat(file).catch(() => null);
+    if (!stat?.isFile()) {
+      throw new Error(`Szene ${scene.id}: Den Film gibt es nicht unter ${file}. Er wird beim Rendern direkt gelesen, nie kopiert: Bitte den Pfad in der Spalte karte_film der Szenenliste prüfen.`);
+    }
+    const {info} = await probeFile(file, config.tools.ffprobe);
+    const frames = Math.round(info.durationSec * EXPLAINER_FORMAT.fps);
+    const problems = verifyExport(info, {...EXPLAINER_FORMAT, durationInFrames: frames, audio: true}, await probeFrameDurations(file, config.tools.ffprobe));
+    if (problems.length > 0) throw new Error(`Szene ${scene.id}: Der Film ${name} passt nicht zum Format des Erklärfilms: ${problems.join(' ')}`);
+    clips.push({sceneId: scene.id, name, file, frames, ...(await fingerprintFile(file))});
+  }
+  return clips;
+}
+
 /** Bericht eines Laufs unter analysis/<name>/. */
 export interface ExplainerReport {
   createdAt: string;
@@ -350,6 +387,8 @@ export interface ExplainerReport {
   effects: {sceneId: string; name: string; startFrame: number; frames: number}[];
   /** Bilder der Rahmenkarten mit Prüfsumme, gelesen, wo sie liegen. */
   images: {sceneId: string; file: string; sizeBytes: number; sha256: string}[];
+  /** Einspieler (Intro, Outro) mit Prüfsumme und Stelle im Film, gelesen, wo sie liegen. */
+  clips: {sceneId: string; file: string; sizeBytes: number; sha256: string; startFrame: number; frames: number}[];
   /** Stücke der Stimme: Aufnahme mit Prüfsumme, Stück, Stelle im Film und Anpassung auf die Ziellautheit. */
   voice: {
     sceneId: string;
@@ -423,17 +462,20 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
   let media: MediaServer | null = null;
   try {
     const frameImages = await readFrameImages(sources);
+    const clipFiles = await readClips(config, sources);
     const films = new Map<string, ExplainerFilmSource>();
     const images = new Map<string, string>();
-    if (sources.sceneFiles.size > 0 || frameImages.length > 0) {
+    const clips = new Map<string, ExplainerClipSource>();
+    if (sources.sceneFiles.size > 0 || frameImages.length > 0 || clipFiles.length > 0) {
       media = await startMediaServer(root);
       for (const [name, file] of sources.sceneFiles) {
         const {words, card, scene, effect} = file.data;
         films.set(name, {src: media.fileUrl(file.path), frames: file.data.frames.length, scene, ...(words ? {words} : {}), ...(card ? {card} : {}), ...(effect ? {effect} : {})});
       }
       for (const image of frameImages) images.set(image.name, media.fileUrl(image.file));
+      for (const clip of clipFiles) clips.set(clip.name, {src: media.fileUrl(clip.file), frames: clip.frames});
     }
-    const built = buildExplainerProps(title, sources.scenes, DEFAULT_EXPLAINER_DESIGN, fps, films, images);
+    const built = buildExplainerProps(title, sources.scenes, DEFAULT_EXPLAINER_DESIGN, fps, films, images, clips);
     const props = captionsInPicture ? {...built, captionsInPicture: true} : built;
     const cues = explainerSrtCues(props, fps);
     const subtitles = cues.length > 0 ? path.join(outputDir, versionedName(prefix, version, 'srt')) : null;
@@ -553,6 +595,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
         return effect ? [{sceneId: scene.id, name: effect.name, startFrame: scene.startFrame + effect.from, frames: effect.to - effect.from}] : [];
       }),
       images: frameImages.map(({sceneId, file, sizeBytes, sha256}) => ({sceneId, file, sizeBytes, sha256})),
+      clips: clipFiles.map(({sceneId, file, sizeBytes, sha256, frames}) => ({sceneId, file, sizeBytes, sha256, startFrame: props.scenes.find((scene) => scene.id === sceneId && scene.clip !== undefined)!.startFrame, frames})),
       voice: pieces.map((piece, index) => {
         const fact = voiceMeasured.get(audioPath(piece, sources))!;
         return {
@@ -608,6 +651,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       durationSec: props.durationInFrames / fps,
       scenes: props.scenes.filter((scene) => scene.chapterCard === undefined && scene.transitionPiece === undefined).length,
       drawnScenes: props.scenes.filter((scene) => scene.film !== undefined && scene.frameCard === undefined).length,
+      clips: clipFiles.length,
       frameCards: props.scenes.filter((scene) => scene.frameCard !== undefined).length,
       chapterCards: props.scenes.filter((scene) => scene.chapterCard !== undefined).length,
       transitions: props.scenes.filter((scene) => scene.transitionPiece !== undefined).length,

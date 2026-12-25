@@ -1,7 +1,8 @@
 import {loadFont} from '@remotion/fonts';
+import {Video} from '@remotion/media';
 import type React from 'react';
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {AbsoluteFill, cancelRender, continueRender, delayRender, Easing, Img, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
+import {AbsoluteFill, cancelRender, continueRender, delayRender, Easing, Img, interpolate, Sequence, staticFile, useCurrentFrame, useRemotionEnvironment, useVideoConfig} from 'remotion';
 import {
   captionAt,
   captionLines,
@@ -24,6 +25,7 @@ import {
 } from '../shared/explainer';
 import {crispPolyline, partialPolyline, polylineLength} from '../shared/explainerGeometry';
 import {rasterFrame} from '../shared/explainerEffect';
+import {onMediaErrorWhileRendering} from '../shared/mediaErrors';
 import {drawStroke, openClip, riseTransform} from '../shared/explainerMotion';
 import {prefixSvgIds, TRANSITION, transitionState, type TransitionState} from '../shared/explainerTransition';
 
@@ -1107,6 +1109,16 @@ const TransitionPiece: React.FC<{piece: NonNullable<PlacedScene['transitionPiece
   );
 };
 
+/** Einspieler (Intro, Outro): der fertige Film über das ganze Bild. Seinen Ton mischt FFmpeg wie jeden Klang. */
+const ClipFilm: React.FC<{src: string}> = ({src}) => {
+  const onError = useRemotionEnvironment().isRendering ? onMediaErrorWhileRendering : undefined;
+  return (
+    <AbsoluteFill>
+      <Video src={src} muted objectFit="fill" style={{width: '100%', height: '100%'}} onError={onError} />
+    </AbsoluteFill>
+  );
+};
+
 /**
  * Fortschritt: Linie über den ganzen Film oberhalb der Freizone, Marker für die laufende Szene, Uhr und Titel oben rechts.
  * Nur über Tafeln: In einer gezeichneten Szene, auf einer Kapitel- und einer Rahmenkarte gehört das Bild ihr allein.
@@ -1116,7 +1128,7 @@ const Progress: React.FC<{props: ExplainerProps}> = ({props}) => {
   const {fps} = useVideoConfig();
   const {design, scenes, durationInFrames, title} = props;
   const current = sceneAtFrame(props, frame);
-  if (current.film || current.chapterCard || current.frameCard || current.transitionPiece) return null;
+  if (current.film || current.chapterCard || current.frameCard || current.clip || current.transitionPiece) return null;
   const width = 1920 - 2 * MARGIN_X;
   const scale = width / durationInFrames;
   return (
@@ -1156,7 +1168,9 @@ export const Erklaerfilm: React.FC<ExplainerProps> = (props) => {
     <AbsoluteFill style={{background: props.design.colors.background}}>
       {scenes.map((scene) => (
         <Sequence key={`${scene.id}-${scene.startFrame}`} from={scene.startFrame} durationInFrames={scene.frames} name={`Szene ${scene.id}`}>
-          {scene.frameCard ? (
+          {scene.clipSrc !== undefined ? (
+            <ClipFilm src={scene.clipSrc} />
+          ) : scene.frameCard ? (
             <AbsoluteFill>
               <FrameCard scene={scene} card={scene.frameCard} design={props.design} />
               {/* Nur eine gesprochene Karte hat Untertitel, wie jede Szene mit Stimme. */}

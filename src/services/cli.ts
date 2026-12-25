@@ -442,10 +442,11 @@ async function commandExplainer(args: string[]): Promise<number> {
   const voice = result.voicePieces > 0 ? `, ${result.voicePieces === 1 ? '1 Stück' : `${result.voicePieces} Stücke`} Stimme` : '';
   const drawn = result.drawnScenes > 0 ? ` (${result.drawnScenes} gezeichnet, ${result.sounds === 1 ? '1 Klang' : `${result.sounds} Klänge`}${voice})` : '';
   const frames = result.frameCards > 0 ? `, davon ${result.frameCards === 1 ? '1 Rahmenkarte' : `${result.frameCards} Rahmenkarten`}` : '';
+  const clips = result.clips > 0 ? `, ${result.clips === 1 ? '1 Einspieler' : `${result.clips} Einspieler`}` : '';
   const loose = result.drawnScenes === 0 && result.sounds > 0 ? `, ${result.sounds === 1 ? '1 Klang' : `${result.sounds} Klänge`}` : '';
   const cards = result.chapterCards > 0 ? `, ${result.chapterCards === 1 ? '1 Kapitelkarte' : `${result.chapterCards} Kapitelkarten`}` : '';
   const transitions = result.transitions > 0 ? `, ${result.transitions === 1 ? '1 Übergang' : `${result.transitions} Übergänge`}` : '';
-  console.log(`${result.scenes} Szenen${drawn}${frames}${loose}${cards}${transitions}, ${minutes}:${String(seconds).padStart(2, '0')} Minuten. Angaben: ${result.props}`);
+  console.log(`${result.scenes} Szenen${drawn}${frames}${clips}${loose}${cards}${transitions}, ${minutes}:${String(seconds).padStart(2, '0')} Minuten. Angaben: ${result.props}`);
   console.log(result.loudnessAdjusted ? 'Lautheit eingestellt.' : 'Lautheit gemessen, nicht eingestellt (ohne Stimme oder Entwurf).');
   for (const warning of result.warnings) console.log(`Hinweis: ${warning}`);
   if (result.subtitles) console.log(`Untertitel: ${result.subtitles}${args.includes('--mit-untertitel') ? ' (auch im Bild, nur zum Durchsehen)' : ''}`);
