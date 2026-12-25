@@ -274,17 +274,12 @@ export type ExplainerOverlayKind = keyof typeof OVERLAY_REQUIRED;
 
 /** Größen eines Zeichens in Bildpunkten (regeln.json des CI, einblendungen.zeichen). */
 export const SIGN_SIZES = [64, 96, 128] as const;
-/** Raster der Zeichen und Lage der Signatur unten rechts darin (ICONS.md des CI). */
-export const SIGN_GRID = 64;
-export const SIGN_SIGNATURE = {x: 54, y: 54, size: 6} as const;
-/** Die Signatur, wie build-kamera des CI sie in ein grünes Zeichen schreibt; das Studio lässt sie wachsen. */
-export const SIGN_SIGNATURE_MARKUP = '<rect x="54" y="54" width="6" height="6" fill="#00FF9C" stroke="none"/>';
-/** Elemente und Farben, die ein Zeichen haben darf: Formen in Tinte, Grün nur als Signatur. */
+/** Elemente und Farben, die ein Zeichen haben darf: Formen in Tinte. Den grünen Punkt daneben gibt es seit dem 25. 12. 2026 nicht mehr. */
 const SIGN_ELEMENTS = ['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon'];
-const SIGN_COLORS = ['#000000', '#00FF9C', 'none'];
+const SIGN_COLORS = ['#000000', 'none'];
 
-/** Befunde zu einem Zeichen: nur Formen, keine Schrift, keine Skripte und Verweise, Tinte, Grün allein als Signatur. */
-function signIssues(svg: string, size: number | undefined, green: boolean | undefined): string[] {
+/** Befunde zu einem Zeichen: nur Formen, keine Schrift, keine Skripte und Verweise, ganz in Tinte. */
+function signIssues(svg: string, size: number | undefined): string[] {
   const issues: string[] = [];
   const trimmed = svg.trim();
   if (!trimmed.startsWith('<svg') || !trimmed.endsWith('</svg>')) issues.push('das Zeichen ist ein SVG von <svg> bis </svg>.');
@@ -296,17 +291,13 @@ function signIssues(svg: string, size: number | undefined, green: boolean | unde
     if (/^on/i.test(attribute) || /href$/i.test(attribute) || attribute === 'style') issues.push(`das Zeichen enthält das Attribut ${attribute}.`);
   }
   for (const [, color] of trimmed.matchAll(/(?:fill|stroke)="([^"]*)"/g)) {
-    if (!SIGN_COLORS.includes(color.toUpperCase() === 'NONE' ? 'none' : color.toUpperCase())) issues.push(`das Zeichen hat die Farbe ${color}, erlaubt sind Tinte und das Grün der Signatur.`);
+    if (!SIGN_COLORS.includes(color.toUpperCase() === 'NONE' ? 'none' : color.toUpperCase())) issues.push(`das Zeichen hat die Farbe ${color}, erlaubt ist nur Tinte.`);
   }
   const width = /^<svg[^>]*\swidth="([\d.]+)"/.exec(trimmed)?.[1];
   const height = /^<svg[^>]*\sheight="([\d.]+)"/.exec(trimmed)?.[1];
   if (size !== undefined && (Number(width) !== size || Number(height) !== size)) {
     issues.push(`das SVG ist ${width ?? '?'} × ${height ?? '?'} px groß, das Zeichen ${size} px.`);
   }
-  const greens = trimmed.split('#00FF9C').length - 1;
-  const signatures = trimmed.split(SIGN_SIGNATURE_MARKUP).length - 1;
-  if (green && signatures !== 1) issues.push('ein grünes Zeichen hat genau eine Signatur.');
-  if (greens !== (green ? signatures : 0)) issues.push(green ? 'grün ist allein die Signatur.' : 'ohne green ist das Zeichen ganz Tinte, ohne grüne Stelle.');
   return issues;
 }
 
@@ -566,8 +557,8 @@ export const explainerOverlaySchema = z
     svg: z.string().min(1).max(20000).optional(),
     /** Größe des Zeichens in Bildpunkten. */
     size: z.union(SIGN_SIZES.map((size) => z.literal(size)) as [z.ZodLiteral<64>, z.ZodLiteral<96>, z.ZodLiteral<128>]).optional(),
-    /** Die Signatur ist die grüne Stelle des Bilds und wächst nach dem Zeichen wie ein Marker. */
-    green: z.boolean().optional(),
+    /** Nur in Szenendateien von vor dem 25. 12. 2026: Seitdem ist jedes Zeichen ganz in Tinte. */
+    green: z.literal(false).optional(),
   })
   .superRefine((overlay, context) => {
     const required = OVERLAY_REQUIRED[overlay.kind];
@@ -596,7 +587,7 @@ export const explainerOverlaySchema = z
     if (overlay.kind === 'zeichen' && overlay.size === undefined) {
       context.addIssue({code: 'custom', path: ['size'], message: `Einblendung ${overlay.id}: zeichen braucht size.`});
     }
-    for (const message of overlay.svg !== undefined ? signIssues(overlay.svg, overlay.size, overlay.green) : []) {
+    for (const message of overlay.svg !== undefined ? signIssues(overlay.svg, overlay.size) : []) {
       context.addIssue({code: 'custom', path: ['svg'], message: `Einblendung ${overlay.id}: ${message}`});
     }
     for (const message of overlay.table ? tableIssues(overlay.frame, overlay.table, overlay.markerFrame) : []) {
@@ -833,7 +824,6 @@ function overlayTexts(overlay: {text?: string; label?: string; title?: string; l
 /** Bild, mit dem der Marker einer Einblendung zu wachsen beginnt: nach dem Erscheinen und einer Pause wie auf den Rahmenkarten. Ohne Marker null. */
 export function overlayMarkerStart(overlay: ExplainerOverlay): number | null {
   if (isGraphic(overlay.kind)) return overlay.markerFrame ?? null;
-  if (overlay.kind === 'zeichen') return overlay.green ? overlay.frame + OVERLAY_MOVE_FRAMES + FRAME_CARD_PAUSE_FRAMES : null;
   return hasMarker({lines: overlayTexts(overlay)}) ? overlay.frame + OVERLAY_MOVE_FRAMES + FRAME_CARD_PAUSE_FRAMES : null;
 }
 

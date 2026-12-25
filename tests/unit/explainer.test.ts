@@ -422,8 +422,8 @@ describe('parseSceneFile mit Einblendungen', () => {
 });
 
 describe('parseSceneFile mit Zeichen', () => {
-  // So gibt build-kamera des CI ein Zeichen aus dem Zeichensatz aus: ganz in Tinte, die Striche in jeder Größe 4 px,
-  // mit „gruen“ ist allein die Signatur unten rechts grün.
+  // So gibt build-kamera des CI ein Zeichen aus dem Zeichensatz aus: ganz in Tinte, die Striche in jeder Größe 4 px.
+  // Der grüne Punkt neben dem Zeichen ist seit dem 25. 12. 2026 abgeschafft.
   const terminal: ExplainerOverlay = {
     id: 'konsole',
     kind: 'zeichen',
@@ -433,7 +433,6 @@ describe('parseSceneFile mit Zeichen', () => {
     anchor: 'oben-links',
     sign: 'nz-terminal',
     size: 96,
-    green: false,
     svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="96" height="96" fill="none" stroke="#000000" stroke-width="2.7" stroke-linecap="square" stroke-linejoin="miter"><path d="M10 18 L22 30 L10 42"/><path d="M28 46 H54"/></svg>',
   };
   const bug: ExplainerOverlay = {
@@ -445,22 +444,18 @@ describe('parseSceneFile mit Zeichen', () => {
     anchor: 'unten-mitte',
     sign: 'nz-bug',
     size: 64,
-    green: true,
-    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#000000" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter"><rect x="20" y="20" width="24" height="30"/><path d="M24 20 A8 8 0 0 1 40 20"/>\n<rect x="54" y="54" width="6" height="6" fill="#00FF9C" stroke="none"/></svg>',
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#000000" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter"><rect x="20" y="20" width="24" height="30"/><path d="M24 20 A8 8 0 0 1 40 20"/></svg>',
   };
 
-  it('nimmt Zeichen in Tinte und mit grüner Signatur an', () => {
+  it('nimmt Zeichen in Tinte an, die keinen Marker haben', () => {
     const parsed = parseSceneFile({...sceneFile(200), overlays: [terminal, bug]}, 'zeichen.szene.json');
-    expect(parsed.overlays?.map((overlay) => [overlay.kind, overlay.sign, overlay.size, overlay.green])).toEqual([
-      ['zeichen', 'nz-terminal', 96, false],
-      ['zeichen', 'nz-bug', 64, true],
+    expect(parsed.overlays?.map((overlay) => [overlay.kind, overlay.sign, overlay.size])).toEqual([
+      ['zeichen', 'nz-terminal', 96],
+      ['zeichen', 'nz-bug', 64],
     ]);
-  });
-
-  it('lässt die grüne Signatur wie einen Marker nach dem Erscheinen und einer Pause wachsen', () => {
-    expect(overlayMarkerStart(bug)).toBe(126 + OVERLAY_MOVE_FRAMES + FRAME_CARD_PAUSE_FRAMES);
     expect(overlayMarkerStart(terminal)).toBeNull();
-    expect(() => parseSceneFile({...sceneFile(140), overlays: [bug]}, 'kurz.szene.json')).toThrow(/Einblendung fehler.*Bild 150.*140 Bilder/);
+    expect(overlayMarkerStart(bug)).toBeNull();
+    expect(() => parseSceneFile({...sceneFile(126), overlays: [bug]}, 'kurz.szene.json')).toThrow(/Einblendung fehler.*126 Bilder/);
   });
 
   it('verlangt das Zeichen als SVG in seiner Größe', () => {
@@ -478,11 +473,16 @@ describe('parseSceneFile mit Zeichen', () => {
     expect(() => parseSceneFile({...sceneFile(200), overlays: [{...terminal, svg: inner('<path d="M0 0" fill="#B7FFE0"/>')}]}, 'e.szene.json')).toThrow(/Einblendung konsole.*#B7FFE0/);
   });
 
-  it('hat Grün nur als Signatur und nur mit green', () => {
-    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...bug, green: false}]}, 'a.szene.json')).toThrow(/Einblendung fehler.*grün/);
-    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...terminal, green: true}]}, 'b.szene.json')).toThrow(/Einblendung konsole.*Signatur/);
-    const flaeche = bug.svg!.replace('<rect x="20" y="20" width="24" height="30"/>', '<rect x="20" y="20" width="24" height="30" fill="#00FF9C"/>');
-    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...bug, svg: flaeche}]}, 'c.szene.json')).toThrow(/Einblendung fehler.*grün/);
+  it('weist Grün im Zeichen ab, als Fläche und als Punkt daneben', () => {
+    const punkt = bug.svg!.replace('</svg>', '<rect x="54" y="54" width="6" height="6" fill="#00FF9C" stroke="none"/></svg>');
+    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...bug, svg: punkt}]}, 'a.szene.json')).toThrow(/Einblendung fehler.*#00FF9C/);
+    const flaeche = bug.svg!.replace('height="30"/>', 'height="30" fill="#00FF9C"/>');
+    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...bug, svg: flaeche}]}, 'b.szene.json')).toThrow(/Einblendung fehler.*#00FF9C/);
+  });
+
+  it('liest ältere Szenendateien mit green: false, aber kein grünes Zeichen', () => {
+    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...terminal, green: false}]}, 'a.szene.json')).not.toThrow();
+    expect(() => parseSceneFile({...sceneFile(200), overlays: [{...terminal, green: true}]}, 'b.szene.json')).toThrow(/b\.szene\.json/);
   });
 
   it('kennt an einem Zeichen keine Texte und an anderen Arten keine Zeichenfelder', () => {
