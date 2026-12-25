@@ -223,7 +223,8 @@ const MarkedLine: React.FC<{line: string; marker: number; color: string}> = ({li
           <span style={{position: 'relative'}}>{part.text}</span>
         </span>
       ) : (
-        <span key={index}>{part.text}</span>
+        // Der Marker ragt 6 px über das Wort hinaus: Der Text danach liegt vor ihm, sonst verdeckt er ein Satzzeichen.
+        <span key={index} style={{position: 'relative'}}>{part.text}</span>
       ),
     )}
   </>
