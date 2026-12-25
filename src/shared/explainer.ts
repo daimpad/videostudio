@@ -102,7 +102,7 @@ export const explainerFrameCardSchema = z
     lines: z.array(z.string().min(1).max(80)),
     /** Klang mit dem ersten Bild, Tondatei relativ zur Szenenliste. Nur Titel und Abspann. */
     sound: z.string().min(1).optional(),
-    /** Wortmarke des Abspanns, Bilddatei relativ zur Szenenliste. Sie wird beim Rendern gelesen, nie kopiert. */
+    /** Wortmarke des Abspanns, Bilddatei relativ zur Szenenliste. Sie wird beim Rendern gelesen, nie kopiert. Vor einem Outro fehlt sie. */
     image: z.string().min(1).optional(),
   })
   .superRefine((card, ctx) => {
@@ -118,7 +118,8 @@ export const explainerFrameCardSchema = z
     if (card.sound !== undefined && (card.kind === 'leitfrage' || card.kind === 'zusammenfassung')) {
       issue('Leitfrage und Zusammenfassung bleiben still (Verknüpfung von Bewegung und Klang). Die Spalte karte_klang bleibt dort leer.');
     }
-    if (card.kind === 'abspann' && card.image === undefined) issue('Der Abspann braucht die Wortmarke in der Spalte karte_bild, eine Bilddatei relativ zur Szenenliste.');
+    // Ohne Wortmarke steht der Abspann nur vor einem Outro (checkClipPlaces) und zeigt allein seine Zeilen.
+    if (card.kind === 'abspann' && card.image === undefined && card.lines.length === 0) issue('Der Abspann ist leer: Er braucht Zeilen in der Spalte inhalt oder die Wortmarke in der Spalte karte_bild.');
     if (card.kind !== 'abspann' && card.image !== undefined) issue('Nur der Abspann hat ein Bild, die Wortmarke. Die Spalte karte_bild bleibt sonst leer.');
   });
 export type ExplainerFrameCard = z.infer<typeof explainerFrameCardSchema>;
@@ -176,10 +177,10 @@ function hasMarker(card: {lines: readonly string[]}): boolean {
 
 /**
  * Bewegungen einer Rahmenkarte: jede Zeile eine, der Marker eine. Dazu das Blatt der Zusammenfassung und beim Abspann
- * Wortmarke und Claim.
+ * Wortmarke und Claim, wenn er sie trägt; vor einem Outro hat er nur seine Zeilen.
  */
-export function frameCardMovements(card: {kind: FrameCardKind; lines: readonly string[]}): number {
-  const extra = card.kind === 'zusammenfassung' ? 1 : card.kind === 'abspann' ? 2 : 0;
+export function frameCardMovements(card: {kind: FrameCardKind; lines: readonly string[]; image?: string}): number {
+  const extra = card.kind === 'zusammenfassung' ? 1 : card.kind === 'abspann' && card.image !== undefined ? 2 : 0;
   return extra + card.lines.length + (hasMarker(card) ? 1 : 0);
 }
 
@@ -189,7 +190,7 @@ export function frameCardMoveStart(index: number): number {
 }
 
 /** Kürzeste Länge einer Rahmenkarte: alle Bewegungen mit Pausen dazwischen, dann das Standbild am Ende jeder Szene. */
-export function frameCardMinFrames(card: {kind: FrameCardKind; lines: readonly string[]}): number {
+export function frameCardMinFrames(card: {kind: FrameCardKind; lines: readonly string[]; image?: string}): number {
   const moves = frameCardMovements(card);
   return moves * FRAME_CARD_MOVE_FRAMES + Math.max(0, moves - 1) * FRAME_CARD_PAUSE_FRAMES + SCENE_END_STILL_FRAMES;
 }
@@ -1159,7 +1160,10 @@ function parseClip(sceneId: string, cells: string[], column: (cells: string[], n
   return {kind, file};
 }
 
-/** Das Intro steht ganz am Anfang, das Outro ganz am Ende. Nach dem Intro bleibt der Titel still, es endet mit derselben Holzmarke. */
+/**
+ * Das Intro steht ganz am Anfang, das Outro ganz am Ende. Nach dem Intro bleibt der Titel still, es endet mit derselben
+ * Holzmarke. Vor dem Outro zeigt der Abspann still nur seine Zeilen: Wortmarke, Claim und Klang kommen im Outro.
+ */
 function checkClipPlaces(scenes: readonly ExplainerScene[]): void {
   scenes.forEach((scene, index) => {
     if (scene.clip?.kind === 'intro' && index > 0) throw new Error(`Szene ${scene.id}: Das Intro steht in der ersten Zeile der Szenenliste.`);
@@ -1169,6 +1173,16 @@ function checkClipPlaces(scenes: readonly ExplainerScene[]): void {
   const title = scenes.find((scene) => scene.frameCard?.kind === 'titel');
   if (scenes[0].clip?.kind === 'intro' && title?.frameCard?.sound !== undefined) {
     throw new Error(`Szene ${title.id}: Nach dem Intro bleibt der Titel still. Die Spalte karte_klang bleibt dort leer.`);
+  }
+  const outro = scenes[scenes.length - 1].clip?.kind === 'outro';
+  for (const {id, frameCard} of scenes) {
+    if (frameCard?.kind !== 'abspann') continue;
+    if (!outro && frameCard.image === undefined) {
+      throw new Error(`Szene ${id}: Der Abspann braucht die Wortmarke in der Spalte karte_bild, eine Bilddatei relativ zur Szenenliste. Nur vor einem Outro steht er ohne sie.`);
+    }
+    if (outro && (frameCard.image !== undefined || frameCard.sound !== undefined)) {
+      throw new Error(`Szene ${id}: Vor dem Outro zeigt der Abspann still nur seine Zeilen, Wortmarke und Klang kommen im Outro. Die Spalten karte_bild und karte_klang bleiben dort leer.`);
+    }
   }
 }
 

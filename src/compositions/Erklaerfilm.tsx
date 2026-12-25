@@ -244,6 +244,8 @@ const RisingLine: React.FC<{progress: number; children: React.ReactNode}> = ({pr
 const SUMMARY_NUMBER_SIZE = 80;
 /** Breite der Wortmarke im Abspann. */
 const WORDMARK_WIDTH = 560;
+/** Schriftgröße der Zeilen des Abspanns, wenn er ohne Wortmarke vor einem Outro steht: Sie tragen die Karte allein. */
+const CLOSING_LINE_SIZE = 40;
 
 /**
  * Rahmenkarte: Titel, Leitfrage, Zusammenfassung oder Abspann. Jede Zeile kommt mit einer eigenen Bewegung, eins nach dem
@@ -331,6 +333,18 @@ const FrameCard: React.FC<{scene: PlacedScene; card: NonNullable<PlacedScene['fr
               </div>
               <div style={{fontFamily: fonts.text, fontWeight: 400, fontSize: 52, lineHeight: 1.4, color: colors.ink, whiteSpace: 'nowrap'}}>{marker(index)}</div>
             </div>
+          </RisingLine>
+        ))}
+      </div>
+    );
+  }
+  if (card.image === undefined) {
+    // Abspann vor einem Outro: nur die Zeilen, Wortmarke und Claim kommen im Outro.
+    return (
+      <div style={{...centered, alignItems: 'center', gap: 20}}>
+        {card.lines.map((line, index) => (
+          <RisingLine key={index} progress={move(index)}>
+            <div style={{...label, fontSize: CLOSING_LINE_SIZE, whiteSpace: 'nowrap'}}>{line}</div>
           </RisingLine>
         ))}
       </div>
