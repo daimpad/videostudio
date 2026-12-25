@@ -953,6 +953,10 @@ function sceneSvg(frames: readonly string[], which: 'A' | 'B'): string {
  * nach transitionState. Kamerabewegungen fahren über eine Welt aus beiden Bildern; Striche behalten ihre Stärke
  * (non-scaling-stroke), das Raster wächst wie in jeder Fahrt. Blenden, Vorhang und Wischen decken mit Schwarz ab.
  * Ohne Deckkraft, ohne Untertitel.
+ *
+ * Einblendungen, die am Ende der Szene davor noch stehen, gehören zu ihrem Bild: Sie bleiben im Übergang stehen, werden
+ * mit dem Bild abgedeckt, fahren in einer Kamerabewegung mit und gehen mit dem Blatt einer Rückblende. Ohne das
+ * verschwänden sie im ersten Bild des Übergangs hart. Die neue Szene bringt ihre Einblendungen erst selbst.
  */
 const TransitionPiece: React.FC<{piece: NonNullable<PlacedScene['transitionPiece']>; design: ExplainerDesign}> = ({piece, design}) => {
   const frame = useCurrentFrame();
@@ -962,13 +966,18 @@ const TransitionPiece: React.FC<{piece: NonNullable<PlacedScene['transitionPiece
   const state: TransitionState = transitionState(piece, frame, HOUSE_EASING);
   const ink = design.colors.ink;
   const black = '#000000';
+  const layer: React.CSSProperties = {position: 'absolute', left: 0, top: 0};
+  // Stand der Einblendungen im letzten Bild der Szene davor; was schon gegangen ist, zeichnet Overlay nicht mehr.
+  const lastFrame = films[0].frames.length - 1;
+  const standing = films[0].overlays.map((overlay) => <Overlay key={overlay.id} overlay={overlay} frame={lastFrame} design={design} />);
   if (state.mode === 'welt') {
-    const [, , viewWidth] = state.view;
+    const [viewX, viewY, viewWidth] = state.view;
     const perPixel = viewWidth / WIDTH;
+    const old = state.sheets.find((sheet) => sheet.scene === 'A');
     return (
-      <AbsoluteFill className="uebergang" style={{background: design.colors.background}}>
-        <style>{'.uebergang svg *{vector-effect:non-scaling-stroke}'}</style>
-        <svg width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
+      <AbsoluteFill style={{background: design.colors.background}}>
+        <style>{'.uebergang *{vector-effect:non-scaling-stroke}'}</style>
+        <svg className="uebergang" style={layer} width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
           <defs>
             <clipPath id="uebergang-frei">
               <rect width={WIDTH} height={TRANSITION.free} />
@@ -991,6 +1000,23 @@ const TransitionPiece: React.FC<{piece: NonNullable<PlacedScene['transitionPiece
             </svg>
           </g>
         </svg>
+        {old && standing.length > 0 ? (
+          // Die Einblendungen liegen auf dem Bild der alten Szene und fahren mit ihm, abgeschnitten wie die Bühne.
+          <div style={{...layer, width: WIDTH, height: TRANSITION.free, overflow: 'hidden'}}>
+            <div
+              style={{
+                ...layer,
+                width: WIDTH,
+                height: HEIGHT,
+                overflow: 'hidden',
+                transformOrigin: '0 0',
+                transform: `translate(${(old.x - viewX) / perPixel}px, ${(old.y - viewY) / perPixel}px) scale(${1 / perPixel})`,
+              }}
+            >
+              {standing}
+            </div>
+          </div>
+        ) : null}
       </AbsoluteFill>
     );
   }
@@ -1002,7 +1028,11 @@ const TransitionPiece: React.FC<{piece: NonNullable<PlacedScene['transitionPiece
     : null;
   return (
     <AbsoluteFill style={{background: design.colors.background}}>
-      <svg width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} shapeRendering="crispEdges">
+      <svg style={layer} width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
+        <g dangerouslySetInnerHTML={{__html: svg[state.base]}} />
+      </svg>
+      {state.base === 'A' && standing.length > 0 ? <div style={{...layer, width: WIDTH, height: HEIGHT, overflow: 'hidden'}}>{standing}</div> : null}
+      <svg style={layer} width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} shapeRendering="crispEdges">
         <defs>
           <clipPath id="uebergang-wisch">
             <rect width={wipe ? Math.round(wipe.reveal) : 0} height={HEIGHT} />
@@ -1012,8 +1042,13 @@ const TransitionPiece: React.FC<{piece: NonNullable<PlacedScene['transitionPiece
             {hole}
           </mask>
         </defs>
-        <g shapeRendering="auto" dangerouslySetInnerHTML={{__html: svg[state.base]}} />
-        {wipe ? <g shapeRendering="auto" clipPath="url(#uebergang-wisch)" dangerouslySetInnerHTML={{__html: svg.B}} /> : null}
+        {wipe ? (
+          // Papier unter der neuen Szene, damit Einblendungen der alten nicht durchscheinen
+          <g clipPath="url(#uebergang-wisch)">
+            <rect width={WIDTH} height={HEIGHT} fill={design.colors.background} />
+            <g shapeRendering="auto" dangerouslySetInnerHTML={{__html: svg.B}} />
+          </g>
+        ) : null}
         {wipe ? <rect x={Math.round(wipe.band[0])} y={0} width={wipe.band[2]} height={HEIGHT} fill={black} /> : null}
         {curtain !== undefined && curtain > 0 ? (
           <>
@@ -1032,6 +1067,10 @@ const TransitionPiece: React.FC<{piece: NonNullable<PlacedScene['transitionPiece
           </g>
         ) : null}
       </svg>
+      {leaf && leaf.scene === 'A' && standing.length > 0 ? (
+        // Ende der Rückblende: Was auf dem Früheren steht, geht mit dem Blatt.
+        <div style={{...layer, left: Math.round(leaf.x), width: WIDTH, height: HEIGHT, overflow: 'hidden'}}>{standing}</div>
+      ) : null}
     </AbsoluteFill>
   );
 };

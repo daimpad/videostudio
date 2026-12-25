@@ -323,6 +323,101 @@ describe('Erklaerfilm mit Rückblende', () => {
   });
 });
 
+describe('Erklaerfilm mit Übergang und Einblendungen', () => {
+  // Was am Ende einer Szene noch steht, gehört im Übergang zu ihrem Bild: Es verschwindet nicht hart mit dem ersten Bild
+  // des Übergangs. Schritt: Zahlquadrat 96 px in Tinte, mittig über x, ab y.
+  const paperWith = (x: number) => svgFrame(x);
+  const step = (id: string, x: number) => ({id, kind: 'schritt', frame: 0, x, y: 600, anchor: 'oben-mitte', number: 1, text: 'Planen'});
+  const sceneFile = (x: number, frames: number, overlays: unknown[]) => JSON.stringify({scene: 'probe', fps: 30, width: 1920, height: 1080, frames: Array.from({length: frames}, () => paperWith(x)), sounds: [], overlays});
+  const row = (id: string, file: string, transition?: ExplainerScene['transition']) => ({id, section: 'Ufer', durationSec: 1, picture: '', animation: '', content: '', text: '', sceneFile: file, ...(transition ? {transition} : {})});
+  const square = (x: number) => ({x: x - 42, y: 604, width: 8, height: 88});
+
+  it('lässt sie unter dem Blatt der Rückblende stehen und zieht sie mit dem Blatt wieder weg', async () => {
+    // Bilder des Films: heute 0 bis 59, blatt-zurueck 60 bis 89, früher 90 bis 149, blatt-vor 150 bis 179, weiter 180 bis 182.
+    const dir = path.join(temp, 'rueckblende-einblendung');
+    await fs.mkdir(dir, {recursive: true});
+    const files = {heute: path.join(dir, 'heute.szene.json'), frueher: path.join(dir, 'frueher.szene.json'), weiter: path.join(dir, 'weiter.szene.json')};
+    await fs.writeFile(files.heute, sceneFile(1500, 60, [step('links', 400), step('rechts', 1300)]), 'utf8');
+    await fs.writeFile(files.frueher, sceneFile(1100, 60, [step('damals', 1500)]), 'utf8');
+    await fs.writeFile(files.weiter, sceneFile(1400, 3, []), 'utf8');
+    const media = await startMediaServer(temp);
+    try {
+      const filmProps = buildExplainerProps(
+        'Probe',
+        [row('1', 'heute.szene.json'), row('2', 'frueher.szene.json', {kind: 'blatt-zurueck'}), row('3', 'weiter.szene.json', {kind: 'blatt-vor'})],
+        DEFAULT_EXPLAINER_DESIGN,
+        30,
+        new Map([
+          ['heute.szene.json', {src: media.fileUrl(files.heute), frames: 60}],
+          ['frueher.szene.json', {src: media.fileUrl(files.frueher), frames: 60}],
+          ['weiter.szene.json', {src: media.fileUrl(files.weiter), frames: 3}],
+        ]),
+      );
+      const inputProps = filmProps as unknown as Record<string, unknown>;
+      const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
+      const at = async (frame: number) => {
+        const output = path.join(dir, `bild-${frame}.png`);
+        await renderStill({composition, serveUrl, output, inputProps, frame});
+        return output;
+      };
+      const dark = async (output: string, region: {x: number; y: number; width: number; height: number}) => isDark(average(await readRegion(output, region)));
+      const [first, coming, leavingFirst, leaving] = [await at(60), await at(66), await at(150), await at(156)];
+
+      // Erstes Bild der Rückblende: Das Blatt ist noch draußen, beide Schritte des Heute stehen.
+      expect(await dark(first, square(400))).toBe(true);
+      expect(await dark(first, square(1300))).toBe(true);
+      // Nach 6 Bildern reicht das Blatt bis x 953: Es deckt den linken Schritt, der rechte steht noch. Der Schritt des
+      // Früheren erscheint erst in seiner Szene.
+      expect(await dark(coming, square(400))).toBe(false);
+      expect(await dark(coming, square(1300))).toBe(true);
+      expect(await dark(coming, square(1500 - 967))).toBe(false);
+      // Ende der Rückblende: Der Schritt des Früheren liegt auf dem Blatt. Im ersten Bild steht er, nach 6 Bildern ist er
+      // mit dem Blatt 968 Bildpunkte nach links gegangen.
+      expect(await dark(leavingFirst, square(1500))).toBe(true);
+      expect(await dark(leaving, square(1500))).toBe(false);
+      expect(await dark(leaving, square(1500 - 968))).toBe(true);
+    } finally {
+      await media.close();
+    }
+  });
+
+  it('nimmt sie beim Schieben mit dem Bild der alten Szene mit', async () => {
+    // Bilder des Films: Szene 0 bis 59, Schieben ab 60. Nach 6 von 30 Bildern ist die Kamera 993 Bildpunkte weiter.
+    const dir = path.join(temp, 'schieben-einblendung');
+    await fs.mkdir(dir, {recursive: true});
+    const files = {a: path.join(dir, 'a.szene.json'), b: path.join(dir, 'b.szene.json')};
+    await fs.writeFile(files.a, sceneFile(100, 60, [step('rechts', 1300)]), 'utf8');
+    await fs.writeFile(files.b, sceneFile(1100, 3, []), 'utf8');
+    const media = await startMediaServer(temp);
+    try {
+      const filmProps = buildExplainerProps(
+        'Probe',
+        [row('1', 'a.szene.json'), row('2', 'b.szene.json', {kind: 'schieben'})],
+        DEFAULT_EXPLAINER_DESIGN,
+        30,
+        new Map([
+          ['a.szene.json', {src: media.fileUrl(files.a), frames: 60}],
+          ['b.szene.json', {src: media.fileUrl(files.b), frames: 3}],
+        ]),
+      );
+      const inputProps = filmProps as unknown as Record<string, unknown>;
+      const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
+      const at = async (frame: number) => {
+        const output = path.join(dir, `bild-${frame}.png`);
+        await renderStill({composition, serveUrl, output, inputProps, frame});
+        return output;
+      };
+      const dark = async (output: string, region: {x: number; y: number; width: number; height: number}) => isDark(average(await readRegion(output, region)));
+      const [first, moving] = [await at(60), await at(66)];
+      expect(await dark(first, square(1300))).toBe(true);
+      expect(await dark(moving, square(1300))).toBe(false);
+      expect(await dark(moving, square(1300 - 993))).toBe(true);
+    } finally {
+      await media.close();
+    }
+  });
+});
+
 describe('Erklaerfilm mit Einblendungen', () => {
   const isSignal = (p: {r: number; g: number; b: number}) => p.g > 200 && p.r < 90 && p.b > 110 && p.b < 210;
   const isSheet = (p: {r: number; g: number; b: number}) => p.r > 245 && p.g > 245 && p.b > 245;

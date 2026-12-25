@@ -1749,3 +1749,26 @@ Geprüft in einer Linux-Umgebung:
 Die zwölf gescheiterten Tests sind dieselben wie auf dem Stand davor und liegen an der Umgebung.
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner; die Prüfung fertiger Videos des CI an einem Film mit Rückblende.
+
+### Nachtrag zu Phase 8: Einblendungen im Übergang, umgesetzt am 25. Dezember 2026
+
+Ein Musterfilm mit Rückblende und geteiltem Bild ging zum ersten Mal durch die Prüfung fertiger Videos des CI. Befund am Film: Einblendungen, die am Ende einer Szene noch standen, verschwanden im ersten Bild des folgenden Übergangs hart (eine Zahlkarte vor `blatt-zurueck`, die Bezeichnung „Ein Jahr zuvor“ vor `blatt-vor`). Das galt für alle Übergänge.
+
+- `TransitionPiece` (`src/compositions/Erklaerfilm.tsx`) zeichnet die Einblendungen der Szene davor im Stand ihres letzten Bildes weiter: unter Blende, Vorhang, Wischen und dem Blatt der Rückblende; in einer Kamerabewegung (Zoom, Übersicht, Schieben) mit dem Bild der alten Szene, abgeschnitten an der Zone der Untertitel; bei `blatt-vor` auf dem Blatt, das weggezogen wird.
+- Beim Wischen liegt Papier unter der neuen Szene, damit die Einblendungen der alten nicht durchscheinen.
+- Tests: `tests/render/explainer.test.ts` (2 neue Fälle: Schritte stehen im ersten Bild der Rückblende, werden vom Blatt gedeckt und gehen mit ihm; beim Schieben fährt der Schritt mit dem Bild).
+
+Geprüft in einer Linux-Umgebung:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Render-Tests | 165 bestanden |
+| Python-Tests | 31 bestanden |
+| Unit- und Integrationstests | 1423 bestanden, 1 übersprungen, 12 gescheitert |
+
+Die zwölf gescheiterten Tests sind dieselben wie auf dem Stand davor und liegen an der Umgebung.
+
+Der Musterfilm (66 s, Rückblende, geteiltes Bild, Begriffs- und Zahlkarte, Prüfliste) besteht danach die Prüfung fertiger Videos des CI ohne Fehler und ohne Hinweis.
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner; Einblendungen unter den Übergängen Zoom, Übersicht, Blende, Vorhang und Wischen an einem ganzen Film (gemessen sind Rückblende und Schieben).
