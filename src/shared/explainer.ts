@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import type {SrtCue} from './srt';
 import {formatIssues} from './validation';
-import {effectIssues, explainerEffectSchema, type ExplainerEffect} from './explainerEffect';
+import {effectAtEdge, effectIssues, explainerEffectSchema, type ExplainerEffect} from './explainerEffect';
 import {explainerTransitionSchema, parseTransitionPoint, TRANSITION_SPEC, TRANSITION_KINDS, transitionIssues, type ExplainerTransition} from './explainerTransition';
 
 /**
@@ -909,7 +909,7 @@ export const explainerSceneFileSchema = z
     overlays: z.array(explainerOverlaySchema).optional(),
     /** Gesprochene Rahmenkarte: Die Szene zeigt sie statt ihrer Bilder. */
     card: explainerSpokenCardSchema.optional(),
-    /** Seltener Spezialeffekt: Seine Bilder stehen schon in frames, hier steht, welche es sind. */
+    /** Metapher oder Spezialeffekt: Die Bilder stehen schon in frames, hier steht, welche es sind. */
     effect: explainerEffectSchema.optional(),
   })
   .superRefine((file, context) => {
@@ -1039,6 +1039,8 @@ export const placedSceneSchema = z.strictObject({
       in: z.tuple([z.number(), z.number()]).optional(),
       from: explainerFilmSchema,
       to: explainerFilmSchema,
+      /** Ein Effekt hat eines der beiden Bilder gezeichnet: Es darf bis zum unteren Rand reichen und bleibt im Übergang ganz. */
+      whole: z.literal(true).optional(),
     })
     .optional(),
   /** Adresse der Wortmarke eines Abspanns. */
@@ -1325,7 +1327,7 @@ export function buildExplainerProps(
     ...effectIssues(
       scenes.map((scene) => {
         const film = scene.sceneFile === undefined ? undefined : films.get(scene.sceneFile);
-        return {id: scene.id, scene: film?.scene, transition: scene.transition !== undefined, chapter: scene.chapter !== undefined, effect: film?.effect};
+        return {id: scene.id, scene: film?.scene, frames: film?.frames, transition: scene.transition?.kind, chapter: scene.chapter !== undefined, effect: film?.effect};
       }),
     ),
   );
@@ -1338,6 +1340,7 @@ export function buildExplainerProps(
       const after = scene.sceneFile === undefined ? undefined : films.get(scene.sceneFile);
       if (before === undefined || after === undefined) throw new Error(`Szene ${scene.id}: Für den Übergang ${transition.kind} fehlen die Bilder einer der beiden Szenen.`);
       const frames = TRANSITION_SPEC[transition.kind].frames;
+      const whole = effectAtEdge(films.get(placed[placed.length - 1].sceneFile!), 'last') || effectAtEdge(after, 'first');
       placed.push({
         id: `U${scene.id}`,
         section: scene.section,
@@ -1349,7 +1352,7 @@ export function buildExplainerProps(
         startFrame,
         frames,
         captions: [],
-        transitionPiece: {...transition, from: before, to: {src: after.src, frames: after.frames}},
+        transitionPiece: {...transition, from: before, to: {src: after.src, frames: after.frames}, ...(whole ? {whole} : {})},
       });
       startFrame += frames;
     }

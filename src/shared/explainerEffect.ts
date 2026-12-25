@@ -1,9 +1,10 @@
 import {z} from 'zod';
+import type {TransitionKind} from './explainerTransition';
 
 /**
- * Seltene Spezialeffekte (EFFEKTE.md des CI, entschieden am 25. 12. 2026). Gezeichnet werden sie außerhalb des Studios: In der
- * Szenendatei stehen ihre Bilder schon an ihrer Stelle. Das Studio weiß nur, welche Bilder es sind, und hält die Regeln, die erst
- * am ganzen Film zu sehen sind.
+ * Metaphern und Spezialeffekte (EFFEKTE.md des CI, entschieden am 25. 12. 2026). Im Film sind es normale Szenen, so viele, wie
+ * passen. Gezeichnet werden sie außerhalb des Studios: In der Szenendatei stehen ihre Bilder schon an ihrer Stelle. Das Studio
+ * weiß nur, welche Bilder es sind, und hält die Regeln, die erst am ganzen Film zu sehen sind.
  */
 export const explainerEffectSchema = z
   .strictObject({
@@ -18,40 +19,53 @@ export const explainerEffectSchema = z
   .refine((effect) => effect.to > effect.from, {message: 'Der Effekt endet nicht nach seinem Beginn.'});
 export type ExplainerEffect = z.infer<typeof explainerEffectSchema>;
 
-export const EFFECTS_PER_FILM = 1;
-
 /** Was effectIssues von einer Szene der Liste wissen muss. */
 export interface EffectSceneInfo {
   id: string;
   /** Kennung in der Szenendatei. */
   scene?: string;
-  /** Vor der Szene steht ein Übergang. */
-  transition: boolean;
+  /** Bilder der gezeichneten Szene. */
+  frames?: number;
+  /** Übergang vor der Szene. */
+  transition?: TransitionKind;
   /** Vor der Szene steht eine Kapitelkarte. */
   chapter: boolean;
   effect?: ExplainerEffect;
 }
 
+/** Hat der Effekt das erste oder das letzte Bild der Szene gezeichnet, also das Bild, das ein Übergang zeigt? */
+export function effectAtEdge(scene: {frames?: number; effect?: ExplainerEffect} | undefined, edge: 'first' | 'last'): boolean {
+  if (!scene?.effect) return false;
+  return edge === 'first' ? scene.effect.from === 0 : scene.effect.to === scene.frames;
+}
+
+/** Diese Übergänge vergrößern oder verkleinern die Bühne und schneiden sie deshalb über der Zone der Untertitel ab. */
+const CROPPING: readonly TransitionKind[] = ['zoom-durch', 'uebersicht'];
+
 /**
- * Prüft die Spezialeffekte eines Films: höchstens einer, vor und nach seiner Szene kein Übergang. Mündet er in die nächste
- * Szene, folgt sie direkt, ohne Kapitelkarte dazwischen.
+ * Prüft die Spezialeffekte eines Films. Ihre Zahl ist frei. Mündet einer in die nächste Szene, folgt sie direkt. Ein Übergang, der
+ * die Bühne abschneidet, steht nicht an einem Bild, das ein Effekt gezeichnet hat: Er darf das ganze Bild nutzen.
  */
 export function effectIssues(scenes: readonly EffectSceneInfo[]): string[] {
   const issues: string[] = [];
-  const first = scenes.find((scene) => scene.effect !== undefined);
   scenes.forEach((scene, index) => {
-    if (!scene.effect) return;
-    const {name, next} = scene.effect;
-    const after = scenes[index + 1];
-    if (scene !== first) {
-      issues.push(`Szene ${scene.id}: Höchstens ${EFFECTS_PER_FILM} Spezialeffekt je Film. ${name} käme zu ${first?.effect?.name} in Szene ${first?.id} dazu.`);
+    const before = scenes[index - 1];
+    if (scene.transition !== undefined && CROPPING.includes(scene.transition)) {
+      const drawn = effectAtEdge(before, 'last') ? before : effectAtEdge(scene, 'first') ? scene : undefined;
+      if (drawn?.effect) {
+        issues.push(
+          `Szene ${scene.id}: Der Übergang ${scene.transition} schneidet die Zone der Untertitel ab, die der Spezialeffekt ${drawn.effect.name} in Szene ${drawn.id} nutzen darf. ` +
+            'Bitte einen anderen Übergang oder den harten Schnitt nehmen.',
+        );
+      }
     }
-    if (scene.transition) issues.push(`Szene ${scene.id}: Vor einer Szene mit Spezialeffekt (${name}) steht kein Übergang, der harte Schnitt genügt.`);
-    if (after?.transition) issues.push(`Szene ${after.id}: Nach einer Szene mit Spezialeffekt (${name}) steht kein Übergang, der harte Schnitt genügt.`);
-    if (next !== undefined && (after?.scene !== next || after.chapter)) {
+    const next = scene.effect?.next;
+    if (scene.effect === undefined || next === undefined) return;
+    const after = scenes[index + 1];
+    if (after?.scene !== next || after.chapter || after.transition !== undefined) {
       issues.push(
-        `Szene ${scene.id}: Der Spezialeffekt ${name} endet auf dem ersten Bild der Szene „${next}“. ` +
-          `Sie muss direkt folgen${after?.scene === next ? ', ohne Kapitelkarte dazwischen' : ''}.`,
+        `Szene ${scene.id}: Der Spezialeffekt ${scene.effect.name} endet auf dem ersten Bild der Szene „${next}“. ` +
+          `Sie muss direkt folgen${after?.scene === next ? ', ohne Übergang und ohne Kapitelkarte dazwischen' : ''}.`,
       );
     }
   });
