@@ -1,6 +1,6 @@
 import {loadFont} from '@remotion/fonts';
 import type React from 'react';
-import {useEffect, useState} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {AbsoluteFill, cancelRender, continueRender, delayRender, Easing, Img, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
 import {
   captionAt,
@@ -946,6 +946,29 @@ function useFilms(srcs: readonly string[], label: string): LoadedFilm[] | null {
 const WIDTH = 1920;
 const HEIGHT = 1080;
 
+/**
+ * Hält das Rendern in jedem Bild an, bis die Rasterbilder unter `root` entschlüsselt sind. Ein Effekt auf der Zeichenfläche
+ * liefert sein Bild als <image>; im SVG eines Übergangs lädt der Browser es nebenher, und das Bild davor wäre leer.
+ */
+function useDecodedImages(root: React.RefObject<HTMLDivElement | null>, frame: number, active: boolean): void {
+  useLayoutEffect(() => {
+    if (!active || !root.current) return;
+    const images = [...root.current.querySelectorAll('image')] as (SVGImageElement & {decode(): Promise<void>})[];
+    if (images.length === 0) return;
+    const handle = delayRender('Bild eines Effekts entschlüsseln');
+    let shown = true;
+    Promise.all(images.map((image) => image.decode())).then(
+      () => continueRender(handle),
+      // In der Vorschau ist das Bild beim Springen schon wieder fort, bevor es entschlüsselt ist.
+      (error: unknown) => (shown ? cancelRender(error) : continueRender(handle)),
+    );
+    return () => {
+      shown = false;
+      continueRender(handle);
+    };
+  }, [root, frame, active]);
+}
+
 /** Inhalt eines Bilds einer Szene als SVG-Fragment, mit eigenen Kennungen, damit zwei Szenen nebeneinander stehen können. */
 function sceneSvg(frames: readonly string[], which: 'A' | 'B'): string {
   const svg = which === 'A' ? frames[frames.length - 1] : frames[0];
@@ -965,6 +988,8 @@ function sceneSvg(frames: readonly string[], which: 'A' | 'B'): string {
 const TransitionPiece: React.FC<{piece: NonNullable<PlacedScene['transitionPiece']>; design: ExplainerDesign}> = ({piece, design}) => {
   const frame = useCurrentFrame();
   const films = useFilms([piece.from.src, piece.to.src], `Übergang ${piece.kind} laden`);
+  const root = useRef<HTMLDivElement>(null);
+  useDecodedImages(root, frame, films !== null && piece.whole === true);
   if (!films) return null;
   const svg = {A: sceneSvg(films[0].frames, 'A'), B: sceneSvg(films[1].frames, 'B')};
   const state: TransitionState = transitionState(piece, frame, HOUSE_EASING);
@@ -978,13 +1003,16 @@ const TransitionPiece: React.FC<{piece: NonNullable<PlacedScene['transitionPiece
     const [viewX, viewY, viewWidth] = state.view;
     const perPixel = viewWidth / WIDTH;
     const old = state.sheets.find((sheet) => sheet.scene === 'A');
+    // Das Bild eines Effekts bleibt ganz: Es darf unten hinausreichen, und seine Striche tragen eigene Maßstäbe (effectIssues
+    // lässt hier nur das Schieben zu, das nichts vergrößert).
+    const height = piece.whole ? HEIGHT : TRANSITION.free;
     return (
-      <AbsoluteFill style={{background: design.colors.background}}>
+      <AbsoluteFill ref={root} style={{background: design.colors.background}}>
         <style>{'.uebergang *{vector-effect:non-scaling-stroke}'}</style>
-        <svg className="uebergang" style={layer} width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
+        <svg className={piece.whole ? undefined : 'uebergang'} style={layer} width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
           <defs>
             <clipPath id="uebergang-frei">
-              <rect width={WIDTH} height={TRANSITION.free} />
+              <rect width={WIDTH} height={height} />
             </clipPath>
           </defs>
           <g clipPath="url(#uebergang-frei)">
@@ -1006,7 +1034,7 @@ const TransitionPiece: React.FC<{piece: NonNullable<PlacedScene['transitionPiece
         </svg>
         {old && standing.length > 0 ? (
           // Die Einblendungen liegen auf dem Bild der alten Szene und fahren mit ihm, abgeschnitten wie die Bühne.
-          <div style={{...layer, width: WIDTH, height: TRANSITION.free, overflow: 'hidden'}}>
+          <div style={{...layer, width: WIDTH, height, overflow: 'hidden'}}>
             <div
               style={{
                 ...layer,
@@ -1031,7 +1059,7 @@ const TransitionPiece: React.FC<{piece: NonNullable<PlacedScene['transitionPiece
       : <rect x={iris.cx - iris.r} y={iris.cy - iris.r} width={2 * iris.r} height={2 * iris.r} fill="#000000" />
     : null;
   return (
-    <AbsoluteFill style={{background: design.colors.background}}>
+    <AbsoluteFill ref={root} style={{background: design.colors.background}}>
       <svg style={layer} width={WIDTH} height={HEIGHT} viewBox={`0 0 ${WIDTH} ${HEIGHT}`}>
         <g dangerouslySetInnerHTML={{__html: svg[state.base]}} />
       </svg>

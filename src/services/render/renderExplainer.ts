@@ -346,8 +346,8 @@ export interface ExplainerReport {
   draft: boolean;
   durationSec: number;
   scenes: {id: string; startFrame: number; frames: number; sceneFile: string | null}[];
-  /** Spezialeffekt des Films mit seinen Bildern im Film. */
-  effect: {sceneId: string; name: string; startFrame: number; frames: number} | null;
+  /** Metaphern und Spezialeffekte mit ihren Bildern im Film. */
+  effects: {sceneId: string; name: string; startFrame: number; frames: number}[];
   /** Bilder der Rahmenkarten mit Prüfsumme, gelesen, wo sie liegen. */
   images: {sceneId: string; file: string; sizeBytes: number; sha256: string}[];
   /** Stücke der Stimme: Aufnahme mit Prüfsumme, Stück, Stelle im Film und Anpassung auf die Ziellautheit. */
@@ -543,14 +543,15 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
     problems.push(...levelProblems);
     if (problems.length > 0) throw new Error(`Die Vorschau entspricht nicht dem Zielformat: ${problems.join(' ')}`);
 
-    const effectScene = props.scenes.find((scene) => scene.sceneFile !== undefined && sources.sceneFiles.get(scene.sceneFile)?.data.effect !== undefined);
-    const effect = effectScene && sources.sceneFiles.get(effectScene.sceneFile!)!.data.effect;
     const report: ExplainerReport = {
       createdAt: new Date().toISOString(),
       draft,
       durationSec: props.durationInFrames / fps,
       scenes: props.scenes.map((scene) => ({id: scene.id, startFrame: scene.startFrame, frames: scene.frames, sceneFile: scene.sceneFile ?? null})),
-      effect: effectScene && effect ? {sceneId: effectScene.id, name: effect.name, startFrame: effectScene.startFrame + effect.from, frames: effect.to - effect.from} : null,
+      effects: props.scenes.flatMap((scene) => {
+        const effect = scene.sceneFile === undefined ? undefined : sources.sceneFiles.get(scene.sceneFile)?.data.effect;
+        return effect ? [{sceneId: scene.id, name: effect.name, startFrame: scene.startFrame + effect.from, frames: effect.to - effect.from}] : [];
+      }),
       images: frameImages.map(({sceneId, file, sizeBytes, sha256}) => ({sceneId, file, sizeBytes, sha256})),
       voice: pieces.map((piece, index) => {
         const fact = voiceMeasured.get(audioPath(piece, sources))!;

@@ -2,7 +2,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {bundle} from '@remotion/bundler';
-import {renderStill, selectComposition} from '@remotion/renderer';
+import {renderMedia, renderStill, selectComposition} from '@remotion/renderer';
+import {Easing} from 'remotion';
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import {loadStudioConfig} from '../../src/services/config';
 import {run} from '../../src/services/exec';
@@ -12,6 +13,7 @@ import {fingerprintFile} from '../../src/services/files';
 import {startMediaServer} from '../../src/services/media/server';
 import {renderExplainer, type ExplainerReport} from '../../src/services/render/renderExplainer';
 import {buildExplainerProps, CHAPTER_CARD_FRAMES, CHAPTER_SOUND_LEVEL_DB, CHAPTER_TITLE_FRAME, DEFAULT_EXPLAINER_DESIGN, EXPLAINER_COMPOSITION_ID, type ExplainerProps, type ExplainerScene} from '../../src/shared/explainer';
+import {transitionState} from '../../src/shared/explainerTransition';
 import {average, extractFrame, isDark, isWhite, readMonoSamples, readRegion, toneLevel} from './helpers';
 import {testConfig} from '../testConfig';
 
@@ -236,11 +238,65 @@ describe('Erklaerfilm mit Spezialeffekt', () => {
       }
     }
     const report = JSON.parse(await fs.readFile(result.report, 'utf8')) as ExplainerReport;
-    expect(report.effect).toEqual({sceneId: '1', name: 'schwarzes-loch', startFrame: 2, frames: 4});
+    expect(report.effects).toEqual([{sceneId: '1', name: 'schwarzes-loch', startFrame: 2, frames: 4}]);
 
-    // Dieselbe Szene ein zweites Mal wäre der zweite Effekt des Films: Der Lauf endet vor dem Rendern.
+    // Ein Film trägt so viele Effekte, wie passen: Dieselbe Szene ein zweites Mal ist ein zweiter Effekt.
     await fs.writeFile(list, [...rows, '2\tUfer\t1\t\t\t\t\tufer.szene.json'].join('\n'), 'utf8');
-    await expect(renderExplainer({root, config: await loadStudioConfig(root), sceneList: list, draft: true})).rejects.toThrow(/Szene 2: Höchstens 1 Spezialeffekt je Film/);
+    const twice = await renderExplainer({root, config: await loadStudioConfig(root), sceneList: list, draft: true});
+    expect((JSON.parse(await fs.readFile(twice.report, 'utf8')) as ExplainerReport).effects).toEqual([
+      {sceneId: '1', name: 'schwarzes-loch', startFrame: 2, frames: 4},
+      {sceneId: '2', name: 'schwarzes-loch', startFrame: 10, frames: 4},
+    ]);
+    const second = await extractFrame(twice.output, 11, path.join(root, 'zweiter.png'));
+    expect(isDark(average(await readRegion(second, {x: (800 + 40) / 2, y: 170, width: 60, height: 60})))).toBe(true);
+  });
+
+  it('zeigt das Rasterbild eines Effekts in jedem Bild eines Übergangs, bis zum unteren Rand', async () => {
+    // Zwei Filme aus einer gezeichneten Szene (Quadrat ab x 300) und einem Effekt aus Rasterbildern (Quadrat ab x 1100, dazu
+    // ein Balken am unteren Rand): Ein Vorhang führt in den Effekt, ein Schieben führt hinaus. Je drei Bilder je Szene.
+    const dir = path.join(temp, 'effekt-uebergang');
+    await fs.mkdir(dir, {recursive: true});
+    const image = path.join(dir, 'raster.png');
+    await run('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=0xFFFEE5:s=1920x1080', '-vf', 'drawbox=x=1100:y=300:w=200:h=200:color=black:t=fill,drawbox=x=0:y=980:w=1920:h=100:color=black:t=fill', '-frames:v', '1', image]);
+    const raster = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080"><image width="1920" height="1080" href="data:image/png;base64,${(await fs.readFile(image)).toString('base64')}"/></svg>`;
+    const files = {ufer: path.join(dir, 'ufer.szene.json'), effekt: path.join(dir, 'effekt.szene.json')};
+    const file = (frame: string) => JSON.stringify({scene: 'probe', fps: 30, width: 1920, height: 1080, frames: [frame, frame, frame], sounds: []});
+    await fs.writeFile(files.ufer, file(svgFrame(300)), 'utf8');
+    await fs.writeFile(files.effekt, file(raster), 'utf8');
+    const media = await startMediaServer(temp);
+    try {
+      const films = new Map([
+        ['ufer', {src: media.fileUrl(files.ufer), frames: 3}],
+        ['effekt', {src: media.fileUrl(files.effekt), frames: 3, effect: {name: 'brei', from: 0, to: 3}}],
+      ]);
+      const film = async (first: string, second: string, transition: ExplainerScene['transition']) => {
+        const row = (id: string, sceneFile: string) => ({id, section: 'Ufer', durationSec: 1, picture: '', animation: '', content: '', text: '', sceneFile});
+        const filmProps = buildExplainerProps('Probe', [row('1', first), {...row('2', second), ...(transition ? {transition} : {})}], DEFAULT_EXPLAINER_DESIGN, 30, films);
+        const inputProps = filmProps as unknown as Record<string, unknown>;
+        const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps});
+        const output = path.join(dir, `${transition?.kind}.mp4`);
+        await renderMedia({composition, serveUrl, codec: 'h264', outputLocation: output, inputProps});
+        return async (frame: number) => {
+          const picture = await extractFrame(output, frame, path.join(dir, `${transition?.kind}-${frame}.png`));
+          return async (x: number, y: number, width: number, height: number) => isDark(average(await readRegion(picture, {x, y, width, height})));
+        };
+      };
+      // Vorhang (39 Bilder ab Bild 3): Er öffnet sich über dem Effekt; im letzten Bild liegt er ganz frei.
+      const curtain = await (await film('ufer', 'effekt', {kind: 'vorhang'}))(41);
+      expect(await curtain(1140, 340, 120, 120)).toBe(true);
+      expect(await curtain(700, 340, 120, 120)).toBe(false);
+      expect(await curtain(700, 1000, 120, 60)).toBe(true);
+      // Schieben (30 Bilder ab Bild 3): In jedem Bild steht der Balken am unteren Rand, so weit das Bild des Effekts noch reicht.
+      const push = await film('effekt', 'ufer', {kind: 'schieben'});
+      for (let index = 0; index < 30; index++) {
+        const state = transitionState({kind: 'schieben'}, index, Easing.bezier(0.2, 0, 0, 1));
+        const rest = state.mode === 'welt' ? 1920 - Math.round(state.view[0]) : NaN;
+        if (rest > 60) expect(await (await push(3 + index))(10, 1000, Math.min(rest - 40, 400), 60), `Bild ${index}, noch ${rest} px`).toBe(true);
+      }
+      expect(await (await push(33))(340, 340, 120, 120)).toBe(true);
+    } finally {
+      await media.close();
+    }
   });
 });
 
