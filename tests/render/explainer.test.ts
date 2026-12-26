@@ -1510,6 +1510,7 @@ describe('renderExplainer mit Stimme', () => {
     const scene = JSON.parse(sceneFileJson(120, [{frame: 50, id: 'klang', file: '../klang/ton 1000.wav', levelDb: -12}])) as Record<string, unknown>;
     return JSON.stringify({
       ...scene,
+      library: {commit: 'c'.repeat(40), changed: false},
       voice: [
         {file, fromSec: 0, toSec: 1.65, frame: 0},
         {file, fromSec: 1.65, toSec: 3, frame: 75},
@@ -1567,6 +1568,24 @@ describe('renderExplainer mit Stimme', () => {
     const voiceSource = toneLevel(await readMonoSamples(recording), 0.4, 1.2, 440);
     const expected = dB(klangSource / voiceSource) + report.sounds[0].gainDb - report.voice[0].gainDb;
     expect(Math.abs(dB(klang / sentence) - expected)).toBeLessThan(0.5);
+
+    // Neben dem Film liegen Stimme und Klänge getrennt, gleich lang wie er. Eine Datei für Musik gibt es ohne Musik nicht.
+    expect(result.stems.map((file) => path.basename(file))).toEqual(['stimme', 'klaenge'].map((name) => path.basename(result.output).replace(/mp4$/, `${name}.flac`)));
+    expect(report.stems?.files.map(({file, sha256}) => [file, sha256])).toEqual(await Promise.all(result.stems.map(async (file) => [file, (await fingerprintFile(file)).sha256])));
+    const [voiceStem, soundStem] = await Promise.all(result.stems.map(readMonoSamples));
+    expect(voiceStem.length).toBe(soundStem.length);
+    expect(voiceStem.length / samples.length).toBeCloseTo(1, 1);
+    const voiceLevel = toneLevel(voiceStem, 0.4, 1.2, 440);
+    const soundLevel = toneLevel(soundStem, 1.75, 2.0, 1000);
+    expect(toneLevel(soundStem, 0.4, 1.2, 440)).toBeLessThan(voiceLevel / 1000);
+    expect(toneLevel(voiceStem, 1.75, 2.0, 1000)).toBeLessThan(soundLevel / 100);
+    expect(Math.abs(dB(soundLevel / voiceLevel) - dB(klang / sentence))).toBeLessThan(0.5);
+    // Der Stand: gelesene Quellen mit Prüfsumme, die Bibliothek der Szene und die Programme.
+    expect(report.provenance.sources.map(({file}) => path.basename(file))).toEqual(expect.arrayContaining([path.basename(list), 'bruecke.szene.json']));
+    for (const source of report.provenance.sources) expect(source.sha256).toBe((await fingerprintFile(source.file)).sha256);
+    expect(report.provenance.libraries).toEqual([{file: path.join(folder, 'szenen', 'bruecke.szene.json'), library: {commit: 'c'.repeat(40), changed: false}}]);
+    expect(report.provenance.remotionVersion).toMatch(/^4\./);
+    expect(report.provenance.ffmpegVersion).not.toBeNull();
 
     expect(report.loudness).toMatchObject({targetLufs: -14, adjusted: true});
     expect(report.loudness?.applied?.normalization).toBe('linear');

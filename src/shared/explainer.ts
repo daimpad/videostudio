@@ -928,6 +928,8 @@ export const explainerSceneFileSchema = z
     card: explainerSpokenCardSchema.optional(),
     /** Metapher oder Spezialeffekt: Die Bilder stehen schon in frames, hier steht, welche es sind. */
     effect: explainerEffectSchema.optional(),
+    /** Stand der CI-Bibliothek, mit dem die Bilder gezeichnet sind: Commit und ob daran etwas nicht eingetragen war. */
+    library: z.strictObject({commit: z.string().regex(/^[0-9a-f]{40}$/), changed: z.boolean()}).optional(),
   })
   .superRefine((file, context) => {
     if (file.effect && file.effect.to > file.frames.length) {
