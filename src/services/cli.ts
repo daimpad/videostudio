@@ -470,6 +470,7 @@ async function commandExplainer(args: string[]): Promise<number> {
   for (const warning of result.warnings) console.log(`Hinweis: ${warning}`);
   if (result.subtitles) console.log(`Untertitel: ${result.subtitles}${args.includes('--mit-untertitel') ? ' (auch im Bild, nur zum Durchsehen)' : ''}`);
   if (result.webVtt) console.log(`Untertitel für die Webseite: ${result.webVtt}`);
+  if (result.stems.length > 0) console.log(`Getrennte Tonspuren: ${result.stems.join(', ')}`);
   if (result.transcript) console.log(`Transkript für die Webseite: ${result.transcript}`);
   console.log(`Bericht: ${result.report}`);
   return 0;

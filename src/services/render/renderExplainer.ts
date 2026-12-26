@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {renderMedia, selectComposition} from '@remotion/renderer';
+import {VERSION as REMOTION_VERSION} from 'remotion/version';
 import type {StudioConfig} from '../../shared/config';
 import {
   buildExplainerProps,
@@ -30,13 +31,15 @@ import {run} from '../exec';
 import {probeFile, probeFrameDurations} from '../ffmpeg/probe';
 import {fingerprintFile, finalizeFile, partialPath, writeJsonAtomic} from '../files';
 import {startMediaServer, type MediaServer} from '../media/server';
+import {ffmpegVersion, libraryWarnings, repositoryStates, type LibraryState, type RepositoryState} from '../provenance';
 import {buildFinalizeArgs, buildMeasureArgs, isSilent, parseLoudnormReport} from './loudness';
 import {finishWithLoudness} from './loudnessPass';
 import {nextVersionIn, versionedName} from './outputNames';
-import {browserOptions, bundleComposition} from './prepare';
+import {browserOptions, bundleComposition, CODE_ROOT} from './prepare';
 import {RENDER_RETRY, retryTransient} from './retry';
 import {peakHoldWarning} from './peakHold';
 import {asMixedMeasureFilter, mixSound, type SoundMixTrack} from './soundMix';
+import {writeStems, type StemName, type Stems} from './stems';
 import {verifyExport, verifyLevels} from './verify';
 
 export interface ExplainerRequest {
@@ -76,6 +79,8 @@ export interface ExplainerResult {
   webVtt: string | null;
   /** Transkript zum Lesen (Kapitel, Absätze, Sätze mit Zeit) als JSON für die Webseite, null bei einem Film ohne Untertitel. */
   transcript: string | null;
+  /** Getrennte Tonspuren (FLAC) neben dem Film: Stimme, Klänge, Musik. Leer im Entwurf und ohne Ton. */
+  stems: string[];
   durationSec: number;
   /** Szenen aus der Szenenliste, mit Rahmenkarten, ohne Kapitelkarten und Übergänge. */
   scenes: number;
@@ -133,11 +138,21 @@ export interface ExplainerSources {
   sceneFiles: Map<string, LoadedSceneFile>;
   /** Ordner der Szenenliste: Klang und Bild einer Kapitel- oder Rahmenkarte stehen relativ zu ihm. */
   listDir: string;
+  /** Gelesene Dateien mit der Prüfsumme genau des Inhalts, der verwendet wird: Szenenliste, Sprechertexte, Szenendateien. */
+  files: {file: string; sizeBytes: number; sha256: string}[];
 }
+
+const sha256Of = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 
 /** Liest Szenenliste, Sprechertexte und Szenendateien. Alle Dateien werden nur gelesen. */
 export async function readExplainerSources(sceneList: string): Promise<ExplainerSources> {
-  const tsv = await fs.readFile(sceneList, 'utf8');
+  const files: ExplainerSources['files'] = [];
+  const read = async (file: string) => {
+    const data = await fs.readFile(file);
+    files.push({file, sizeBytes: data.length, sha256: sha256Of(data)});
+    return data.toString('utf8');
+  };
+  const tsv = await read(path.resolve(sceneList));
   const base = path.dirname(path.resolve(sceneList));
   const lines = tsv.replace(/^\uFEFF/, '').split(/\r?\n/);
   const column = lines[0].split('\t').map((name) => name.trim()).indexOf('datei_vertonung');
@@ -146,7 +161,7 @@ export async function readExplainerSources(sceneList: string): Promise<Explainer
     for (const line of lines.slice(1)) {
       const file = (line.split('\t')[column] ?? '').trim();
       if (!file || texts.has(file)) continue;
-      texts.set(file, await fs.readFile(sceneTextPath(base, file), 'utf8').catch(() => null));
+      texts.set(file, await read(sceneTextPath(base, file)).catch(() => null));
     }
   }
   const scenes = parseSceneList(tsv, (file) => texts.get(file) ?? null);
@@ -154,7 +169,7 @@ export async function readExplainerSources(sceneList: string): Promise<Explainer
   for (const scene of scenes) {
     if (scene.sceneFile === undefined || sceneFiles.has(scene.sceneFile)) continue;
     const file = sceneFilePath(base, scene.sceneFile);
-    const raw = await fs.readFile(file, 'utf8').catch(() => null);
+    const raw = await read(file).catch(() => null);
     if (raw === null) throw new Error(`Szene ${scene.id}: Die Szenendatei ${scene.sceneFile} fehlt.`);
     let data: unknown;
     try {
@@ -164,7 +179,7 @@ export async function readExplainerSources(sceneList: string): Promise<Explainer
     }
     sceneFiles.set(scene.sceneFile, {path: file, data: parseSceneFile(data, scene.sceneFile)});
   }
-  return {scenes, sceneFiles, listDir: base};
+  return {scenes, sceneFiles, listDir: base, files};
 }
 
 /** Was über eine Tondatei gemessen wurde. */
@@ -448,14 +463,27 @@ export interface ExplainerReport {
     note: string;
     applied?: NonNullable<ExportReport['loudness']>;
   } | null;
+  /**
+   * Getrennte Tonspuren neben dem Film mit Prüfsumme. `gainDb` ist die gemeinsame Absenkung gegenüber der Mischung vor der
+   * Lautheit. null im Entwurf und ohne Ton.
+   */
+  stems: {gainDb: number; files: {name: StemName; file: string; sizeBytes: number; sha256: string}[]} | null;
+  /** Stand, aus dem der Film entstanden ist: Quelldateien, Bibliothek je Szene, Repositorys und Programme. */
+  provenance: {
+    sources: ExplainerSources['files'];
+    /** Stand der CI-Bibliothek je Szenendatei, null bei einer Szenendatei, die ihn nicht nennt. */
+    libraries: {file: string; library: LibraryState | null}[];
+    /** Repositorys, aus denen Quelldateien, Ton und Programmcode stammen, beim Beginn des Laufs. */
+    repositories: RepositoryState[];
+    remotionVersion: string;
+    ffmpegVersion: string | null;
+  };
   warnings: string[];
 }
 
 const NOTE_NO_VOICE = 'Der Film hat noch keine Stimme. Die Lautheit wurde deshalb nicht eingestellt, die Klänge liegen relativ zur Ziellautheit der Stimme.';
 const NOTE_DRAFT = 'Entwurf: Die Lautheit wurde gemessen, aber nicht eingestellt. Stimme und Klänge liegen relativ zur Ziellautheit, ein Begrenzer fängt nur Spitzen über der Vollaussteuerung ab.';
 const NOTE_ADJUSTED = 'Die Lautheit wurde auf das Ziel eingestellt, Stimme und Klänge behalten ihr Verhältnis.';
-
-const sha256Of = (text: string) => createHash('sha256').update(text).digest('hex');
 
 /** Name und Kennung des Films: --name, sonst der Dateiname der Szenenliste. */
 function explainerTitle(request: Pick<ExplainerRequest, 'name' | 'sceneList'>): {title: string; slug: string} {
@@ -590,6 +618,14 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
     const transcript = cues.length > 0 ? path.join(outputDir, versionedName(prefix, version, 'transkript.json')) : null;
     const allTracks = [...voiceTracks, ...tracks, ...(music ? [music.track] : [])];
     const inputProps = props as unknown as Record<string, unknown>;
+    // Der Stand wird vor dem Rendern gelesen: Während eines langen Laufs kann sich ein Repository ändern.
+    const provenance: ExplainerReport['provenance'] = {
+      sources: sources.files,
+      libraries: [...sources.sceneFiles.values()].map(({path: file, data}) => ({file, library: data.library ?? null})),
+      repositories: await repositoryStates([...sources.files.map(({file}) => file), ...allTracks.map(({file}) => file), path.join(CODE_ROOT, 'package.json')]),
+      remotionVersion: REMOTION_VERSION,
+      ffmpegVersion: await ffmpegVersion(config.tools.ffmpeg),
+    };
 
     const serveUrl = await bundleComposition(root, path.join(tempDir, 'bundle'));
     const composition = await retryTransient(
@@ -622,7 +658,8 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
 
     let finished = picture;
     let loudness: ExplainerReport['loudness'] = null;
-    const warnings: string[] = [];
+    const warnings: string[] = libraryWarnings(provenance.libraries);
+    let stems: Stems | null = null;
     const levelProblems: string[] = [];
     if (allTracks.length > 0) {
       const durationSec = props.durationInFrames / fps;
@@ -684,6 +721,15 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
     );
     problems.push(...levelProblems);
     if (problems.length > 0) throw new Error(`Die Vorschau entspricht nicht dem Zielformat: ${problems.join(' ')}`);
+    if (!draft && allTracks.length > 0) {
+      stems = await writeStems({
+        ffmpeg: config.tools.ffmpeg,
+        durationSec: props.durationInFrames / fps,
+        groups: {stimme: voiceTracks, klaenge: tracks, musik: music ? [music.track] : []},
+        dir: tempDir,
+      });
+    }
+    const stemTarget = (name: StemName) => path.join(outputDir, versionedName(prefix, version, `${name}.flac`));
 
     const report: ExplainerReport = {
       createdAt: new Date().toISOString(),
@@ -728,6 +774,8 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       music: music?.file ?? null,
       captions: {inPicture: captionsInPicture, srt: subtitles, vtt: webVtt, cues: cues.length},
       loudness,
+      stems: stems && {gainDb: stems.gainDb, files: stems.files.map(({name, sizeBytes, sha256}) => ({name, file: stemTarget(name), sizeBytes, sha256}))},
+      provenance,
       warnings,
     };
     await fs.mkdir(outputDir, {recursive: true});
@@ -735,6 +783,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
     await writeJsonAtomic(propsFile, props);
     await writeJsonAtomic(reportFile, report);
     await finalizeFile(finished, output);
+    for (const stem of stems?.files ?? []) await finalizeFile(stem.file, stemTarget(stem.name));
     if (subtitles && webVtt && transcript) {
       const srt = path.join(tempDir, 'untertitel.srt');
       await fs.writeFile(srt, toSrt(cues), 'utf8');
@@ -753,6 +802,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       subtitles,
       webVtt,
       transcript,
+      stems: (stems?.files ?? []).map(({name}) => stemTarget(name)),
       durationSec: props.durationInFrames / fps,
       scenes: props.scenes.filter((scene) => scene.chapterCard === undefined && scene.transitionPiece === undefined).length,
       drawnScenes: props.scenes.filter((scene) => scene.film !== undefined && scene.frameCard === undefined).length,
