@@ -37,6 +37,9 @@ const CONTENT_TYPES: Record<string, string> = {
   '.jpeg': 'image/jpeg',
   // Die Wortmarke im Abspann eines Erklärfilms. Ohne diesen Typ zeichnet der Browser eine SVG-Datei nicht als Bild.
   '.svg': 'image/svg+xml',
+  // Schriften eines CI-Profils (Erklärfilm)
+  '.ttf': 'font/ttf',
+  '.otf': 'font/otf',
   '.json': 'application/json; charset=utf-8',
 };
 

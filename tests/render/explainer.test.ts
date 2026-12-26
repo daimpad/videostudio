@@ -1318,6 +1318,29 @@ describe('Erklaerfilm mit Rahmenkarten', () => {
     expect((await readRegion(end, {x: 640, y: 470, width: 640, height: 90})).filter(isDark).length).toBeGreaterThan(1500);
     await free(end);
   });
+
+  it('zeichnet Karten in den Farben, mit Schatten und Rundung der Gestaltung und lässt einen leeren Claim weg', async () => {
+    const design = {
+      ...DEFAULT_EXPLAINER_DESIGN,
+      colors: {background: '#EEF3FB', sheet: '#FFFFFF', ink: '#14213D', marker: '#FFB703', muted: '#14213DB8'},
+      card: {shadow: 0, radius: 20},
+      claim: '',
+    };
+    const near = (r: number, g: number, b: number) => (p: {r: number; g: number; b: number}) => Math.abs(p.r - r) < 12 && Math.abs(p.g - g) < 12 && Math.abs(p.b - b) < 12;
+    const whole = {x: 0, y: 0, width: 1920, height: 860};
+    const summary = card('G', 8, {kind: 'zusammenfassung', lines: ['Erste *Zeile*', 'Zweite Zeile']});
+    const [sheet] = await stills(buildExplainerProps('Probe', [summary], design, 30), [239]);
+    const pixels = await readRegion(sheet, whole);
+    expect(pixels.filter(near(0xff, 0xb7, 0x03)).length).toBeGreaterThan(2000);
+    expect(pixels.filter(isSignal).length).toBe(0);
+    expect(pixels.filter((p) => p.r < 12 && p.g < 12 && p.b < 12).length).toBe(0);
+    // Die Hausgestaltung hat 12 px Schatten: deutlich mehr Tinte als dieselbe Karte ohne Schatten.
+    const [house] = await stills(buildExplainerProps('Probe', [{...summary, id: 'H'}], DEFAULT_EXPLAINER_DESIGN, 30), [239]);
+    expect((await readRegion(house, whole)).filter(isDark).length - pixels.filter(near(0x14, 0x21, 0x3d)).length).toBeGreaterThan(8000);
+    const closing = card('I', 4, {kind: 'abspann', lines: ['beispiel.de'], image: 'w.svg'});
+    const [end] = await stills(buildExplainerProps('Probe', [closing], design, 30, new Map(), new Map([['w.svg', wordmark]])), [119]);
+    expect((await readRegion(end, {x: 640, y: 520, width: 640, height: 120})).filter(near(0x14, 0x21, 0x3d)).length).toBeLessThan(1500);
+  });
 });
 
 describe('renderExplainer mit gezeichneter Szene und Klang', () => {

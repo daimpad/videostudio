@@ -24,10 +24,12 @@ import {
   type PlacedExplainerVoice,
 } from '../../shared/explainer';
 import {buildExplainerTimeline, explainerMusicSchema, type ExplainerTimeline, type TimelineTrack} from '../../shared/explainerTimeline';
+import {profileDesign, profileIssue, type ExplainerProfileMark} from '../../shared/explainerProfile';
 import type {ExportReport} from '../../shared/exportReport';
 import {slugify} from '../../shared/slug';
 import {toSrt, toWebVtt} from '../../shared/srt';
 import {run} from '../exec';
+import {loadExplainerProfile, type LoadedExplainerProfile} from '../explainerProfile';
 import {probeFile, probeFrameDurations} from '../ffmpeg/probe';
 import {fingerprintFile, finalizeFile, partialPath, writeJsonAtomic} from '../files';
 import {startMediaServer, type MediaServer} from '../media/server';
@@ -49,6 +51,8 @@ export interface ExplainerRequest {
   sceneList: string;
   /** Name des Films, Standard: Dateiname der Szenenliste ohne Endung. */
   name?: string;
+  /** CI-Profil (JSON) mit Farben, Schriften, Karten und Claim. Ohne Angabe die Hausfarben. */
+  profile?: string;
   /** Halbe Auflösung, schneller. */
   draft?: boolean;
   /** true: Untertitel zusätzlich im Bild (Prüffassung). Standard: nur in der SRT-Datei (VIDEO.md des CI, Abschnitt 2). */
@@ -58,7 +62,18 @@ export interface ExplainerRequest {
   onProgress?: (percent: number) => void;
 }
 
-export type ExplainerTimelineRequest = Pick<ExplainerRequest, 'root' | 'config' | 'sceneList' | 'name'>;
+export type ExplainerTimelineRequest = Pick<ExplainerRequest, 'root' | 'config' | 'sceneList' | 'name' | 'profile'>;
+
+/** Profil des Films, nur wenn alle Szenendateien damit gezeichnet sind. */
+async function readProfile(request: Pick<ExplainerRequest, 'profile'>, sources: ExplainerSources): Promise<LoadedExplainerProfile | null> {
+  const profile = request.profile === undefined ? null : await loadExplainerProfile(request.profile);
+  const issues = [...sources.sceneFiles].flatMap(([name, {data}]) => {
+    const issue = profileIssue(data.profile, profile?.mark);
+    return issue === null ? [] : [`Die Szenendatei ${name} ${issue}`];
+  });
+  if (issues.length > 0) throw new Error(issues.join('\n'));
+  return profile;
+}
 
 /** Hintergrundmusik im Bericht. */
 interface MusicFile {
@@ -471,6 +486,8 @@ export interface ExplainerReport {
   /** Stand, aus dem der Film entstanden ist: Quelldateien, Bibliothek je Szene, Repositorys und Programme. */
   provenance: {
     sources: ExplainerSources['files'];
+    /** CI-Profil mit Kennung und Stand, null bei den Hausfarben. */
+    profile: (ExplainerProfileMark & {file: string}) | null;
     /** Stand der CI-Bibliothek je Szenendatei, null bei einer Szenendatei, die ihn nicht nennt. */
     libraries: {file: string; library: LibraryState | null}[];
     /** Repositorys, aus denen Quelldateien, Ton und Programmcode stammen, beim Beginn des Laufs. */
@@ -497,7 +514,7 @@ function explainerTitle(request: Pick<ExplainerRequest, 'name' | 'sceneList'>): 
  * Alles, was vor dem Rendern feststeht: Ablauf des Films, gemessene Tondateien, Tonspuren und Zeitplan. `fileUrl` macht aus einer
  * Datei die Adresse, unter der die Komposition sie liest; für den Zeitplan allein genügt der Pfad.
  */
-async function planExplainer(config: StudioConfig, sources: ExplainerSources, title: string, frameImages: readonly FrameImage[], clipFiles: readonly ClipFile[], fileUrl: (file: string) => string) {
+async function planExplainer(config: StudioConfig, sources: ExplainerSources, title: string, frameImages: readonly FrameImage[], clipFiles: readonly ClipFile[], profile: LoadedExplainerProfile | null, fileUrl: (file: string) => string) {
   const fps = EXPLAINER_FORMAT.fps;
   const films = new Map<string, ExplainerFilmSource>();
   for (const [name, file] of sources.sceneFiles) {
@@ -506,7 +523,8 @@ async function planExplainer(config: StudioConfig, sources: ExplainerSources, ti
   }
   const images = new Map(frameImages.map((image) => [image.name, fileUrl(image.file)]));
   const clips = new Map<string, ExplainerClipSource>(clipFiles.map((clip) => [clip.name, {src: fileUrl(clip.file), frames: clip.frames}]));
-  const props = buildExplainerProps(title, sources.scenes, DEFAULT_EXPLAINER_DESIGN, fps, films, images, clips);
+  const design = profile ? profileDesign(profile.profile, DEFAULT_EXPLAINER_DESIGN.captionCharsPerLine, (name) => fileUrl(profile.resolve(name))) : DEFAULT_EXPLAINER_DESIGN;
+  const props = buildExplainerProps(title, sources.scenes, design, fps, films, images, clips);
   const pieces = placeExplainerVoice(props, (name) => sources.sceneFiles.get(name)?.data.voice ?? []);
   const placed = placeExplainerSounds(props, (name) => sources.sceneFiles.get(name)?.data.sounds ?? []);
   const voiceMeasured = await measureVoice(config, pieces, sources);
@@ -536,7 +554,7 @@ export async function writeExplainerTimeline(request: ExplainerTimelineRequest):
   const {root, config} = request;
   const {title, slug} = explainerTitle(request);
   const sources = await readExplainerSources(request.sceneList);
-  const {timeline} = await planExplainer(config, sources, title, await readFrameImages(sources), await readClips(config, sources), (file) => file);
+  const {timeline} = await planExplainer(config, sources, title, await readFrameImages(sources), await readClips(config, sources), await readProfile(request, sources), (file) => file);
   const analysisDir = path.join(root, 'analysis', slug);
   const prefix = `${slug}-zeitplan`;
   await fs.mkdir(analysisDir, {recursive: true});
@@ -607,8 +625,9 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
   try {
     const frameImages = await readFrameImages(sources);
     const clipFiles = await readClips(config, sources);
-    if (sources.sceneFiles.size > 0 || frameImages.length > 0 || clipFiles.length > 0) media = await startMediaServer(root);
-    const plan = await planExplainer(config, sources, title, frameImages, clipFiles, (file) => media!.fileUrl(file));
+    const profile = await readProfile(request, sources);
+    if (profile || sources.sceneFiles.size > 0 || frameImages.length > 0 || clipFiles.length > 0) media = await startMediaServer(root);
+    const plan = await planExplainer(config, sources, title, frameImages, clipFiles, profile, (file) => media!.fileUrl(file));
     const {pieces, placed, voiceMeasured, target, voiceTracks, factsOf, tracks} = plan;
     const music = request.music === undefined ? null : await readMusic(config, request.music, plan.timeline);
     const props = captionsInPicture ? {...plan.props, captionsInPicture: true} : plan.props;
@@ -621,6 +640,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
     // Der Stand wird vor dem Rendern gelesen: Während eines langen Laufs kann sich ein Repository ändern.
     const provenance: ExplainerReport['provenance'] = {
       sources: sources.files,
+      profile: profile ? {file: profile.file, ...profile.mark} : null,
       libraries: [...sources.sceneFiles.values()].map(({path: file, data}) => ({file, library: data.library ?? null})),
       repositories: await repositoryStates([...sources.files.map(({file}) => file), ...allTracks.map(({file}) => file), path.join(CODE_ROOT, 'package.json')]),
       remotionVersion: REMOTION_VERSION,

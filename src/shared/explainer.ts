@@ -3,6 +3,7 @@ import {readingText, readingWords, splitReadingWords} from './readingForm';
 import type {SrtCue} from './srt';
 import {formatIssues} from './validation';
 import {effectAtEdge, effectIssues, explainerEffectSchema, type ExplainerEffect} from './explainerEffect';
+import {explainerProfileMarkSchema} from './explainerProfile';
 import {explainerTransitionSchema, parseTransitionPoint, TRANSITION_SPEC, TRANSITION_KINDS, transitionIssues, type ExplainerTransition} from './explainerTransition';
 
 /**
@@ -48,6 +49,8 @@ export const explainerDesignSchema = z.strictObject({
     z.strictObject({
       family: z.string().min(1),
       file: z.string().min(1).regex(/^[^\\/:*?"<>|]+$/, 'Nur ein Dateiname, kein Pfad'),
+      /** Adresse einer Schrift aus einem CI-Profil. Ohne sie liegt die Datei in assets/fonts. */
+      url: z.string().min(1).optional(),
       weight: z.string().min(1),
       /** Zeichenbereich einer Teildatei, wie in config/design.json. */
       unicodeRange: z.string().min(1).optional(),
@@ -55,6 +58,12 @@ export const explainerDesignSchema = z.strictObject({
   ),
   /** Höchstens so viele Zeichen stehen in einer Zeile des Untertitels. */
   captionCharsPerLine: z.number().int().min(20).max(90),
+  /** Karten, Tafeln und Tabellen: Versatz des harten Schattens und Rundung der Ecken in Bildpunkten. Die Striche gehören zum Zeichenstil und sind fest. */
+  card: z.strictObject({shadow: z.number().int().min(0).max(24), radius: z.number().int().min(0).max(24)}),
+  /** Laufweite der Kennungen in em. */
+  labelSpacingEm: z.number().min(0).max(0.3),
+  /** Claim unter der Wortmarke im Abspann, leer: keiner. */
+  claim: z.string(),
 });
 export type ExplainerDesign = z.infer<typeof explainerDesignSchema>;
 
@@ -69,6 +78,9 @@ export const DEFAULT_EXPLAINER_DESIGN: ExplainerDesign = {
     {family: 'Inter', file: 'Inter-latin-ext-wght-normal.woff2', weight: '100 900', unicodeRange: 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF'},
   ],
   captionCharsPerLine: 42,
+  card: {shadow: 12, radius: 0},
+  labelSpacingEm: 0.12,
+  claim: 'Gute digitale Dienste.',
 };
 
 /**
@@ -165,9 +177,6 @@ const FRAME_CARD_MOVE_FRAMES = 15;
 /** Standbild am Ende jeder Szene (VIDEO.md des CI, Abschnitt 6). */
 const SCENE_END_STILL_FRAMES = 33;
 
-/** Der Claim des Abspanns, immer mit Punkt. */
-export const FRAME_CARD_CLAIM = 'Gute digitale Dienste.';
-
 /** Pegel von Signet und Outro relativ zur Stimme: Schlüsselstellen am Anfang und Ende, deutlich (Verknüpfung, Abschnitt text). */
 export const FRAME_SOUND_LEVEL_DB = -8;
 
@@ -178,7 +187,8 @@ function hasMarker(card: {lines: readonly string[]}): boolean {
 
 /**
  * Bewegungen einer Rahmenkarte: jede Zeile eine, der Marker eine. Dazu das Blatt der Zusammenfassung und beim Abspann
- * Wortmarke und Claim, wenn er sie trägt; vor einem Outro hat er nur seine Zeilen.
+ * Wortmarke und Claim, wenn er sie trägt; vor einem Outro hat er nur seine Zeilen. Hat das Erscheinungsbild keinen Claim,
+ * steht die Karte um diese Bewegung länger: Die Länge einer Szenenliste hängt nicht am CI-Profil.
  */
 export function frameCardMovements(card: {kind: FrameCardKind; lines: readonly string[]; image?: string}): number {
   const extra = card.kind === 'zusammenfassung' ? 1 : card.kind === 'abspann' && card.image !== undefined ? 2 : 0;
@@ -928,6 +938,8 @@ export const explainerSceneFileSchema = z
     card: explainerSpokenCardSchema.optional(),
     /** Metapher oder Spezialeffekt: Die Bilder stehen schon in frames, hier steht, welche es sind. */
     effect: explainerEffectSchema.optional(),
+    /** CI-Profil, in dessen Farben und Schriften die Bilder gezeichnet sind. Ohne Angabe die Hausfarben. */
+    profile: explainerProfileMarkSchema.optional(),
     /** Stand der CI-Bibliothek, mit dem die Bilder gezeichnet sind: Commit und ob daran etwas nicht eingetragen war. */
     library: z.strictObject({commit: z.string().regex(/^[0-9a-f]{40}$/), changed: z.boolean()}).optional(),
   })

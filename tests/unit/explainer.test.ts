@@ -11,7 +11,6 @@ import {
   explainerSrtCues,
   explainerTranscript,
   DEFAULT_EXPLAINER_DESIGN,
-  FRAME_CARD_CLAIM,
   FRAME_CARD_PAUSE_FRAMES,
   FRAME_SOUND_LEVEL_DB,
   frameCardMinFrames,
@@ -1145,7 +1144,7 @@ describe('Rahmenkarten', () => {
     // n Bewegungen zu 15 Bildern, dazwischen n − 1 Pausen zu 9 Bildern, dann 33 Bilder Stand.
     expect(frameCardMinFrames(titel)).toBe(3 * 15 + 2 * 9 + 33);
     expect(frameCardMinFrames(leitfrage)).toBe(15 + 33);
-    expect(FRAME_CARD_CLAIM).toBe('Gute digitale Dienste.');
+    expect(DEFAULT_EXPLAINER_DESIGN.claim).toBe('Gute digitale Dienste.');
     expect(FRAME_SOUND_LEVEL_DB).toBe(-8);
   });
 
