@@ -1772,3 +1772,23 @@ Die zwölf gescheiterten Tests sind dieselben wie auf dem Stand davor und liegen
 Der Musterfilm (66 s, Rückblende, geteiltes Bild, Begriffs- und Zahlkarte, Prüfliste) besteht danach die Prüfung fertiger Videos des CI ohne Fehler und ohne Hinweis.
 
 **Nicht geprüft:** Lauf auf dem Windows-Rechner; Einblendungen unter den Übergängen Zoom, Übersicht, Blende, Vorhang und Wischen an einem ganzen Film (gemessen sind Rückblende und Schieben).
+
+### Nachtrag zu Phase 8: Leseform der Untertitel und Transkript, umgesetzt am 26. Dezember 2026
+
+Der Sprechertext schreibt Zahlen aus, damit die Stimme sie richtig spricht. Im Untertitel stand deshalb „zweiten Februar zweitausendfünfundzwanzig“.
+
+- `readingWords` (`src/shared/readingForm.ts`) schreibt Jahre und den Tag vor einem Monat als Ziffern, nur in den Untertiteln. Andere Zahlen bleiben Wörter, Zeiten und Aufnahme bleiben, wie sie sind.
+- `renderExplainer` legt `<name>-vorschau-vNNN.transkript.json` neben SRT und WebVTT (`explainerTranscript`): Kapitel, Absätze und ganze Sätze mit Anfangszeit für das Transkript auf der Webseite.
+- Tests: `tests/unit/readingForm.test.ts` (4), `tests/unit/explainer.test.ts` (3 neue Fälle), `tests/render/explainer.test.ts` (Datei neben dem Film).
+
+Geprüft in einer Linux-Umgebung:
+
+| Prüfung | Ergebnis |
+|---|---|
+| Typprüfung | ohne Fehler |
+| Unit- und Integrationstests | 1450 bestanden, 1 übersprungen, 12 gescheitert |
+| Render-Tests von `renderExplainer` | 10 bestanden |
+
+Die zwölf gescheiterten Tests sind dieselben wie auf dem Stand davor und liegen an der Umgebung.
+
+**Nicht geprüft:** Lauf auf dem Windows-Rechner; die übrigen Render-Tests und die Python-Tests (von der Änderung nicht berührt).

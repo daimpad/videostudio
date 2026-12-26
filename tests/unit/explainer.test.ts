@@ -9,6 +9,7 @@ import {
   captionLines,
   captionsFromWords,
   explainerSrtCues,
+  explainerTranscript,
   DEFAULT_EXPLAINER_DESIGN,
   FRAME_CARD_CLAIM,
   FRAME_CARD_PAUSE_FRAMES,
@@ -171,6 +172,37 @@ describe('explainerSrtCues', () => {
   it('nimmt Kapitelkarten und Szenen ohne Text nicht auf', () => {
     const props = buildExplainerProps('Probe', [{...scene('1', 1, 'Ein Satz.'), chapter: {number: '1', title: 'Planen'}}, scene('2', 1)]);
     expect(explainerSrtCues(props)).toEqual([{start: CHAPTER_CARD_FRAMES / 30, end: (CHAPTER_CARD_FRAMES + 30) / 30, lines: ['Ein Satz.']}]);
+  });
+});
+
+describe('Leseform der Untertitel', () => {
+  it('schreibt Datum und Jahr mit und ohne Wortzeiten als Ziffern, der Punkt des Tages beendet keinen Satz', () => {
+    const text = 'Die Pflicht gilt seit dem zweiten Februar zweitausendfünfundzwanzig.';
+    const words = text.split(' ').map((word, index) => ({text: word, startSec: index * 0.4, endSec: index * 0.4 + 0.3}));
+    const read = 'Die Pflicht gilt seit dem 2.\u00a0Februar 2025.';
+    expect(captionsFromWords(words, 120, 30, 60).map((chunk) => chunk.text)).toEqual([read]);
+    expect(splitCaptions(text, 120, 60).map((chunk) => chunk.text)).toEqual([read]);
+  });
+
+  it('trennt Tag und Monat nicht am Zeilenende', () => {
+    expect(captionLines('seit dem 2.\u00a0Februar', 12)).toEqual(['seit dem', '2.\u00a0Februar']);
+  });
+});
+
+describe('explainerTranscript', () => {
+  it('ordnet ganze Sätze nach Kapiteln, je Szene ein Absatz', () => {
+    const props = buildExplainerProps(
+      'Probe',
+      [scene('1', 2, 'Erika Beispiel liest den Pegel ab.'), {...scene('2', 1, 'Erster Satz hier. Zweiter Satz dort.'), chapter: {number: '1', title: 'Planen'}}, scene('3', 1, 'Dritter Satz.')],
+      {...DEFAULT_EXPLAINER_DESIGN, captionCharsPerLine: 20},
+    );
+    const start = (index: number) => props.scenes[index].startFrame / 30;
+    const {chapters} = explainerTranscript(props);
+    expect(chapters.map((chapter) => [chapter.title, chapter.startSec, chapter.paragraphs.map((paragraph) => paragraph.map((sentence) => sentence.text))])).toEqual([
+      ['Beginn', 0, [['Erika Beispiel liest den Pegel ab.']]],
+      ['Planen', start(1), [['Erster Satz hier.', 'Zweiter Satz dort.'], ['Dritter Satz.']]],
+    ]);
+    expect(chapters[1].paragraphs[1][0].startSec).toBe(start(3));
   });
 });
 

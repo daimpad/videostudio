@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {readingText, readingWords, splitReadingWords} from './readingForm';
 import type {SrtCue} from './srt';
 import {formatIssues} from './validation';
 import {effectAtEdge, effectIssues, explainerEffectSchema, type ExplainerEffect} from './explainerEffect';
@@ -1252,7 +1253,7 @@ function parseChapter(sceneId: string, cell: string, sound: string): ExplainerCh
 export function captionLines(text: string, charsPerLine: number): string[] {
   const lines: string[] = [];
   let current = '';
-  for (const word of text.split(/\s+/).filter(Boolean)) {
+  for (const word of splitReadingWords(text)) {
     const candidate = current ? `${current} ${word}` : word;
     if (current && candidate.length > charsPerLine) {
       lines.push(current);
@@ -1271,7 +1272,7 @@ export function captionLines(text: string, charsPerLine: number): string[] {
  * Ein Satzende beendet einen Untertitel, ein einzelnes Wort über der Grenze bekommt einen eigenen.
  */
 export function splitCaptions(text: string, frames: number, charsPerLine: number): CaptionChunk[] {
-  const words = text.split(/\s+/).filter(Boolean);
+  const words = splitReadingWords(readingText(text));
   if (words.length === 0 || frames < 1) return [];
   const chunks: string[] = [];
   let current = '';
@@ -1342,13 +1343,14 @@ function captionBlocks(sentence: readonly ExplainerWord[], charsPerLine: number)
  * Untertitel aus den Wortzeiten einer Szene mit Stimme. Jeder Satz beginnt einen neuen Untertitel, ein langer Satz wird
  * in mehrere von höchstens zwei Zeilen geteilt (captionBlocks). Ein Untertitel erscheint hart mit seinem ersten Wort und
  * bleibt bis zum nächsten stehen, wenn die Pause bis dahin höchstens CAPTION_HOLD_GAP_SEC dauert. Sonst verschwindet er
- * CAPTION_AFTER_LAST_WORD_SEC nach seinem letzten Wort, spätestens mit dem Ende der Szene.
+ * CAPTION_AFTER_LAST_WORD_SEC nach seinem letzten Wort, spätestens mit dem Ende der Szene. Jahre und Tage stehen als Ziffern
+ * da (readingWords).
  */
 export function captionsFromWords(words: readonly ExplainerWord[], frames: number, fps: number, charsPerLine: number): CaptionChunk[] {
   if (words.length === 0 || frames < 1) return [];
   const sentences: ExplainerWord[][] = [];
   let sentence: ExplainerWord[] = [];
-  for (const word of words) {
+  for (const word of readingWords(words)) {
     sentence.push(word);
     if (SENTENCE_END.test(word.text)) {
       sentences.push(sentence);
@@ -1606,6 +1608,40 @@ export function explainerSrtCues(props: Pick<ExplainerProps, 'scenes' | 'design'
       lines: captionLines(chunk.text, props.design.captionCharsPerLine),
     })),
   );
+}
+
+/** Transkript eines Films zum Lesen: ganze Sätze mit ihrer Anfangszeit, je Szene ein Absatz, geordnet nach Kapiteln. */
+export interface ExplainerTranscript {
+  title: string;
+  chapters: {startSec: number; title: string; paragraphs: {startSec: number; text: string}[][]}[];
+}
+
+const FRAME_CARD_CHAPTER: Partial<Record<ExplainerFrameCard['kind'], string>> = {leitfrage: 'Leitfrage', zusammenfassung: 'Zusammenfassung'};
+
+/**
+ * Bildet das Transkript aus denselben Untertiteln wie explainerSrtCues, damit beide Wort für Wort gleich sind. Ein Kapitel
+ * beginnt mit seiner Karte, auch Leitfrage und Zusammenfassung sind eines. Kapitel ohne Text bleiben stehen: Sie sind Ziele im
+ * Abspieler.
+ */
+export function explainerTranscript(props: Pick<ExplainerProps, 'title' | 'scenes'>, fps: number = EXPLAINER_FORMAT.fps): ExplainerTranscript {
+  const chapters: ExplainerTranscript['chapters'] = [];
+  for (const scene of props.scenes) {
+    const heading = scene.chapterCard?.title ?? (scene.frameCard && FRAME_CARD_CHAPTER[scene.frameCard.kind]);
+    if (heading !== undefined) chapters.push({startSec: scene.startFrame / fps, title: heading, paragraphs: []});
+    const sentences: {startSec: number; text: string}[] = [];
+    let open = false;
+    for (const chunk of scene.captions) {
+      for (const word of splitReadingWords(chunk.text)) {
+        if (open) sentences[sentences.length - 1].text += ` ${word}`;
+        else sentences.push({startSec: (scene.startFrame + chunk.from) / fps, text: word});
+        open = !SENTENCE_END.test(word);
+      }
+    }
+    if (sentences.length === 0) continue;
+    if (chapters.length === 0) chapters.push({startSec: 0, title: 'Beginn', paragraphs: []});
+    chapters[chapters.length - 1].paragraphs.push(sentences);
+  }
+  return {title: props.title, chapters};
 }
 
 export function captionAt(scene: Pick<PlacedScene, 'captions'>, frameInScene: number): CaptionChunk | null {

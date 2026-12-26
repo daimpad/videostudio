@@ -10,6 +10,7 @@ import {
   EXPLAINER_COMPOSITION_ID,
   EXPLAINER_FORMAT,
   explainerSrtCues,
+  explainerTranscript,
   parseSceneFile,
   parseSceneList,
   placeExplainerSounds,
@@ -73,6 +74,8 @@ export interface ExplainerResult {
   subtitles: string | null;
   /** Dieselben Untertitel als WebVTT für die Webseite, null bei einem Film ohne Untertitel. */
   webVtt: string | null;
+  /** Transkript zum Lesen (Kapitel, Absätze, Sätze mit Zeit) als JSON für die Webseite, null bei einem Film ohne Untertitel. */
+  transcript: string | null;
   durationSec: number;
   /** Szenen aus der Szenenliste, mit Rahmenkarten, ohne Kapitelkarten und Übergänge. */
   scenes: number;
@@ -583,6 +586,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
     const cues = explainerSrtCues(props, fps);
     const subtitles = cues.length > 0 ? path.join(outputDir, versionedName(prefix, version, 'srt')) : null;
     const webVtt = cues.length > 0 ? path.join(outputDir, versionedName(prefix, version, 'vtt')) : null;
+    const transcript = cues.length > 0 ? path.join(outputDir, versionedName(prefix, version, 'transkript.json')) : null;
     const allTracks = [...voiceTracks, ...tracks, ...(music ? [music.track] : [])];
     const inputProps = props as unknown as Record<string, unknown>;
 
@@ -730,13 +734,16 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
     await writeJsonAtomic(propsFile, props);
     await writeJsonAtomic(reportFile, report);
     await finalizeFile(finished, output);
-    if (subtitles && webVtt) {
+    if (subtitles && webVtt && transcript) {
       const srt = path.join(tempDir, 'untertitel.srt');
       await fs.writeFile(srt, toSrt(cues), 'utf8');
       await finalizeFile(srt, subtitles);
       const vtt = path.join(tempDir, 'untertitel.vtt');
       await fs.writeFile(vtt, toWebVtt(cues), 'utf8');
       await finalizeFile(vtt, webVtt);
+      const reading = path.join(tempDir, 'transkript.json');
+      await writeJsonAtomic(reading, explainerTranscript(props, fps));
+      await finalizeFile(reading, transcript);
     }
     return {
       output,
@@ -744,6 +751,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       report: reportFile,
       subtitles,
       webVtt,
+      transcript,
       durationSec: props.durationInFrames / fps,
       scenes: props.scenes.filter((scene) => scene.chapterCard === undefined && scene.transitionPiece === undefined).length,
       drawnScenes: props.scenes.filter((scene) => scene.film !== undefined && scene.frameCard === undefined).length,

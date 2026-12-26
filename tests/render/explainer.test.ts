@@ -133,6 +133,7 @@ describe('renderExplainer', () => {
     // Daneben dieselben Untertitel als WebVTT für die Webseite.
     expect(first.webVtt && path.basename(first.webVtt)).toBe('probe-vorschau-v001.vtt');
     expect(await fs.readFile(first.webVtt!, 'utf8')).toBe('WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nErika Beispiel liest den Pegel ab.\n');
+    expect(JSON.parse(await fs.readFile(first.transcript!, 'utf8')).chapters).toEqual([{startSec: 0, title: 'Beginn', paragraphs: [[{startSec: 0, text: 'Erika Beispiel liest den Pegel ab.'}]]}]);
     // Untertitel stehen nie im Bild (VIDEO.md des CI, Abschnitt 2), nur in der Datei.
     expect(saved.captionsInPicture).toBeUndefined();
     const report = JSON.parse(await fs.readFile(first.report, 'utf8')) as ExplainerReport;
