@@ -1,5 +1,6 @@
 import {z} from 'zod';
 import type {ExplainerProps, PlacedScene} from './explainer';
+import type {ExplainerEffect} from './explainerEffect';
 
 /**
  * Zeitplan eines Erklärfilms: was wann beginnt, ohne Bild. Aus ihm setzt ein Werkzeug der Serien die Hintergrundmusik, und an ihm
@@ -30,6 +31,8 @@ export const explainerTimelineSchema = z.strictObject({
     frames: z.number().int().min(1),
     /** Regie aus der Spalte musik der Szenenliste, unverändert. */
     music: z.string().optional(),
+    /** Höhepunkt des Spezialeffekts, Zeit im Film: Dort setzt die Musik einen Akzent. */
+    hit: z.strictObject({atSec: z.number().min(0), strength: z.number().positive().max(1)}).optional(),
     /** Gesprochene Wörter, Zeiten im Film. */
     words: z.array(z.strictObject({text: z.string(), startSec: z.number(), endSec: z.number()})),
   })),
@@ -67,6 +70,8 @@ export function buildExplainerTimeline(input: {
   targetLufs: number;
   /** Wörter einer Szenendatei, Zeiten ab Beginn der Szene. */
   wordsOf: (sceneFile: string) => readonly TimelineWord[];
+  /** Höhepunkt des Spezialeffekts einer Szenendatei, Bild ab Beginn der Szene. */
+  hitOf: (sceneFile: string) => ExplainerEffect['hit'];
   voice: readonly TimelineTrack[];
   sounds: readonly TimelineTrack[];
   hash: (text: string) => string;
@@ -76,12 +81,14 @@ export function buildExplainerTimeline(input: {
     const kind = timelineSceneKind(scene);
     const spoken = scene.sceneFile !== undefined && kind !== 'kapitelkarte' && kind !== 'uebergang';
     const start = scene.startFrame / fps;
+    const hit = kind === 'gezeichnet' ? input.hitOf(scene.sceneFile!) : undefined;
     return {
       id: scene.id,
       kind,
       startFrame: scene.startFrame,
       frames: scene.frames,
       ...(scene.music !== undefined ? {music: scene.music} : {}),
+      ...(hit ? {hit: {atSec: round(start + hit.frame / fps), strength: hit.strength}} : {}),
       words: spoken ? input.wordsOf(scene.sceneFile!).map((word) => ({text: word.text, startSec: round(start + word.startSec), endSec: round(start + word.endSec)})) : [],
     };
   });

@@ -492,6 +492,7 @@ async function planExplainer(config: StudioConfig, sources: ExplainerSources, ti
     fps,
     targetLufs: target,
     wordsOf: (name) => sources.sceneFiles.get(name)?.data.words ?? [],
+    hitOf: (name) => sources.sceneFiles.get(name)?.data.effect?.hit,
     voice: voiceTracks as TimelineTrack[],
     sounds: tracks as TimelineTrack[],
     hash: sha256Of,

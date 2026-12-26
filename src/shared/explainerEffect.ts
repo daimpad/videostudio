@@ -15,8 +15,11 @@ export const explainerEffectSchema = z
     to: z.number().int().min(1),
     /** Kennung der Szene, in deren erstes Bild der Effekt mündet, bei einem Effekt als Szenenwechsel. */
     next: z.string().min(1).max(64).optional(),
+    /** Höhepunkt, an dem etwas aufschlägt: Bild der Szene und Wucht. Der Zeitplan gibt ihn an die Hintergrundmusik weiter. */
+    hit: z.strictObject({frame: z.number().int().min(0), strength: z.number().positive().max(1)}).optional(),
   })
-  .refine((effect) => effect.to > effect.from, {message: 'Der Effekt endet nicht nach seinem Beginn.'});
+  .refine((effect) => effect.to > effect.from, {message: 'Der Effekt endet nicht nach seinem Beginn.'})
+  .refine((effect) => effect.hit === undefined || (effect.hit.frame >= effect.from && effect.hit.frame < effect.to), {message: 'Der Höhepunkt liegt nicht im Effekt.'});
 export type ExplainerEffect = z.infer<typeof explainerEffectSchema>;
 
 /** Was effectIssues von einer Szene der Liste wissen muss. */
