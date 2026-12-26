@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,6 +21,7 @@ import {
   type PlacedExplainerSound,
   type PlacedExplainerVoice,
 } from '../../shared/explainer';
+import {buildExplainerTimeline, explainerMusicSchema, type ExplainerTimeline, type TimelineTrack} from '../../shared/explainerTimeline';
 import type {ExportReport} from '../../shared/exportReport';
 import {slugify} from '../../shared/slug';
 import {toSrt, toWebVtt} from '../../shared/srt';
@@ -47,7 +49,19 @@ export interface ExplainerRequest {
   draft?: boolean;
   /** true: Untertitel zusätzlich im Bild (Prüffassung). Standard: nur in der SRT-Datei (VIDEO.md des CI, Abschnitt 2). */
   captionsInPicture?: boolean;
+  /** Hintergrundmusik für den ganzen Film. Daneben liegt <datei>.json mit der Prüfsumme des Zeitplans, für den sie gesetzt ist. */
+  music?: string;
   onProgress?: (percent: number) => void;
+}
+
+export type ExplainerTimelineRequest = Pick<ExplainerRequest, 'root' | 'config' | 'sceneList' | 'name'>;
+
+/** Hintergrundmusik im Bericht. */
+interface MusicFile {
+  file: string;
+  sizeBytes: number;
+  sha256: string;
+  gainDb: number;
 }
 
 export interface ExplainerResult {
@@ -75,6 +89,8 @@ export interface ExplainerResult {
   sounds: number;
   /** Stücke der Stimme. */
   voicePieces: number;
+  /** Ob Hintergrundmusik unter dem Film liegt. */
+  music: boolean;
   /** Ob die Lautheit eingestellt wurde: nur mit Stimme und nicht im Entwurf. */
   loudnessAdjusted: boolean;
   warnings: string[];
@@ -413,6 +429,8 @@ export interface ExplainerReport {
     fileLufs: number;
     gainDb: number;
   }[];
+  /** Hintergrundmusik mit Prüfsumme und Anpassung, null ohne Musik. */
+  music: MusicFile | null;
   /**
    * Lautheit der fertigen Datei. Eingestellt wird sie nur, wenn der Film eine Stimme hat und kein Entwurf ist: dann wie beim
    * Export einer Montage (Begrenzer vor der Lautheit, zwei Durchgänge), die Angaben dazu stehen unter `applied`.
@@ -434,6 +452,102 @@ const NOTE_NO_VOICE = 'Der Film hat noch keine Stimme. Die Lautheit wurde deshal
 const NOTE_DRAFT = 'Entwurf: Die Lautheit wurde gemessen, aber nicht eingestellt. Stimme und Klänge liegen relativ zur Ziellautheit, ein Begrenzer fängt nur Spitzen über der Vollaussteuerung ab.';
 const NOTE_ADJUSTED = 'Die Lautheit wurde auf das Ziel eingestellt, Stimme und Klänge behalten ihr Verhältnis.';
 
+const sha256Of = (text: string) => createHash('sha256').update(text).digest('hex');
+
+/** Name und Kennung des Films: --name, sonst der Dateiname der Szenenliste. */
+function explainerTitle(request: Pick<ExplainerRequest, 'name' | 'sceneList'>): {title: string; slug: string} {
+  const title = request.name ?? path.basename(request.sceneList).replace(/\.[^.]+$/, '').replace(/_szenenliste$/, '');
+  const slug = slugify(title);
+  if (!slug) throw new Error('Aus dem Namen lässt sich keine Kennung bilden. Bitte mit --name einen Namen angeben.');
+  return {title, slug};
+}
+
+/**
+ * Alles, was vor dem Rendern feststeht: Ablauf des Films, gemessene Tondateien, Tonspuren und Zeitplan. `fileUrl` macht aus einer
+ * Datei die Adresse, unter der die Komposition sie liest; für den Zeitplan allein genügt der Pfad.
+ */
+async function planExplainer(config: StudioConfig, sources: ExplainerSources, title: string, frameImages: readonly FrameImage[], clipFiles: readonly ClipFile[], fileUrl: (file: string) => string) {
+  const fps = EXPLAINER_FORMAT.fps;
+  const films = new Map<string, ExplainerFilmSource>();
+  for (const [name, file] of sources.sceneFiles) {
+    const {words, card, scene, effect} = file.data;
+    films.set(name, {src: fileUrl(file.path), frames: file.data.frames.length, scene, ...(words ? {words} : {}), ...(card ? {card} : {}), ...(effect ? {effect} : {})});
+  }
+  const images = new Map(frameImages.map((image) => [image.name, fileUrl(image.file)]));
+  const clips = new Map<string, ExplainerClipSource>(clipFiles.map((clip) => [clip.name, {src: fileUrl(clip.file), frames: clip.frames}]));
+  const props = buildExplainerProps(title, sources.scenes, DEFAULT_EXPLAINER_DESIGN, fps, films, images, clips);
+  const pieces = placeExplainerVoice(props, (name) => sources.sceneFiles.get(name)?.data.voice ?? []);
+  const placed = placeExplainerSounds(props, (name) => sources.sceneFiles.get(name)?.data.sounds ?? []);
+  const voiceMeasured = await measureVoice(config, pieces, sources);
+  const measured = await measureSounds(config, placed, sources);
+  const target = config.export.loudness.targetLufs;
+  const voiceTracks = explainerVoiceTracks(pieces, (piece) => voiceMeasured.get(audioPath(piece, sources))!, target, fps);
+  const factsOf = (sound: PlacedExplainerSound) => measured.get(audioPath(sound, sources))!;
+  const tracks = explainerSoundTracks(placed, factsOf, target, props.durationInFrames, fps);
+  const timeline = buildExplainerTimeline({
+    props,
+    fps,
+    targetLufs: target,
+    wordsOf: (name) => sources.sceneFiles.get(name)?.data.words ?? [],
+    voice: voiceTracks as TimelineTrack[],
+    sounds: tracks as TimelineTrack[],
+    hash: sha256Of,
+  });
+  return {props, pieces, placed, voiceMeasured, target, voiceTracks, factsOf, tracks, timeline};
+}
+
+/**
+ * Schreibt den Zeitplan eines Erklärfilms nach analysis/<name>/<name>-zeitplan-vNNN.json, ohne zu rendern: Szenen, gesprochene
+ * Wörter, Stimme und Klänge mit ihren Zeiten im Film. Für ihn setzt ein Werkzeug der Serien die Hintergrundmusik.
+ */
+export async function writeExplainerTimeline(request: ExplainerTimelineRequest): Promise<{file: string; timeline: ExplainerTimeline}> {
+  const {root, config} = request;
+  const {title, slug} = explainerTitle(request);
+  const sources = await readExplainerSources(request.sceneList);
+  const {timeline} = await planExplainer(config, sources, title, await readFrameImages(sources), await readClips(config, sources), (file) => file);
+  const analysisDir = path.join(root, 'analysis', slug);
+  const prefix = `${slug}-zeitplan`;
+  await fs.mkdir(analysisDir, {recursive: true});
+  const file = path.join(analysisDir, versionedName(prefix, await nextVersionIn([analysisDir], prefix), 'json'));
+  await writeJsonAtomic(file, timeline);
+  return {file, timeline};
+}
+
+/** Zulässige Abweichung der Länge der Musik vom Film. */
+const MUSIC_LENGTH_TOLERANCE_SEC = 0.05;
+
+/** Prüft die Hintergrundmusik, bevor gerendert wird: Sie muss für genau diesen Zeitplan gesetzt sein. Gelesen wird sie, wo sie liegt. */
+export async function readMusic(config: StudioConfig, music: string, timeline: ExplainerTimeline): Promise<{track: SoundMixTrack; file: MusicFile}> {
+  const file = path.resolve(music);
+  const again = 'Bitte den Zeitplan neu schreiben (studio erklaer <szenenliste.tsv> --zeitplan) und die Musik dafür neu setzen.';
+  const stat = await fs.stat(file).catch(() => null);
+  if (!stat?.isFile()) throw new Error(`Die Hintergrundmusik gibt es nicht unter ${file}.`);
+  const raw = await fs.readFile(`${file}.json`, 'utf8').catch(() => null);
+  if (raw === null) throw new Error(`Neben der Hintergrundmusik fehlt die Begleitdatei ${path.basename(file)}.json. ${again}`);
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    throw new Error(`Die Begleitdatei ${path.basename(file)}.json ist kein gültiges JSON. ${again}`);
+  }
+  const parsed = explainerMusicSchema.safeParse(data);
+  if (!parsed.success) throw new Error(`Die Begleitdatei ${path.basename(file)}.json nennt nicht, für welchen Zeitplan die Musik gesetzt ist. ${again}`);
+  if (parsed.data.fingerprint !== timeline.fingerprint) {
+    throw new Error(`Die Hintergrundmusik gehört zu einem anderen Stand des Films: Zeiten oder Regie haben sich seitdem geändert. ${again}`);
+  }
+  const {info} = await probeFile(file, config.tools.ffprobe);
+  if (!info.audio) throw new Error(`Die Hintergrundmusik hat keine Tonspur (${file}).`);
+  const filmSec = timeline.frames / timeline.fps;
+  if (Math.abs(info.durationSec - filmSec) > MUSIC_LENGTH_TOLERANCE_SEC) {
+    throw new Error(`Die Hintergrundmusik ist ${info.durationSec.toFixed(2)} s lang, der Film ${filmSec.toFixed(2)} s. ${again}`);
+  }
+  const gainDb = round(timeline.targetLufs - parsed.data.voiceLufs, 2);
+  return {
+    track: {file, channels: info.audio.channels, startSec: 0, fromSec: 0, durationSec: round(Math.min(info.durationSec, filmSec), 6), gainDb, fadeInSec: 0, fadeOutSec: 0},
+    file: {file, gainDb, ...(await fingerprintFile(file))},
+  };
+}
+
 /**
  * Rendert die Vorschau eines Erklärfilms nach output/<name>/<name>-vorschau-vNNN.mp4: Tafeln, gezeichnete Szenen,
  * Kapitel- und Rahmenkarten, Stimme und Klänge. Stimme und Klänge mischt FFmpeg, gelesen direkt aus den Dateien, die die Szenendateien nennen,
@@ -443,9 +557,7 @@ const NOTE_ADJUSTED = 'Die Lautheit wurde auf das Ziel eingestellt, Stimme und K
 export async function renderExplainer(request: ExplainerRequest): Promise<ExplainerResult> {
   const {root, config} = request;
   const draft = request.draft ?? false;
-  const title = request.name ?? path.basename(request.sceneList).replace(/\.[^.]+$/, '').replace(/_szenenliste$/, '');
-  const slug = slugify(title);
-  if (!slug) throw new Error('Aus dem Namen lässt sich keine Kennung bilden. Bitte mit --name einen Namen angeben.');
+  const {title, slug} = explainerTitle(request);
   const sources = await readExplainerSources(request.sceneList);
   const fps = EXPLAINER_FORMAT.fps;
 
@@ -463,32 +575,15 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
   try {
     const frameImages = await readFrameImages(sources);
     const clipFiles = await readClips(config, sources);
-    const films = new Map<string, ExplainerFilmSource>();
-    const images = new Map<string, string>();
-    const clips = new Map<string, ExplainerClipSource>();
-    if (sources.sceneFiles.size > 0 || frameImages.length > 0 || clipFiles.length > 0) {
-      media = await startMediaServer(root);
-      for (const [name, file] of sources.sceneFiles) {
-        const {words, card, scene, effect} = file.data;
-        films.set(name, {src: media.fileUrl(file.path), frames: file.data.frames.length, scene, ...(words ? {words} : {}), ...(card ? {card} : {}), ...(effect ? {effect} : {})});
-      }
-      for (const image of frameImages) images.set(image.name, media.fileUrl(image.file));
-      for (const clip of clipFiles) clips.set(clip.name, {src: media.fileUrl(clip.file), frames: clip.frames});
-    }
-    const built = buildExplainerProps(title, sources.scenes, DEFAULT_EXPLAINER_DESIGN, fps, films, images, clips);
-    const props = captionsInPicture ? {...built, captionsInPicture: true} : built;
+    if (sources.sceneFiles.size > 0 || frameImages.length > 0 || clipFiles.length > 0) media = await startMediaServer(root);
+    const plan = await planExplainer(config, sources, title, frameImages, clipFiles, (file) => media!.fileUrl(file));
+    const {pieces, placed, voiceMeasured, target, voiceTracks, factsOf, tracks} = plan;
+    const music = request.music === undefined ? null : await readMusic(config, request.music, plan.timeline);
+    const props = captionsInPicture ? {...plan.props, captionsInPicture: true} : plan.props;
     const cues = explainerSrtCues(props, fps);
     const subtitles = cues.length > 0 ? path.join(outputDir, versionedName(prefix, version, 'srt')) : null;
     const webVtt = cues.length > 0 ? path.join(outputDir, versionedName(prefix, version, 'vtt')) : null;
-    const pieces = placeExplainerVoice(props, (name) => sources.sceneFiles.get(name)?.data.voice ?? []);
-    const placed = placeExplainerSounds(props, (name) => sources.sceneFiles.get(name)?.data.sounds ?? []);
-    const voiceMeasured = await measureVoice(config, pieces, sources);
-    const measured = await measureSounds(config, placed, sources);
-    const target = config.export.loudness.targetLufs;
-    const voiceTracks = explainerVoiceTracks(pieces, (piece) => voiceMeasured.get(audioPath(piece, sources))!, target, fps);
-    const factsOf = (sound: PlacedExplainerSound) => measured.get(audioPath(sound, sources))!;
-    const tracks = explainerSoundTracks(placed, factsOf, target, props.durationInFrames, fps);
-    const allTracks = [...voiceTracks, ...tracks];
+    const allTracks = [...voiceTracks, ...tracks, ...(music ? [music.track] : [])];
     const inputProps = props as unknown as Record<string, unknown>;
 
     const serveUrl = await bundleComposition(root, path.join(tempDir, 'bundle'));
@@ -625,6 +720,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
           gainDb: tracks[index].gainDb,
         };
       }),
+      music: music?.file ?? null,
       captions: {inPicture: captionsInPicture, srt: subtitles, vtt: webVtt, cues: cues.length},
       loudness,
       warnings,
@@ -657,6 +753,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       transitions: props.scenes.filter((scene) => scene.transitionPiece !== undefined).length,
       sounds: placed.length,
       voicePieces: pieces.length,
+      music: music !== null,
       loudnessAdjusted: loudness?.adjusted ?? false,
       warnings,
     };

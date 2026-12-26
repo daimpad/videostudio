@@ -11,7 +11,7 @@ import {probeFile} from '../../src/services/ffmpeg/probe';
 import {buildMeasureArgs, parseLoudnormReport} from '../../src/services/render/loudness';
 import {fingerprintFile} from '../../src/services/files';
 import {startMediaServer} from '../../src/services/media/server';
-import {renderExplainer, type ExplainerReport} from '../../src/services/render/renderExplainer';
+import {renderExplainer, writeExplainerTimeline, type ExplainerReport} from '../../src/services/render/renderExplainer';
 import {buildExplainerProps, CHAPTER_CARD_FRAMES, CHAPTER_SOUND_LEVEL_DB, CHAPTER_TITLE_FRAME, DEFAULT_EXPLAINER_DESIGN, EXPLAINER_COMPOSITION_ID, type ExplainerProps, type ExplainerScene} from '../../src/shared/explainer';
 import {transitionState} from '../../src/shared/explainerTransition';
 import {average, extractFrame, isDark, isWhite, readMonoSamples, readRegion, toneLevel} from './helpers';
@@ -1335,6 +1335,26 @@ describe('renderExplainer mit gezeichneter Szene und Klang', () => {
     await run('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=1000:duration=0.6:sample_rate=48000', '-ac', '2', path.join(library, 'ton 1000.wav')]);
     list = path.join(temp, 'serie', 'probe_szenenliste.tsv');
     await fs.mkdir(path.join(temp, 'serie', 'szenen'), {recursive: true});
+  });
+
+  it('mischt eine Hintergrundmusik über den ganzen Film und nennt sie im Bericht', async () => {
+    const dir = path.join(temp, 'musik');
+    await fs.mkdir(dir, {recursive: true});
+    const sceneList = path.join(dir, 'pegel_szenenliste.tsv');
+    await fs.writeFile(sceneList, 'szene\tabschnitt\tdauer_geplant_s\tbild\tanimation\tinhalt\n1\tUfer\t2\t\t\t\n', 'utf8');
+    const config = await loadStudioConfig(root);
+    const {timeline} = await writeExplainerTimeline({root, config, sceneList});
+    // Ein Ton nur in der zweiten Sekunde: So ist zu sehen, dass die Musik an ihrer Stelle liegt.
+    const music = path.join(dir, 'musik.wav');
+    await run('ffmpeg', ['-y', '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1:sample_rate=48000', '-af', 'adelay=1000:all=1', '-ac', '2', music]);
+    await fs.writeFile(`${music}.json`, JSON.stringify({fingerprint: timeline.fingerprint, voiceLufs: timeline.targetLufs}), 'utf8');
+    const result = await renderExplainer({root, config, sceneList, draft: true, music});
+    expect(result.music).toBe(true);
+    const samples = await readMonoSamples(result.output);
+    expect(toneLevel(samples, 0.2, 0.8, 440)).toBeLessThan(0.001);
+    expect(toneLevel(samples, 1.2, 1.8, 440)).toBeGreaterThan(1000);
+    const report = JSON.parse(await fs.readFile(result.report, 'utf8')) as ExplainerReport;
+    expect(report.music).toEqual({file: music, gainDb: 0, ...(await fingerprintFile(music))});
   });
 
   it('legt den Klang auf sein Bild, liest ihn aus der Bibliothek und nennt ihn mit Prüfsumme im Bericht', async () => {
