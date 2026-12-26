@@ -6,7 +6,7 @@ const scene = (id: string, more: Partial<ExplainerScene> = {}): ExplainerScene =
 const words = [{text: 'Steigt', startSec: 0.6, endSec: 0.9}, {text: 'er?', startSec: 0.9, endSec: 1.2}];
 const track = (startSec: number, file = '/ton/a.mp3', gainDb = 0) => ({file, startSec, fromSec: 0, durationSec: 1, gainDb, channels: 1, fadeInSec: 0.01, fadeOutSec: 0.01});
 
-const timeline = (music?: string, voice = [track(4.9)], sounds = [track(6.2)]) => {
+const timeline = (music?: string, voice = [track(4.9)], sounds = [track(6.2)], hit?: {frame: number; strength: number}) => {
   const props = buildExplainerProps(
     'Pegel',
     [
@@ -18,7 +18,7 @@ const timeline = (music?: string, voice = [track(4.9)], sounds = [track(6.2)]) =
     30,
     new Map([['ufer.szene.json', {src: 'ufer', frames: 90, words}]]),
   );
-  return buildExplainerTimeline({props, fps: 30, targetLufs: -16, wordsOf: () => words, voice, sounds, hash: (text) => text});
+  return buildExplainerTimeline({props, fps: 30, targetLufs: -16, wordsOf: () => words, hitOf: () => hit, voice, sounds, hash: (text) => text});
 };
 
 describe('Zeitplan des Erklärfilms', () => {
@@ -42,6 +42,13 @@ describe('Zeitplan des Erklärfilms', () => {
     expect(timeline(undefined, [track(5)]).fingerprint).not.toBe(fingerprint);
     expect(timeline(undefined, undefined, [track(6.3)]).fingerprint).not.toBe(fingerprint);
     expect(timeline('still').fingerprint).not.toBe(fingerprint);
+  });
+
+  it('nennt den Höhepunkt eines Spezialeffekts mit seiner Zeit im Film', () => {
+    const plan = timeline(undefined, undefined, undefined, {frame: 45, strength: 0.8});
+    expect(plan.scenes.map((item) => item.hit)).toEqual([undefined, undefined, {atSec: 7.9, strength: 0.8}, undefined]);
+    expect(explainerTimelineSchema.parse(plan)).toEqual(plan);
+    expect(plan.fingerprint).not.toBe(timeline().fingerprint);
   });
 
   it('nimmt die Regie der Musik aus der Spalte musik', () => {

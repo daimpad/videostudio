@@ -23,6 +23,12 @@ describe('Szenendatei mit Spezialeffekt', () => {
     expect(() => parseSceneFile(sceneFile(120, {name: 'beben', from: 30, to: 30}), 'a.szene.json')).toThrow(/a\.szene\.json.*endet nicht nach seinem Beginn/);
     expect(() => parseSceneFile(sceneFile(60, {name: 'beben', from: 30, to: 61}), 'b.szene.json')).toThrow(/Der Spezialeffekt beben reicht bis Bild 61, die Szene hat aber nur 60 Bilder/);
   });
+
+  it('nimmt den Höhepunkt mit seiner Wucht und weist einen außerhalb des Effekts ab', () => {
+    const effect = {name: 'beben', from: 30, to: 90, hit: {frame: 64, strength: 0.8}};
+    expect(parseSceneFile(sceneFile(120, effect), 'a.szene.json').effect).toEqual(effect);
+    expect(() => parseSceneFile(sceneFile(120, {...effect, hit: {frame: 90, strength: 0.8}}), 'a.szene.json')).toThrow(/Der Höhepunkt liegt nicht im Effekt/);
+  });
 });
 
 describe('effectIssues', () => {
