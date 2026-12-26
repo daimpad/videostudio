@@ -50,7 +50,7 @@ Schnitte bei render, still und preview:
   --uncut                                Ohne Schnitte, auch wenn ein Plan freigegeben ist
 
 Erklärfilm im Querformat (1920 x 1080), Vorschau aus Szenenplan und Sprechertext:
-  studio erklaer <szenenliste.tsv> [--name "Name"] [--draft] [--mit-untertitel] [--musik <datei>]
+  studio erklaer <szenenliste.tsv> [--name "Name"] [--draft] [--mit-untertitel] [--musik <datei>] [--profil <profil.json>]
                                          Eine Tafel je Szene, Dauer aus dem Szenenplan. Der Sprechertext kommt als
                                          SRT-Datei neben den Film, nie ins Bild; --mit-untertitel zeichnet ihn nur
                                          für eine Prüffassung zusätzlich ins Bild.
@@ -60,7 +60,10 @@ Erklärfilm im Querformat (1920 x 1080), Vorschau aus Szenenplan und Sprechertex
                                          output/<name>/, Angaben und Bericht dazu unter analysis/<name>/.
                                          --musik mischt eine Hintergrundmusik dazu, die für den Zeitplan dieses Films
                                          gesetzt ist (Begleitdatei <datei>.json daneben).
-  studio erklaer <szenenliste.tsv> --zeitplan [--name "Name"]
+                                         --profil gibt dem Film ein anderes Erscheinungsbild: Farben, Schriften, Karten
+                                         und Claim aus einem CI-Profil. Seine Szenendateien sind mit demselben Profil
+                                         gezeichnet, sonst bricht der Befehl ab.
+  studio erklaer <szenenliste.tsv> --zeitplan [--name "Name"] [--profil <profil.json>]
                                          Schreibt nur den Zeitplan des Films nach analysis/<name>/, ohne zu rendern:
                                          Szenen, Wörter, Stimme und Klänge mit ihren Zeiten, für die Hintergrundmusik.
   studio wortzeiten <aufnahme> [--name "Name"]
@@ -418,15 +421,21 @@ async function commandList(): Promise<number> {
 }
 
 async function commandExplainer(args: string[]): Promise<number> {
-  const sceneList = args.find((arg, index) => !arg.startsWith('--') && args[index - 1] !== '--name' && args[index - 1] !== '--musik');
+  const sceneList = args.find((arg, index) => !arg.startsWith('--') && !['--name', '--musik', '--profil'].includes(args[index - 1]));
   if (!sceneList) {
-    console.error('Bitte die Szenenliste angeben: studio erklaer <szenenliste.tsv> [--name "Name"] [--draft] [--mit-untertitel] [--musik <datei>] [--zeitplan]');
+    console.error('Bitte die Szenenliste angeben: studio erklaer <szenenliste.tsv> [--name "Name"] [--draft] [--mit-untertitel] [--musik <datei>] [--profil <profil.json>] [--zeitplan]');
     return 2;
   }
   const nameIndex = args.indexOf('--name');
   const name = nameIndex >= 0 ? args[nameIndex + 1] : undefined;
+  const profileIndex = args.indexOf('--profil');
+  const profile = profileIndex >= 0 ? args[profileIndex + 1] : undefined;
+  if (profileIndex >= 0 && (profile === undefined || profile.startsWith('--'))) {
+    console.error('Bitte nach --profil die Datei des CI-Profils angeben.');
+    return 2;
+  }
   if (args.includes('--zeitplan')) {
-    const {file, timeline} = await writeExplainerTimeline({root, config: await loadStudioConfig(root), sceneList, name});
+    const {file, timeline} = await writeExplainerTimeline({root, config: await loadStudioConfig(root), sceneList, name, profile});
     console.log(`Zeitplan: ${file}`);
     console.log(`${timeline.scenes.length} Abschnitte, ${(timeline.frames / timeline.fps).toFixed(1).replace('.', ',')} s. Es wurde nichts gerendert.`);
     return 0;
@@ -445,6 +454,7 @@ async function commandExplainer(args: string[]): Promise<number> {
     name,
     draft: args.includes('--draft'),
     music,
+    profile,
     // Untertitel stehen nie im Bild, nur in der SRT-Datei. --ohne-untertitel ist deshalb die Vorgabe und bleibt erlaubt.
     captionsInPicture: args.includes('--mit-untertitel'),
     onProgress: (percent) => {

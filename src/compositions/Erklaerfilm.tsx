@@ -7,7 +7,6 @@ import {
   captionAt,
   captionLines,
   CHAPTER_TITLE_FRAME,
-  FRAME_CARD_CLAIM,
   frameCardMovements,
   frameCardMoveStart,
   overlayMarkerStart,
@@ -28,13 +27,14 @@ import {prefixSvgIds, TRANSITION, transitionState, type TransitionState} from '.
 
 const requested = new Set<string>();
 
-/** Lädt die Schriftdateien der Vorschau aus assets/fonts, jede nur einmal. */
+/** Lädt die Schriftdateien der Vorschau aus assets/fonts oder, bei einem CI-Profil, von ihrer Adresse, jede nur einmal. */
 function loadExplainerFonts(files: ExplainerDesign['fontFiles']): void {
   for (const font of files) {
-    const key = [font.family, font.file, font.weight, font.unicodeRange ?? ''].join('|');
+    const url = font.url ?? staticFile(`fonts/${font.file}`);
+    const key = [font.family, url, font.weight, font.unicodeRange ?? ''].join('|');
     if (requested.has(key)) continue;
     requested.add(key);
-    loadFont({family: font.family, url: staticFile(`fonts/${font.file}`), weight: font.weight, unicodeRange: font.unicodeRange}).catch(() => {
+    loadFont({family: font.family, url, weight: font.weight, unicodeRange: font.unicodeRange}).catch(() => {
       // loadFont bricht das Rendern selbst mit einer verständlichen Meldung ab.
     });
   }
@@ -48,13 +48,12 @@ function clock(seconds: number): string {
 
 // Maße für 1920 x 1080 nach der Gestaltung der Erklärfilme: Sicherheitsrand 96 px oben,
 // Freizone für Untertitel im unteren Fünftel (216 px), harter Schatten 12 px. Größen, Abstände und
-// Schatten sind gegenüber der Webseite verdoppelt, Striche nicht: Kanten 3 px, Linien 2 px.
+// Schatten (design.card) sind gegenüber der Webseite verdoppelt, Striche nicht: Kanten 3 px, Linien 2 px.
 const MARGIN_X = 120;
 const TOP = 96;
 const FREIZONE_TOP = 1080 - 216;
 const EDGE = 3;
 const RULE = 2;
-const SHADOW = 12;
 const PROGRESS_Y = 820;
 /** Eine Bewegung 0,5 s mit der Hauskurve, ohne Überblendung. */
 const ENTER_FRAMES = 15;
@@ -66,7 +65,7 @@ const Label: React.FC<{design: ExplainerDesign; children: React.ReactNode; color
       fontFamily: design.fonts.label,
       fontWeight: 700,
       fontSize: 28,
-      letterSpacing: '0.12em',
+      letterSpacing: `${design.labelSpacingEm}em`,
       textTransform: 'uppercase',
       color: color ?? design.colors.muted,
     }}
@@ -117,7 +116,7 @@ const Caption: React.FC<{scene: PlacedScene; design: ExplainerDesign}> = ({scene
 const SceneCard: React.FC<{scene: PlacedScene; design: ExplainerDesign}> = ({scene, design}) => {
   const frame = useCurrentFrame();
   const enter = interpolate(frame, [0, ENTER_FRAMES], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: HOUSE_EASING});
-  const {colors, fonts} = design;
+  const {colors, fonts, card: surface} = design;
   return (
     <AbsoluteFill>
       <div style={{position: 'absolute', left: MARGIN_X, top: TOP, display: 'flex', alignItems: 'center', gap: 16}}>
@@ -135,7 +134,8 @@ const SceneCard: React.FC<{scene: PlacedScene; design: ExplainerDesign}> = ({sce
           height: 620,
           background: colors.sheet,
           border: `${EDGE}px solid ${colors.ink}`,
-          boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`,
+          boxShadow: `${surface.shadow}px ${surface.shadow}px 0 ${colors.ink}`,
+          borderRadius: surface.radius,
           padding: '56px 64px',
           boxSizing: 'border-box',
           display: 'flex',
@@ -253,10 +253,10 @@ const FrameCard: React.FC<{scene: PlacedScene; card: NonNullable<PlacedScene['fr
   const frame = useCurrentFrame();
   const startOf = (index: number) => scene.cardFrames?.[index] ?? frameCardMoveStart(index);
   const move = (index: number) => interpolate(frame, [startOf(index), startOf(index) + ENTER_FRAMES], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: HOUSE_EASING});
-  const {colors, fonts} = design;
+  const {colors, fonts, card: surface} = design;
   const middle = (TOP + FREIZONE_TOP) / 2;
   const centered: React.CSSProperties = {position: 'absolute', left: MARGIN_X, right: MARGIN_X, top: middle, transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column'};
-  const label: React.CSSProperties = {fontFamily: fonts.label, fontWeight: 700, fontSize: 28, lineHeight: 1.5, letterSpacing: '0.12em', textTransform: 'uppercase', color: colors.ink};
+  const label: React.CSSProperties = {fontFamily: fonts.label, fontWeight: 700, fontSize: 28, lineHeight: 1.5, letterSpacing: `${design.labelSpacingEm}em`, textTransform: 'uppercase', color: colors.ink};
   const marker = (index: number) => <MarkedLine key={index} line={card.lines[index]} marker={move(frameCardMovements(card) - 1)} color={colors.marker} />;
 
   if (card.kind === 'titel') {
@@ -304,8 +304,9 @@ const FrameCard: React.FC<{scene: PlacedScene; card: NonNullable<PlacedScene['fr
           gap: 40,
           background: colors.sheet,
           border: `${EDGE}px solid ${colors.ink}`,
-          boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`,
-          clipPath: openClip(move(0), SHADOW),
+          boxShadow: `${surface.shadow}px ${surface.shadow}px 0 ${colors.ink}`,
+          borderRadius: surface.radius,
+          clipPath: openClip(move(0), surface.shadow),
         }}
       >
         {card.lines.map((_, index) => (
@@ -351,13 +352,15 @@ const FrameCard: React.FC<{scene: PlacedScene; card: NonNullable<PlacedScene['fr
   return (
     <div style={{...centered, alignItems: 'center', gap: 36}}>
       {scene.frameImageSrc ? <Img src={scene.frameImageSrc} style={{width: WORDMARK_WIDTH, display: 'block', clipPath: openClip(move(0))}} /> : null}
-      <RisingLine progress={move(1)}>
-        <div style={{fontFamily: fonts.display, fontWeight: 700, fontSize: 64, lineHeight: 1.2, color: colors.ink}}>{FRAME_CARD_CLAIM}</div>
-      </RisingLine>
+      {design.claim ? (
+        <RisingLine progress={move(1)}>
+          <div style={{fontFamily: fonts.display, fontWeight: 700, fontSize: 64, lineHeight: 1.2, color: colors.ink}}>{design.claim}</div>
+        </RisingLine>
+      ) : null}
       {card.lines.length > 0 ? (
         <div style={{display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, marginTop: 12}}>
           {card.lines.map((line, index) => (
-            <RisingLine key={index} progress={move(2 + index)}>
+            <RisingLine key={index} progress={move((design.claim ? 2 : 1) + index)}>
               <div style={label}>{line}</div>
             </RisingLine>
           ))}
@@ -436,7 +439,7 @@ const NumberSquare: React.FC<{number: number; size: number; progress: number; de
 const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: ExplainerDesign}> = ({overlay, frame, design}) => {
   if (frame < overlay.frame) return null;
   const move = (from: number) => interpolate(frame, [from, from + ENTER_FRAMES], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: HOUSE_EASING});
-  const {colors, fonts} = design;
+  const {colors, fonts, card: surface} = design;
   // Sie geht, wie sie kam: Die Bewegung läuft auf der Hauskurve zurück.
   const leave = overlay.leaveFrame === undefined ? 0 : move(overlay.leaveFrame);
   if (leave >= 1) return null;
@@ -445,7 +448,7 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
   const marker = markerStart === null ? 0 : move(markerStart);
   const line = (text: string) => <MarkedLine line={text} marker={marker} color={colors.marker} />;
   const place: React.CSSProperties = {position: 'absolute', left: overlay.x, top: overlay.y, transform: OVERLAY_ANCHOR[overlay.anchor]};
-  const label: React.CSSProperties = {fontFamily: fonts.label, fontWeight: 700, fontSize: 28, lineHeight: 1.5, letterSpacing: '0.12em', textTransform: 'uppercase', color: colors.ink, whiteSpace: 'nowrap'};
+  const label: React.CSSProperties = {fontFamily: fonts.label, fontWeight: 700, fontSize: 28, lineHeight: 1.5, letterSpacing: `${design.labelSpacingEm}em`, textTransform: 'uppercase', color: colors.ink, whiteSpace: 'nowrap'};
   switch (overlay.kind) {
     case 'linie': {
       const [toX, toY] = overlay.to ?? [overlay.x, overlay.y];
@@ -457,12 +460,13 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
     }
     case 'karte':
       return (
-        <div style={{...place, clipPath: openClip(enter, SHADOW)}}>
+        <div style={{...place, clipPath: openClip(enter, surface.shadow)}}>
           <div
             style={{
               background: colors.sheet,
               border: `${EDGE}px solid ${colors.ink}`,
-              boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`,
+              boxShadow: `${surface.shadow}px ${surface.shadow}px 0 ${colors.ink}`,
+              borderRadius: surface.radius,
               padding: '28px 36px 32px',
               maxWidth: OVERLAY_CARD_MAX_WIDTH,
               display: 'flex',
@@ -506,7 +510,7 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
       const size = overlay.size ?? SIGN_SIZES[1];
       return (
         <div style={{...place, width: size, height: size, clipPath: openClip(enter)}}>
-          <div style={{width: size, height: size, lineHeight: 0}} dangerouslySetInnerHTML={{__html: overlay.svg ?? ''}} />
+          <div style={{width: size, height: size, lineHeight: 0, fill: colors.ink}} dangerouslySetInnerHTML={{__html: (overlay.svg ?? '').replace(/"#000000"/g, `"${colors.ink}"`)}} />
         </div>
       );
     }
@@ -579,7 +583,7 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
                 whiteSpace: 'nowrap',
                 color: item.color === 'weiss' ? colors.sheet : colors.ink,
                 ...(item.font === 'bezeichnung'
-                  ? {fontFamily: fonts.label, fontWeight: 700, fontSize: item.size, lineHeight: 1, letterSpacing: '0.12em', textTransform: 'uppercase' as const}
+                  ? {fontFamily: fonts.label, fontWeight: 700, fontSize: item.size, lineHeight: 1, letterSpacing: `${design.labelSpacingEm}em`, textTransform: 'uppercase' as const}
                   : item.font === 'titel'
                     ? {fontFamily: fonts.display, fontWeight: 700, fontSize: item.size, lineHeight: 1}
                     : {fontFamily: fonts.text, fontSize: item.size, lineHeight: 1.4}),
@@ -618,11 +622,11 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
             // Ein Blatt ohne Fläche (Begriffs- und Zahlkarte) öffnet sich nicht: Jede Gruppe kommt in ihrer eigenen Bewegung.
             // Beim Gehen schließt es sich wie jedes Blatt.
             const open = sheet.plain ? 1 - leave : s === 0 ? enter : move(sheet.frame) * (1 - leave);
-            const clip = `inset(${sheet.y}px ${width - sheet.x - sheet.width - SHADOW}px ${height - sheet.y - open * (sheet.height + SHADOW)}px ${sheet.x}px)`;
+            const clip = `inset(${sheet.y}px ${width - sheet.x - sheet.width - surface.shadow}px ${height - sheet.y - open * (sheet.height + surface.shadow)}px ${sheet.x}px)`;
             return (
               <div key={s} style={{...whole, clipPath: clip}}>
                 {sheet.plain ? null : (
-                  <div style={{position: 'absolute', boxSizing: 'border-box', left: sheet.x, top: sheet.y, width: sheet.width, height: sheet.height, background: colors.sheet, border: `${EDGE}px solid ${colors.ink}`, boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`}} />
+                  <div style={{position: 'absolute', boxSizing: 'border-box', left: sheet.x, top: sheet.y, width: sheet.width, height: sheet.height, background: colors.sheet, border: `${EDGE}px solid ${colors.ink}`, boxShadow: `${surface.shadow}px ${surface.shadow}px 0 ${colors.ink}`, borderRadius: surface.radius}} />
                 )}
                 {shapes.groups.map((group, g) => (group.sheet === s ? drawGroup(group, g, group.frame ?? sheet.frame) : null))}
               </div>
@@ -647,8 +651,8 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
       );
       const isGap = (row: number, column: number) => table.gaps.some(([r, c]) => r === row && c === column);
       return (
-        <div style={{...place, clipPath: openClip(enter, SHADOW)}}>
-          <div style={{background: colors.sheet, border: `${EDGE}px solid ${colors.ink}`, boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`, width: 'max-content'}}>
+        <div style={{...place, clipPath: openClip(enter, surface.shadow)}}>
+          <div style={{background: colors.sheet, border: `${EDGE}px solid ${colors.ink}`, boxShadow: `${surface.shadow}px ${surface.shadow}px 0 ${colors.ink}`, borderRadius: surface.radius, width: 'max-content'}}>
             <div style={{display: 'flex', borderBottom: `${EDGE}px solid ${colors.ink}`}}>
               {table.head.map((text, column) => (
                 <div key={column}>{cell(table.headFrames[column], TABLE.head, table.widths[column], false, <div style={label}>{line(text)}</div>)}</div>
@@ -689,12 +693,13 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
     case 'balken': {
       const bars = overlay.bars ?? [];
       return (
-        <div style={{...place, clipPath: openClip(enter, SHADOW)}}>
+        <div style={{...place, clipPath: openClip(enter, surface.shadow)}}>
           <div
             style={{
               background: colors.sheet,
               border: `${EDGE}px solid ${colors.ink}`,
-              boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`,
+              boxShadow: `${surface.shadow}px ${surface.shadow}px 0 ${colors.ink}`,
+              borderRadius: surface.radius,
               padding: `${BARS.padTop}px ${BARS.padSide}px ${BARS.padBottom}px`,
               display: 'flex',
               flexDirection: 'column',
@@ -752,8 +757,8 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
       });
       const markedText = (text: string, index: number) => (overlay.markedSection === index ? `*${text}*` : text);
       return (
-        <div style={{...place, clipPath: openClip(enter, SHADOW)}}>
-          <div style={{position: 'relative', width: stack.width, height: stack.height, boxSizing: 'border-box', background: colors.sheet, border: `${EDGE}px solid ${colors.ink}`, boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`}}>
+        <div style={{...place, clipPath: openClip(enter, surface.shadow)}}>
+          <div style={{position: 'relative', width: stack.width, height: stack.height, boxSizing: 'border-box', background: colors.sheet, border: `${EDGE}px solid ${colors.ink}`, boxShadow: `${surface.shadow}px ${surface.shadow}px 0 ${colors.ink}`, borderRadius: surface.radius}}>
             <div style={{position: 'absolute', left: -EDGE, top: -EDGE, width: stack.width, height: stack.height}}>
               <svg width={stack.width} height={stack.height} style={{position: 'absolute', left: 0, top: 0}}>
                 {sections.map(({section, index, width, left}) =>
@@ -802,8 +807,8 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
       const marked = overlay.markedPoint;
       const markedAt = marked ? chart.lines[marked.line]?.points[marked.point] : undefined;
       return (
-        <div style={{...place, clipPath: openClip(enter, SHADOW)}}>
-          <div style={{position: 'relative', width: chart.width, height: chart.height, boxSizing: 'border-box', background: colors.sheet, border: `${EDGE}px solid ${colors.ink}`, boxShadow: `${SHADOW}px ${SHADOW}px 0 ${colors.ink}`}}>
+        <div style={{...place, clipPath: openClip(enter, surface.shadow)}}>
+          <div style={{position: 'relative', width: chart.width, height: chart.height, boxSizing: 'border-box', background: colors.sheet, border: `${EDGE}px solid ${colors.ink}`, boxShadow: `${surface.shadow}px ${surface.shadow}px 0 ${colors.ink}`, borderRadius: surface.radius}}>
             <div style={{position: 'absolute', left: -EDGE, top: -EDGE, width: chart.width, height: chart.height}}>
               <svg width={chart.width} height={chart.height} style={{position: 'absolute', left: 0, top: 0}}>
                 {/* Achsen links und unten stehen mit dem Blatt, dazu die Teilstriche der Zeitpunkte, die zählen. */}
@@ -991,7 +996,6 @@ const TransitionPiece: React.FC<{piece: NonNullable<PlacedScene['transitionPiece
   const svg = {A: sceneSvg(films[0].frames, 'A'), B: sceneSvg(films[1].frames, 'B')};
   const state: TransitionState = transitionState(piece, frame, HOUSE_EASING);
   const ink = design.colors.ink;
-  const black = '#000000';
   const layer: React.CSSProperties = {position: 'absolute', left: 0, top: 0};
   // Stand der Einblendungen im letzten Bild der Szene davor; was schon gegangen ist, zeichnet Overlay nicht mehr.
   const lastFrame = films[0].frames.length - 1;
@@ -1024,7 +1028,7 @@ const TransitionPiece: React.FC<{piece: NonNullable<PlacedScene['transitionPiece
                 </g>
               ))}
               {state.black.map(([x, y, w, h]) => (
-                <rect key={`${x}-${y}`} x={x} y={y} width={w} height={h} fill={black} />
+                <rect key={`${x}-${y}`} x={x} y={y} width={w} height={h} fill={ink} />
               ))}
             </svg>
           </g>
@@ -1078,14 +1082,14 @@ const TransitionPiece: React.FC<{piece: NonNullable<PlacedScene['transitionPiece
             <g shapeRendering="auto" dangerouslySetInnerHTML={{__html: svg.B}} />
           </g>
         ) : null}
-        {wipe ? <rect x={Math.round(wipe.band[0])} y={0} width={wipe.band[2]} height={HEIGHT} fill={black} /> : null}
+        {wipe ? <rect x={Math.round(wipe.band[0])} y={0} width={wipe.band[2]} height={HEIGHT} fill={ink} /> : null}
         {curtain !== undefined && curtain > 0 ? (
           <>
-            <rect x={0} y={0} width={Math.round(curtain)} height={HEIGHT} fill={black} />
-            <rect x={WIDTH - Math.round(curtain)} y={0} width={Math.round(curtain)} height={HEIGHT} fill={black} />
+            <rect x={0} y={0} width={Math.round(curtain)} height={HEIGHT} fill={ink} />
+            <rect x={WIDTH - Math.round(curtain)} y={0} width={Math.round(curtain)} height={HEIGHT} fill={ink} />
           </>
         ) : null}
-        {iris ? <rect width={WIDTH} height={HEIGHT} fill={black} mask="url(#uebergang-blende)" /> : null}
+        {iris ? <rect width={WIDTH} height={HEIGHT} fill={ink} mask="url(#uebergang-blende)" /> : null}
         {leaf ? (
           // Rückblende: Das Frühere liegt als Blatt über dem Bild, mit Kante und hartem Schatten an seiner rechten Seite,
           // auf ganzen Bildpunkten. Papier unter der Szene, damit nichts vom Bild darunter durchscheint.
