@@ -216,6 +216,8 @@ export const explainerSceneSchema = z.strictObject({
   clip: explainerClipSchema.optional(),
   /** Regie der Hintergrundmusik aus der Spalte musik. Gedeutet wird sie vom Werkzeug, das die Musik setzt, nicht vom Studio. */
   music: z.string().min(1).optional(),
+  /** Was im Bild zu sehen ist, in einem Satz für das Transkript, aus der Spalte im_bild. Im Film erscheint es nicht. */
+  pictureText: z.string().min(1).optional(),
   /** Übergang mit Zweck aus der Szene davor, aus den Spalten uebergang, uebergang_aus und uebergang_in. */
   transition: explainerTransitionSchema.optional(),
 });
@@ -1117,6 +1119,7 @@ export function parseSceneList(tsv: string, readText: (relativePath: string) => 
     const frameCard = clip ? undefined : parseFrameCard(id || String(row + 1), cells, column, sceneFile);
     const transition = parseTransition(id || String(row + 1), cells, column);
     const music = column(cells, 'musik');
+    const pictureText = column(cells, 'im_bild');
     const parsed = explainerSceneSchema.safeParse({
       id,
       section: column(cells, 'abschnitt'),
@@ -1131,6 +1134,7 @@ export function parseSceneList(tsv: string, readText: (relativePath: string) => 
       ...(clip ? {clip} : {}),
       ...(transition ? {transition} : {}),
       ...(music ? {music} : {}),
+      ...(pictureText ? {pictureText} : {}),
     });
     if (!parsed.success) throw new Error(`Szene ${id || row + 1}: ${formatIssues(parsed.error)}`);
     return parsed.data;
@@ -1610,10 +1614,13 @@ export function explainerSrtCues(props: Pick<ExplainerProps, 'scenes' | 'design'
   );
 }
 
-/** Transkript eines Films zum Lesen: ganze Sätze mit ihrer Anfangszeit, je Szene ein Absatz, geordnet nach Kapiteln. */
+/**
+ * Transkript eines Films zum Lesen: ganze Sätze mit ihrer Anfangszeit, je Szene ein Absatz, geordnet nach Kapiteln. `picture`
+ * beschreibt für blinde Menschen, was nur im Bild steht; eine stumme Szene mit Beschreibung ist ein Absatz ohne Sätze.
+ */
 export interface ExplainerTranscript {
   title: string;
-  chapters: {startSec: number; title: string; paragraphs: {startSec: number; text: string}[][]}[];
+  chapters: {startSec: number; title: string; paragraphs: {picture?: string; sentences: {startSec: number; text: string}[]}[]}[];
 }
 
 const FRAME_CARD_CHAPTER: Partial<Record<ExplainerFrameCard['kind'], string>> = {leitfrage: 'Leitfrage', zusammenfassung: 'Zusammenfassung'};
@@ -1637,9 +1644,9 @@ export function explainerTranscript(props: Pick<ExplainerProps, 'title' | 'scene
         open = !SENTENCE_END.test(word);
       }
     }
-    if (sentences.length === 0) continue;
+    if (sentences.length === 0 && scene.pictureText === undefined) continue;
     if (chapters.length === 0) chapters.push({startSec: 0, title: 'Beginn', paragraphs: []});
-    chapters[chapters.length - 1].paragraphs.push(sentences);
+    chapters[chapters.length - 1].paragraphs.push({...(scene.pictureText !== undefined ? {picture: scene.pictureText} : {}), sentences});
   }
   return {title: props.title, chapters};
 }

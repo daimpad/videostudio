@@ -198,11 +198,21 @@ describe('explainerTranscript', () => {
     );
     const start = (index: number) => props.scenes[index].startFrame / 30;
     const {chapters} = explainerTranscript(props);
-    expect(chapters.map((chapter) => [chapter.title, chapter.startSec, chapter.paragraphs.map((paragraph) => paragraph.map((sentence) => sentence.text))])).toEqual([
+    expect(chapters.map((chapter) => [chapter.title, chapter.startSec, chapter.paragraphs.map((paragraph) => paragraph.sentences.map((sentence) => sentence.text))])).toEqual([
       ['Beginn', 0, [['Erika Beispiel liest den Pegel ab.']]],
       ['Planen', start(1), [['Erster Satz hier.', 'Zweiter Satz dort.'], ['Dritter Satz.']]],
     ]);
-    expect(chapters[1].paragraphs[1][0].startSec).toBe(start(3));
+    expect(chapters[1].paragraphs[1].sentences[0].startSec).toBe(start(3));
+  });
+
+  it('nennt je Absatz, was im Bild zu sehen ist, auch bei einer stummen Szene', () => {
+    const list = [`${HEADER}\tim_bild`, '1\tEinstieg\t2\t\t\tBrücke\t\t\tvertonung/1.txt\tEine Person steht auf der Brücke.', '2\tNebel\t2\t\t\tNebel\t\t\t\tDie Brücke liegt im Nebel.', '3\tLeer\t2\t\t\tLeer\t\t\t\t'].join('\n');
+    const scenes = parseSceneList(list, () => 'Erster Satz hier.');
+    const {chapters} = explainerTranscript(buildExplainerProps('Probe', scenes, DEFAULT_EXPLAINER_DESIGN));
+    expect(chapters[0].paragraphs).toEqual([
+      {picture: 'Eine Person steht auf der Brücke.', sentences: [{startSec: 0, text: 'Erster Satz hier.'}]},
+      {picture: 'Die Brücke liegt im Nebel.', sentences: []},
+    ]);
   });
 });
 
