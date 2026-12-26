@@ -36,6 +36,29 @@ describe('JobManager', () => {
     expect(jobs.current()).toBeNull();
   });
 
+  it('bricht nur ab, was sich abbrechen lässt', async () => {
+    const jobs = new JobManager();
+    const fixed = controllable<null>();
+    const first = jobs.start(spec, () => fixed.promise);
+    expect(jobs.cancel(first.id)).toBe(false);
+    fixed.resolve(null);
+    await jobs.idle();
+
+    const second = jobs.start({...spec, cancellable: true}, (report) => new Promise((_, reject) => {
+      report.signal.addEventListener('abort', () => {
+        report.progress('Rendern', 50);
+        reject(new Error('Browser geschlossen'));
+      });
+    }));
+    expect(second.cancellable).toBe(true);
+    expect(jobs.cancel('a0')).toBe(false);
+    expect(jobs.cancel(second.id)).toBe(true);
+    expect(jobs.get(second.id)?.stage).toBe('Wird abgebrochen');
+    await jobs.idle();
+    expect(jobs.get(second.id)).toMatchObject({status: 'abgebrochen', error: null});
+    expect(jobs.cancel(second.id)).toBe(false);
+  });
+
   it('lehnt einen zweiten Auftrag ab, solange einer läuft', async () => {
     const jobs = new JobManager();
     const gate = controllable<null>();

@@ -1,4 +1,4 @@
-import {spawn} from 'node:child_process';
+import {spawn, type ChildProcess} from 'node:child_process';
 
 export interface RunOptions {
   cwd?: string;
@@ -9,6 +9,8 @@ export interface RunOptions {
   input?: string;
   /** Das Programm wird beendet, wenn es länger läuft. */
   timeoutMs?: number;
+  /** Bricht das Programm samt allem ab, was es selbst gestartet hat. */
+  signal?: AbortSignal;
 }
 
 export interface RunResult {
@@ -50,11 +52,27 @@ function lineSplitter(onLine: ((line: string) => void) | undefined) {
 }
 
 /**
+ * Beendet ein Programm mit seinen Kindern. Unter Windows überleben die Kinder sonst ihren Elternprozess, zum Beispiel das
+ * Python hinter „py“.
+ */
+function killTree(child: ChildProcess): void {
+  if (process.platform === 'win32' && child.pid !== undefined) {
+    spawn('taskkill', ['/T', '/F', '/PID', String(child.pid)], {stdio: 'ignore', windowsHide: true}).on('error', () => child.kill());
+  } else child.kill();
+}
+
+export const CANCELLED = 'Der Lauf wurde abgebrochen.';
+
+/**
  * Startet ein Programm ohne Shell. Argumente werden einzeln übergeben, deshalb sind
  * Leerzeichen und Umlaute in Pfaden unkritisch.
  */
 export function run(command: string, args: string[], options: RunOptions = {}): Promise<RunResult> {
   return new Promise((resolve, reject) => {
+    if (options.signal?.aborted) {
+      reject(new Error(CANCELLED));
+      return;
+    }
     const common = {cwd: options.cwd, env: options.env, shell: false, windowsHide: true};
     // Ohne Eingabe bekommt das Programm gar keine Standardeingabe, damit es nie auf eine Antwort wartet.
     const child =
@@ -70,6 +88,13 @@ export function run(command: string, args: string[], options: RunOptions = {}): 
             timedOut = true;
             child.kill();
           }, options.timeoutMs);
+
+    const onAbort = () => killTree(child);
+    options.signal?.addEventListener('abort', onAbort, {once: true});
+    const settled = () => {
+      if (timer) clearTimeout(timer);
+      options.signal?.removeEventListener('abort', onAbort);
+    };
 
     if (child.stdin) {
       // Beendet sich das Programm, bevor es alles gelesen hat, meldet das der Exit-Code, nicht dieser Schreibfehler.
@@ -94,15 +119,19 @@ export function run(command: string, args: string[], options: RunOptions = {}): 
     });
 
     child.on('error', (error: NodeJS.ErrnoException) => {
-      if (timer) clearTimeout(timer);
+      settled();
       const reason = error.code === 'ENOENT' ? 'Programm nicht gefunden' : `Start fehlgeschlagen (${error.message})`;
       reject(new ProcessError(command, args, null, '', `${reason}: ${command}`));
     });
 
     child.on('close', (code) => {
-      if (timer) clearTimeout(timer);
+      settled();
       outLines.flush();
       errLines.flush();
+      if (options.signal?.aborted) {
+        reject(new Error(CANCELLED));
+        return;
+      }
       if (timedOut) {
         const limit = `${Math.round((options.timeoutMs ?? 0) / 1000)} s`;
         reject(new ProcessError(command, args, code, stderr.slice(-STDERR_TAIL_CHARS).trim(), `${command} wurde beendet, weil das Zeitlimit von ${limit} überschritten ist.`));

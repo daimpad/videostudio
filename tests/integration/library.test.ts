@@ -62,7 +62,7 @@ describe('Bibliothek lesen', () => {
     expect((await readLibrary(root, folder))[0]).toMatchObject({problem: 'In der Szenenliste fehlt die Spalte szene.', scenes: []});
   });
 
-  it('findet den neuesten fertigen Film, auch von einem anderen Rechner', async () => {
+  it('findet den neuesten Film samt Prüfung, auch von einem anderen Rechner', async () => {
     await writeLibraryFolder(folder);
     await writeFilm(root, 'v001', {createdAt: '2026-12-01T10:00:00.000Z'});
     await writeFilm(root, 'v002', {createdAt: '2026-12-02T10:00:00.000Z'});
@@ -70,12 +70,17 @@ describe('Bibliothek lesen', () => {
     await writeFilm(root, 'v004', {createdAt: '2026-12-04T10:00:00.000Z'});
     await fs.rm(path.join(root, 'output', 'fluss', 'fluss-vorschau-v004.mp4'));
     expect((await readLibrary(root, folder))[0].film).toEqual({
-      url: '/api/library/film/fluss/fluss-vorschau-v002.mp4',
+      url: '/api/library/film/fluss/fluss-vorschau-v003.mp4',
       durationSec: 11,
-      createdAt: '2026-12-02T10:00:00.000Z',
-      draft: false,
+      createdAt: '2026-12-03T10:00:00.000Z',
+      draft: true,
       starts: {T: 0, '01a': 3, '01b': 7},
+      check: null,
     });
+    await writeFilm(root, 'v005', {createdAt: '2026-12-05T10:00:00.000Z'});
+    const check = {fehler: [{zeit: '0:04,5', text: 'Zwei grüne Stellen'}], hinweise: []};
+    await writeJsonAtomic(path.join(root, 'analysis', 'fluss', 'fluss-vorschau-v005.pruefung.json'), check);
+    expect((await readLibrary(root, folder))[0].film).toMatchObject({draft: false, check});
   });
 
   it('erkennt fehlende, gültige und überholte Bilder', async () => {

@@ -5,6 +5,7 @@ import {api} from '../api';
 import {clock, counted} from '../format';
 import {EditPanel} from './EditPanel';
 import {EditStage} from './EditStage';
+import {FilmPanel} from './FilmPanel';
 import {rememberPlace} from './lastPlace';
 import {NoteCard} from './NoteCard';
 import {Pin, ScenePicture, sceneName, Title} from './parts';
@@ -45,6 +46,7 @@ export function EpisodeView({state, library, episode, sceneId}: {state: LibraryS
   const [time, setTime] = useState(0);
   const [point, setPoint] = useState<{x: number; y: number} | null>(null);
   const [text, setText] = useState('');
+  const [filmOpen, setFilmOpen] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -74,6 +76,16 @@ export function EpisodeView({state, library, episode, sceneId}: {state: LibraryS
     if (video.current !== null && start !== undefined) video.current.currentTime = start + 0.05;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- nur der Wechsel der Szene zählt
   }, [scene?.id, episode.key, film]);
+
+  // Ein frisch gerenderter Film steht am Anfang der gewählten Szene bereit.
+  const shownFilm = useRef(film?.url);
+  useEffect(() => {
+    if (shownFilm.current === film?.url) return;
+    shownFilm.current = film?.url;
+    setShowFilm(film !== null);
+    setAtStart(true);
+    setTime(0);
+  }, [film]);
 
   const toggle = useCallback(() => {
     const player = video.current;
@@ -119,7 +131,11 @@ export function EpisodeView({state, library, episode, sceneId}: {state: LibraryS
 
   const onTimeline = (event: MouseEvent<HTMLDivElement>) => {
     if (film === null || video.current === null) return;
-    const seconds = (pointIn(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY).x / 100) * film.durationSec;
+    seek((pointIn(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY).x / 100) * film.durationSec);
+  };
+
+  const seek = (seconds: number) => {
+    if (film === null || video.current === null) return;
     const target = sceneAt(film, scenes, seconds);
     setShowFilm(true);
     if (target !== null) {
@@ -128,6 +144,13 @@ export function EpisodeView({state, library, episode, sceneId}: {state: LibraryS
     }
     setAtStart(false);
     video.current.currentTime = seconds;
+  };
+
+  /** Zeigt eine Stelle des Films. Beim Ändern stünde an ihrer Stelle das Szenenbild, deshalb wechselt der Reiter. */
+  const showAt = (seconds: number) => {
+    setMode('anmerken');
+    seek(seconds);
+    strip.current?.parentElement?.scrollIntoView({block: 'start'});
   };
 
   const annotate = (event: MouseEvent<HTMLDivElement>) => {
@@ -154,16 +177,23 @@ export function EpisodeView({state, library, episode, sceneId}: {state: LibraryS
         <h1>
           <Title text={episode.title} />
         </h1>
-        {editing && edit !== null && (
-          <div className="reihe">
+        <div className="reihe">
+          {editing && edit !== null && (
+            <>
             <button type="button" disabled={edit.undo === null || editor.saving} title={edit.undo === null ? undefined : `Szene ${edit.undo.scene}: ${edit.undo.label}`} onClick={() => void editor.undo().then((id) => id !== null && go(id))}>
               Rückgängig
             </button>
             <button type="button" disabled={state.busy || editor.saving} onClick={() => void editor.check()}>
               Regeln prüfen
             </button>
-          </div>
-        )}
+            </>
+          )}
+          {scenes.length > 0 && (
+            <button type="button" aria-expanded={filmOpen} onClick={() => setFilmOpen(!filmOpen)}>
+              Film rendern
+            </button>
+          )}
+        </div>
       </div>
       <p>
         {episode.seriesName}, {episode.label}
@@ -189,6 +219,18 @@ export function EpisodeView({state, library, episode, sceneId}: {state: LibraryS
   return (
     <>
       {head}
+      {filmOpen && (
+        <FilmPanel
+          state={state}
+          notes={notes}
+          episode={episode}
+          onSeek={showAt}
+          onWatch={() => {
+            showAt(0);
+            toggle();
+          }}
+        />
+      )}
       {editing && edit !== null && <RuleReport edit={edit} onGo={go} />}
       <div className="pult">
         <div>

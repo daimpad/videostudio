@@ -943,6 +943,73 @@
   margin-right: 8px;
 }
 
+.bibliothek .filmfeld {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 24px 40px;
+  margin-top: 16px;
+  padding: 20px;
+  border: 3px solid var(--tinte);
+  background: var(--weiss);
+}
+
+.bibliothek .filmfeld > div {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.bibliothek .filmfeld :is(form, fieldset) {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.bibliothek .filmfeld form > button {
+  justify-self: start;
+}
+
+.bibliothek .filmfeld label {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.bibliothek .filmfeld label strong {
+  display: block;
+}
+
+.bibliothek .filmfeld input {
+  flex: none;
+  width: 20px;
+  min-height: 24px;
+  margin: 0;
+}
+
+.bibliothek .filmfeld ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bibliothek .filmfeld code {
+  font: 14px/1.5 Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.bibliothek .nur-vorlesen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 .bibliothek .wahl {
   width: min(860px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);

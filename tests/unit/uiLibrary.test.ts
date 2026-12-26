@@ -1,10 +1,10 @@
 import {describe, expect, it} from 'vitest';
 import {addNote, changeNote, emptyLibraryNotes, setApproval, type LibraryEpisode, type LibraryScene} from '../../src/shared/library';
 import {episodeHash, parseLibraryRoute} from '../../src/ui/library/route';
-import {approvedCount, coverScene, missingImages, pointIn, sceneAt, sceneBeside, sceneWall, shelves, titleParts} from '../../src/ui/library/view';
+import {approvedCount, beforeRender, coverScene, findingSeconds, missingImages, pointIn, sceneAt, sceneBeside, sceneWall, shelves, titleParts} from '../../src/ui/library/view';
 
 const scene = (id: string, extra: Partial<LibraryScene> = {}): LibraryScene => ({
-  id, section: '', kind: 'gezeichnet', card: null, lines: [], note: '', source: `s${id}`, file: `szenen/s${id}.json`, text: '', state: id, drawable: true, image: {url: null, outdated: false, error: null}, ...extra,
+  id, section: '', kind: 'gezeichnet', card: null, lines: [], note: '', source: `s${id}`, file: `szenen/s${id}.json`, text: '', state: id, drawable: true, recording: null, voiced: false, image: {url: null, outdated: false, error: null}, ...extra,
 });
 const episode = (key: string, scenes: LibraryScene[]): LibraryEpisode => ({
   key, series: key.split('/')[0], seriesName: key.split('/')[0].toUpperCase(), label: 'Teil 1', title: key, description: '', scenes, film: null, problem: null,
@@ -54,9 +54,26 @@ describe('Übersicht', () => {
   });
 });
 
+describe('Vor dem Rendern', () => {
+  it('nennt stumme Szenen, fehlende Abnahmen und offene Anmerkungen, ohne zu sperren', () => {
+    expect(beforeRender(notes, river)).toEqual({blocked: null, hints: ['1 Szene hat noch keine Aufnahme und bleibt im Film stumm: 01.', '3 Szenen sind noch nicht abgenommen.']});
+    expect(beforeRender(notes, bridge).hints).toEqual(['1 Szene ist noch nicht abgenommen.', '1 Anmerkung ist noch offen.']);
+    const ready = setApproval(notes, {episode: 'a', scene: '01', state: '01'});
+    expect(beforeRender(ready, episode('a', [scene('01', {text: 'Ja', voiced: true})]))).toEqual({blocked: null, hints: []});
+  });
+
+  it('sperrt, solange eine Szene nicht gezeichnet ist', () => {
+    expect(beforeRender(notes, episode('a', [scene('01', {drawable: false}), scene('02')])).blocked).toContain('1 Szene ist noch nicht gezeichnet (01)');
+  });
+
+  it('liest die Stelle eines Befunds', () => {
+    expect(['1:04,5', '0:03,0', '', 'ganz'].map(findingSeconds)).toEqual([64.5, 3, null, null]);
+  });
+});
+
 describe('Folge', () => {
   it('findet die Szene zur Zeit im Film', () => {
-    const film = {url: '', durationSec: 20, createdAt: NOW, draft: false, starts: {T: 5, '01': 8, '02': 14}};
+    const film = {url: '', durationSec: 20, createdAt: NOW, draft: false, starts: {T: 5, '01': 8, '02': 14}, check: null};
     expect([0, 5, 7.9, 8, 19].map((time) => sceneAt(film, river.scenes, time)?.id)).toEqual(['T', 'T', 'T', '01', '02']);
     expect(sceneAt(film, [], 3)).toBeNull();
   });

@@ -23,10 +23,19 @@ export interface ToolCall {
   args: string[];
   input?: string;
   onLine?: (line: string) => void;
+  signal?: AbortSignal;
+  /** Ordner, in denen das Werkzeug weitere Programme findet, zum Beispiel FFmpeg. */
+  programs?: string[];
+}
+
+/** Die Umgebung mit weiteren Ordnern vorn im Suchpfad. Unter Windows heißt er „Path“. */
+export function withPrograms(env: NodeJS.ProcessEnv, dirs: readonly string[]): NodeJS.ProcessEnv {
+  const name = Object.keys(env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
+  return {...env, [name]: [...dirs, env[name]].filter(Boolean).join(path.delimiter)};
 }
 
 /** Führt ein Werkzeug aus und liefert seine Ausgabe zeilenweise. */
-export async function runTool({folder, tool: name, args, input, onLine}: ToolCall): Promise<string[]> {
+export async function runTool({folder, tool: name, args, input, onLine, signal, programs = []}: ToolCall): Promise<string[]> {
   const tool = path.join(folder, TOOLS, name);
   if (!(await fs.stat(tool).then(() => true, () => false))) {
     throw new Error(`Das Werkzeug zum Zeichnen fehlt: ${tool}. Bitte den Ordner der Erklärfilme auf den neuesten Stand bringen.`);
@@ -40,8 +49,9 @@ export async function runTool({folder, tool: name, args, input, onLine}: ToolCal
   const [command, before] = found;
   const lines: string[] = [];
   await run(command, [...before, tool, ...args], {
-    env: {...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1'},
+    env: {...withPrograms(process.env, programs), PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1'},
     input,
+    signal,
     onStdoutLine: (line) => {
       lines.push(line);
       onLine?.(line);

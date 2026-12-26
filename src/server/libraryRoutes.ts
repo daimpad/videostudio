@@ -6,7 +6,7 @@ import {findLibraryFolder, saveLibraryFolder} from '../services/library/folder';
 import {libraryFilmFile, readLibrary} from '../services/library/library';
 import {loadLibraryNotes, updateLibraryNotes} from '../services/library/notes';
 import {libraryImageFile, libraryPreviewDir} from '../services/library/paths';
-import {addNote, approvalSchema, changeNote, handoverText, newNoteSchema, noteChangeSchema, removeNote, setApproval, type LibraryNotes, type LibraryResponse} from '../shared/library';
+import {addNote, approvalSchema, changeNote, filmGaps, handoverText, newNoteSchema, noteChangeSchema, removeNote, setApproval, type LibraryNotes, type LibraryResponse} from '../shared/library';
 import {editRequestSchema, previewRequestSchema, type EditResponse} from '../shared/libraryEdit';
 import type {StudioConfig} from '../shared/config';
 import type {StudioServices} from './app';
@@ -34,6 +34,7 @@ const imagesBody = z.strictObject({
   again: z.boolean().optional(),
 });
 const episodeBody = z.strictObject({episode: z.string().min(1)});
+const filmBody = z.strictObject({episode: z.string().min(1), draft: z.boolean()});
 const NO_FOLDER = 'Der Ordner der Erklärfilme ist nicht eingetragen.';
 const NO_NOTE = 'Diese Anmerkung gibt es nicht mehr.';
 
@@ -158,6 +159,21 @@ export function registerLibraryRoutes(app: Express, {root, services, config, asU
     const file = await cardImageFile(await folderOrFail(), text(request.query.episode), text(request.query.name));
     if (file === null) throw new HttpError(404, 'Dieses Bild gibt es nicht.');
     await sendFile(response, path.dirname(file), path.basename(file), 'no-cache');
+  });
+
+  app.post('/api/library/film', async (request, response) => {
+    const {episode: key, draft} = filmBody.parse(request.body);
+    const folder = await folderOrFail();
+    const episode = (await readLibrary(root, folder)).find((entry) => entry.key === key);
+    if (episode === undefined) throw new HttpError(404, 'Diese Folge gibt es nicht.');
+    const {undrawn} = filmGaps(episode);
+    if (episode.scenes.length === 0) throw new HttpError(409, episode.problem ?? 'Diese Folge ist geplant. Es gibt noch keine Szenen.');
+    if (undrawn.length > 0) throw new HttpError(409, `Diese Szenen sind noch nicht gezeichnet: ${undrawn.join(', ')}.`);
+    const studio = await config();
+    startJob(response, {kind: 'erklaerfilm', project: null, label: `${draft ? 'Entwurf' : 'Film'} rendern: ${episode.seriesName}, ${episode.label}`, cancellable: true}, (report) => {
+      report.progress('Wird vorbereitet', null);
+      return services.renderEpisodeFilm({root, config: studio, folder, episode: key, draft, signal: report.signal, onProgress: (stage, percent) => report.progress(stage, percent)});
+    });
   });
 
   app.get('/api/library/film/:slug/:name', async (request, response) => {

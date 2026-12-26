@@ -16,6 +16,7 @@ import {
 import {findMissingAssets, loadDesign, saveDesign} from '../services/design';
 import {probeFile} from '../services/ffmpeg/probe';
 import type {renderLibraryImages} from '../services/library/images';
+import type {renderEpisodeFilm} from '../services/library/film';
 import type {EditTool} from '../services/library/edit';
 import type {MediaServer} from '../services/media/server';
 import type {renderMontage} from '../services/montage/renderMontage';
@@ -64,6 +65,8 @@ import {receiveUpload, safeFileName, tooLargeMessage} from './uploads';
 export interface StudioServices {
   /** Szenenbilder der Bibliothek. */
   renderLibraryImages: typeof renderLibraryImages;
+  /** Baut den Film einer Folge der Bibliothek. */
+  renderEpisodeFilm: typeof renderEpisodeFilm;
   /** Rechnet die Änderungen des Editors im Ordner der Erklärfilme. */
   libraryEditTool: EditTool;
   importVideo: typeof importVideo;
@@ -687,6 +690,12 @@ export function createStudioApp(options: StudioAppOptions): Express {
     const job = jobs.get(single(request.params.id));
     if (job === null) throw new HttpError(404, 'Diesen Auftrag gibt es nicht (mehr).');
     response.json({job});
+  });
+
+  app.post('/api/jobs/:id/cancel', (request, response) => {
+    const id = single(request.params.id);
+    if (!jobs.cancel(id)) throw new HttpError(409, 'Dieser Auftrag lässt sich nicht (mehr) abbrechen.');
+    response.json({job: jobs.get(id)});
   });
 
   app.use('/api', () => {

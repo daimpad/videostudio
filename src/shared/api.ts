@@ -14,8 +14,8 @@ import type {Transcript} from './transcript';
  * damit eine Änderung am Format nicht nur auf einer Seite ankommt.
  */
 
-export type JobKind = 'import' | 'transkription' | 'analyse' | 'schnittvorschlag' | 'export' | 'pruefung' | 'szenenbilder' | 'regelpruefung';
-export type JobStatus = 'laeuft' | 'fertig' | 'fehler';
+export type JobKind = 'import' | 'transkription' | 'analyse' | 'schnittvorschlag' | 'export' | 'pruefung' | 'szenenbilder' | 'regelpruefung' | 'erklaerfilm';
+export type JobStatus = 'laeuft' | 'fertig' | 'fehler' | 'abgebrochen';
 
 /** Ein länger laufender Auftrag (Import, Transkription, Export …) mit seinem Fortschritt. */
 export interface JobState {
@@ -32,6 +32,8 @@ export interface JobState {
   percent: number | null;
   startedAt: string;
   finishedAt: string | null;
+  /** Der Auftrag lässt sich abbrechen, ohne etwas Halbes zu hinterlassen. */
+  cancellable: boolean;
   /** Fehlermeldung, wenn der Auftrag gescheitert ist. */
   error: string | null;
   /** Ergebnis des Auftrags, je nach Art. */

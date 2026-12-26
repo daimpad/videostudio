@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {JobState} from '../../shared/api';
-import type {LibraryImagesResult, LibraryNotes, LibraryResponse} from '../../shared/library';
+import type {EpisodeFilmResult, LibraryImagesResult, LibraryNotes, LibraryResponse} from '../../shared/library';
 import {api} from '../api';
 import {counted} from '../format';
 
@@ -32,6 +32,12 @@ export interface LibraryState {
   renderImages(episode: string | null, again?: boolean): Promise<void>;
   /** Prüft die Szenen einer Folge nach den Regeln und wartet, bis das Ergebnis da ist. */
   checkRules(episode: string): Promise<void>;
+  /** Rendert den Film einer Folge und wartet, bis er fertig ist. */
+  renderFilm(episode: string, draft: boolean): Promise<void>;
+  /** Ergebnis des letzten Renderns seit dem Öffnen der Seite. */
+  film: EpisodeFilmResult | null;
+  /** Bricht den laufenden Auftrag ab. */
+  cancel(): Promise<void>;
   /** Übernimmt einen neueren Stand der Bibliothek, den eine Änderung mitgebracht hat. */
   adopt(library: LibraryResponse): void;
 }
@@ -44,6 +50,7 @@ export function useLibrary(): LibraryState {
   const [job, setJob] = useState<JobState | null>(null);
   const [messages, setMessages] = useState<LibraryMessage[]>([]);
   const [missing, setMissing] = useState<string[]>([]);
+  const [film, setFilm] = useState<EpisodeFilmResult | null>(null);
   const nextId = useRef(1);
   const mounted = useRef(true);
 
@@ -88,6 +95,12 @@ export function useLibrary(): LibraryState {
         stage = current.stage;
       }
       if (current.status === 'fehler') say('fehler', `${current.label}: ${current.error ?? 'Der Auftrag ist gescheitert.'}`);
+      if (current.status === 'abgebrochen') say('ok', `${current.label}: abgebrochen.`);
+      if (current.kind === 'erklaerfilm' && current.status === 'fertig') {
+        await reload();
+        setFilm(current.result as EpisodeFilmResult);
+        say('ok', `${current.label}: fertig.`);
+      }
       if (current.kind !== 'szenenbilder') return;
       await reload();
       const result = current.result as LibraryImagesResult | null;
@@ -157,9 +170,31 @@ export function useLibrary(): LibraryState {
     [follow, say],
   );
 
+  const renderFilm = useCallback(
+    async (episode: string, draft: boolean) => {
+      try {
+        setFilm(null);
+        await follow((await api.renderFilm(episode, draft)).job);
+      } catch (error) {
+        say('fehler', errorText(error));
+      }
+    },
+    [follow, say],
+  );
+
+  const jobId = job?.id;
+  const cancel = useCallback(async () => {
+    if (jobId === undefined) return;
+    try {
+      setJob((await api.cancelJob(jobId)).job);
+    } catch (error) {
+      say('fehler', errorText(error));
+    }
+  }, [jobId, say]);
+
   const busy = job !== null && job.status === 'laeuft';
   return useMemo(
-    () => ({library, job, busy, messages, missing, say, dismiss, reload, saveFolder, change, renderImages, checkRules, adopt: setLibrary}),
-    [library, job, busy, messages, missing, say, dismiss, reload, saveFolder, change, renderImages, checkRules],
+    () => ({library, job, busy, messages, missing, say, dismiss, reload, saveFolder, change, renderImages, checkRules, renderFilm, film, cancel, adopt: setLibrary}),
+    [library, job, busy, messages, missing, say, dismiss, reload, saveFolder, change, renderImages, checkRules, renderFilm, film, cancel],
   );
 }

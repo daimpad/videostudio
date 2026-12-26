@@ -18,6 +18,8 @@ export interface JobSpec {
   kind: JobKind;
   project: string | null;
   label: string;
+  /** Der Auftrag beachtet `signal` und darf abgebrochen werden. */
+  cancellable?: boolean;
 }
 
 export interface JobReporter {
@@ -25,6 +27,8 @@ export interface JobReporter {
   progress(stage: string, percent: number | null): void;
   /** Trägt die Projektkennung nach, wenn sie erst im Lauf entsteht (Import). */
   project(slug: string): void;
+  /** Meldet den Abbruch durch den Nutzer. Beachten müssen es nur Aufträge mit `cancellable`. */
+  signal: AbortSignal;
 }
 
 export type JobWork = (report: JobReporter) => Promise<unknown>;
@@ -34,7 +38,7 @@ const DEFAULT_KEEP = 20;
 export class JobManager {
   /** Neueste zuerst. */
   private readonly jobs: JobState[] = [];
-  private running: {id: string; done: Promise<void>} | null = null;
+  private running: {id: string; done: Promise<void>; abort: AbortController} | null = null;
   private counter = 0;
   private readonly keep: number;
 
@@ -57,15 +61,18 @@ export class JobManager {
       percent: null,
       startedAt: new Date().toISOString(),
       finishedAt: null,
+      cancellable: spec.cancellable ?? false,
       error: null,
       result: null,
     };
     this.jobs.unshift(job);
     this.jobs.length = Math.min(this.jobs.length, this.keep);
 
+    const abort = new AbortController();
     const reporter: JobReporter = {
+      signal: abort.signal,
       progress: (stage, percent) => {
-        if (job.status !== 'laeuft') return;
+        if (job.status !== 'laeuft' || abort.signal.aborted) return;
         job.stage = stage;
         job.percent = percent === null || !Number.isFinite(percent) ? null : Math.min(100, Math.max(0, Math.round(percent)));
       },
@@ -88,21 +95,32 @@ export class JobManager {
           job.result = result ?? null;
         },
         (error: unknown) => {
-          job.status = 'fehler';
-          job.error = error instanceof Error ? error.message : String(error);
+          // Nach einem Abbruch ist der Fehler nur seine Folge: ein beendetes Programm, ein halbes Rendern.
+          job.status = abort.signal.aborted ? 'abgebrochen' : 'fehler';
+          job.error = abort.signal.aborted ? null : error instanceof Error ? error.message : String(error);
         },
       )
       .then(() => {
         job.finishedAt = new Date().toISOString();
         this.running = null;
       });
-    this.running = {id: job.id, done};
+    this.running = {id: job.id, done, abort};
     return {...job};
   }
 
   get(id: string): JobState | null {
     const job = this.find(id);
     return job ? {...job} : null;
+  }
+
+  /** Bricht den laufenden Auftrag ab. false, wenn er nicht läuft oder sich nicht abbrechen lässt. */
+  cancel(id: string): boolean {
+    const job = this.find(id);
+    if (this.running?.id !== id || job?.cancellable !== true) return false;
+    job.stage = 'Wird abgebrochen';
+    job.percent = null;
+    this.running.abort.abort();
+    return true;
   }
 
   /** Der laufende Auftrag, oder null. */

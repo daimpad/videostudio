@@ -33,6 +33,8 @@ const scene = (id: string, text: string, note = ''): LibraryScene => ({
   text,
   state: `stand-${id}`,
   drawable: true,
+  recording: null,
+  voiced: false,
   image: {url: null, outdated: false, error: null},
 });
 
