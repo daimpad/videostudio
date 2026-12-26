@@ -15,7 +15,7 @@ import {runQc} from './qc/runQc';
 import {normalizationLabel} from './render/loudness';
 import {runPreview} from './render/preview';
 import {renderProject, type RenderProjectResult, type RenderStage} from './render/renderProject';
-import {renderExplainer} from './render/renderExplainer';
+import {renderExplainer, writeExplainerTimeline} from './render/renderExplainer';
 import {renderProjectStills} from './render/renderStills';
 import {startOrJoinStudio} from '../server/start';
 import {transcribeProject} from './transcribe/transcribeProject';
@@ -50,7 +50,7 @@ Schnitte bei render, still und preview:
   --uncut                                Ohne Schnitte, auch wenn ein Plan freigegeben ist
 
 Erklärfilm im Querformat (1920 x 1080), Vorschau aus Szenenplan und Sprechertext:
-  studio erklaer <szenenliste.tsv> [--name "Name"] [--draft] [--mit-untertitel]
+  studio erklaer <szenenliste.tsv> [--name "Name"] [--draft] [--mit-untertitel] [--musik <datei>]
                                          Eine Tafel je Szene, Dauer aus dem Szenenplan. Der Sprechertext kommt als
                                          SRT-Datei neben den Film, nie ins Bild; --mit-untertitel zeichnet ihn nur
                                          für eine Prüffassung zusätzlich ins Bild.
@@ -58,6 +58,11 @@ Erklärfilm im Querformat (1920 x 1080), Vorschau aus Szenenplan und Sprechertex
                                          Bilder und Klänge (Klänge direkt aus den genannten Dateien, ohne Kopie).
                                          Text- und Szenendateien liegen relativ zur Szenenliste. Ergebnis unter
                                          output/<name>/, Angaben und Bericht dazu unter analysis/<name>/.
+                                         --musik mischt eine Hintergrundmusik dazu, die für den Zeitplan dieses Films
+                                         gesetzt ist (Begleitdatei <datei>.json daneben).
+  studio erklaer <szenenliste.tsv> --zeitplan [--name "Name"]
+                                         Schreibt nur den Zeitplan des Films nach analysis/<name>/, ohne zu rendern:
+                                         Szenen, Wörter, Stimme und Klänge mit ihren Zeiten, für die Hintergrundmusik.
   studio wortzeiten <aufnahme> [--name "Name"]
                                          Wortzeiten einer Aufnahme mit Whisper messen, wenn keine Zeitmarken der
                                          Vertonung vorliegen. Die Aufnahme wird nur gelesen. Ergebnis unter
@@ -413,13 +418,25 @@ async function commandList(): Promise<number> {
 }
 
 async function commandExplainer(args: string[]): Promise<number> {
-  const sceneList = args.find((arg, index) => !arg.startsWith('--') && args[index - 1] !== '--name');
+  const sceneList = args.find((arg, index) => !arg.startsWith('--') && args[index - 1] !== '--name' && args[index - 1] !== '--musik');
   if (!sceneList) {
-    console.error('Bitte die Szenenliste angeben: studio erklaer <szenenliste.tsv> [--name "Name"] [--draft] [--mit-untertitel]');
+    console.error('Bitte die Szenenliste angeben: studio erklaer <szenenliste.tsv> [--name "Name"] [--draft] [--mit-untertitel] [--musik <datei>] [--zeitplan]');
     return 2;
   }
   const nameIndex = args.indexOf('--name');
   const name = nameIndex >= 0 ? args[nameIndex + 1] : undefined;
+  if (args.includes('--zeitplan')) {
+    const {file, timeline} = await writeExplainerTimeline({root, config: await loadStudioConfig(root), sceneList, name});
+    console.log(`Zeitplan: ${file}`);
+    console.log(`${timeline.scenes.length} Abschnitte, ${(timeline.frames / timeline.fps).toFixed(1).replace('.', ',')} s. Es wurde nichts gerendert.`);
+    return 0;
+  }
+  const musicIndex = args.indexOf('--musik');
+  const music = musicIndex >= 0 ? args[musicIndex + 1] : undefined;
+  if (musicIndex >= 0 && (music === undefined || music.startsWith('--'))) {
+    console.error('Bitte nach --musik die Tondatei der Hintergrundmusik angeben.');
+    return 2;
+  }
   let last = -1;
   const result = await renderExplainer({
     root,
@@ -427,6 +444,7 @@ async function commandExplainer(args: string[]): Promise<number> {
     sceneList,
     name,
     draft: args.includes('--draft'),
+    music,
     // Untertitel stehen nie im Bild, nur in der SRT-Datei. --ohne-untertitel ist deshalb die Vorgabe und bleibt erlaubt.
     captionsInPicture: args.includes('--mit-untertitel'),
     onProgress: (percent) => {
@@ -447,6 +465,7 @@ async function commandExplainer(args: string[]): Promise<number> {
   const cards = result.chapterCards > 0 ? `, ${result.chapterCards === 1 ? '1 Kapitelkarte' : `${result.chapterCards} Kapitelkarten`}` : '';
   const transitions = result.transitions > 0 ? `, ${result.transitions === 1 ? '1 Übergang' : `${result.transitions} Übergänge`}` : '';
   console.log(`${result.scenes} Szenen${drawn}${frames}${clips}${loose}${cards}${transitions}, ${minutes}:${String(seconds).padStart(2, '0')} Minuten. Angaben: ${result.props}`);
+  if (result.music) console.log('Hintergrundmusik dazugemischt.');
   console.log(result.loudnessAdjusted ? 'Lautheit eingestellt.' : 'Lautheit gemessen, nicht eingestellt (ohne Stimme oder Entwurf).');
   for (const warning of result.warnings) console.log(`Hinweis: ${warning}`);
   if (result.subtitles) console.log(`Untertitel: ${result.subtitles}${args.includes('--mit-untertitel') ? ' (auch im Bild, nur zum Durchsehen)' : ''}`);

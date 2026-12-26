@@ -213,6 +213,8 @@ export const explainerSceneSchema = z.strictObject({
   frameCard: explainerFrameCardSchema.optional(),
   /** Einspieler statt der Tafel, aus den Spalten karte (intro oder outro) und karte_film. */
   clip: explainerClipSchema.optional(),
+  /** Regie der Hintergrundmusik aus der Spalte musik. Gedeutet wird sie vom Werkzeug, das die Musik setzt, nicht vom Studio. */
+  music: z.string().min(1).optional(),
   /** Übergang mit Zweck aus der Szene davor, aus den Spalten uebergang, uebergang_aus und uebergang_in. */
   transition: explainerTransitionSchema.optional(),
 });
@@ -1113,6 +1115,7 @@ export function parseSceneList(tsv: string, readText: (relativePath: string) => 
     const clip = parseClip(id || String(row + 1), cells, column);
     const frameCard = clip ? undefined : parseFrameCard(id || String(row + 1), cells, column, sceneFile);
     const transition = parseTransition(id || String(row + 1), cells, column);
+    const music = column(cells, 'musik');
     const parsed = explainerSceneSchema.safeParse({
       id,
       section: column(cells, 'abschnitt'),
@@ -1126,6 +1129,7 @@ export function parseSceneList(tsv: string, readText: (relativePath: string) => 
       ...(frameCard ? {frameCard} : {}),
       ...(clip ? {clip} : {}),
       ...(transition ? {transition} : {}),
+      ...(music ? {music} : {}),
     });
     if (!parsed.success) throw new Error(`Szene ${id || row + 1}: ${formatIssues(parsed.error)}`);
     return parsed.data;
