@@ -362,7 +362,7 @@ export const Zeile: React.FC<{design: ExplainerDesign; n: number; children: stri
           color: colors.surface,
           fontFamily: type.label,
           fontWeight: type.labelWeight,
-          fontSize: 24,
+          fontSize: 28,
         }}
       >
         {n}

@@ -65,7 +65,7 @@ const Label: React.FC<{design: ExplainerDesign; children: React.ReactNode; color
     style={{
       fontFamily: design.fonts.label,
       fontWeight: 700,
-      fontSize: 24,
+      fontSize: 28,
       letterSpacing: '0.12em',
       textTransform: 'uppercase',
       color: color ?? design.colors.muted,
@@ -256,7 +256,7 @@ const FrameCard: React.FC<{scene: PlacedScene; card: NonNullable<PlacedScene['fr
   const {colors, fonts} = design;
   const middle = (TOP + FREIZONE_TOP) / 2;
   const centered: React.CSSProperties = {position: 'absolute', left: MARGIN_X, right: MARGIN_X, top: middle, transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column'};
-  const label: React.CSSProperties = {fontFamily: fonts.label, fontWeight: 700, fontSize: 24, lineHeight: 1.5, letterSpacing: '0.12em', textTransform: 'uppercase', color: colors.ink};
+  const label: React.CSSProperties = {fontFamily: fonts.label, fontWeight: 700, fontSize: 28, lineHeight: 1.5, letterSpacing: '0.12em', textTransform: 'uppercase', color: colors.ink};
   const marker = (index: number) => <MarkedLine key={index} line={card.lines[index]} marker={move(frameCardMovements(card) - 1)} color={colors.marker} />;
 
   if (card.kind === 'titel') {
@@ -384,14 +384,14 @@ const OVERLAY_CARD_MAX_WIDTH = 760;
  * rechnet daraus Spaltenbreiten, Balkenlängen und den Platz im Bild, hier wird nur gezeichnet.
  */
 const TABLE = {head: 72, row: 80, pad: 24, gapInset: 8, sign: 40} as const;
-const BARS = {padTop: 32, padSide: 40, padBottom: 36, label: 36, labelGap: 4, height: 48, gap: 40, valueGap: 24} as const;
+const BARS = {padTop: 32, padSide: 40, padBottom: 36, label: 42, labelGap: 4, height: 48, gap: 40, valueGap: 24} as const;
 /** Gestapelter Balken (regeln.json, stapelbalken): Balken, Einzug der Leitlinie, Zeilen der Treppe darunter; gestrichelt wie form.ruleDashed. */
-const STACK = {padTop: 32, padSide: 40, height: 48, inset: 12, below: 16, row: 36, rowWithValue: 48, rowGap: 8, valueGap: 16, dashed: '10 8'} as const;
+const STACK = {padTop: 32, padSide: 40, height: 48, inset: 12, below: 16, row: 42, rowWithValue: 48, rowGap: 8, valueGap: 16, dashed: '10 8'} as const;
 // Eine Kante von 3 px um eine ganze Koordinate läge auf halben Bildpunkten: Zwischentöne, an denen der Kodierer
 // nachbessert, wenn der Abschnitt längst steht. Um einen halben Bildpunkt versetzt liegt sie auf ganzen.
 const CRISP = (EDGE % 2) / 2;
 /** Liniendiagramm (regeln.json, liniendiagramm): Teilstrich, Abstände der Bezeichnungen, Quadrat am markierten Punkt. */
-const CHART = {tick: 12, axisGap: 16, label: 36, unitGap: 16, endGap: 16, point: 14} as const;
+const CHART = {tick: 12, axisGap: 16, label: 42, unitGap: 16, endGap: 16, point: 14} as const;
 
 /** Satz eines Stichworts in seinem Kasten auf einem Blatt aus Formen. */
 const SHAPE_ALIGN = {links: 'flex-start', mitte: 'center', rechts: 'flex-end'} as const;
@@ -445,7 +445,7 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
   const marker = markerStart === null ? 0 : move(markerStart);
   const line = (text: string) => <MarkedLine line={text} marker={marker} color={colors.marker} />;
   const place: React.CSSProperties = {position: 'absolute', left: overlay.x, top: overlay.y, transform: OVERLAY_ANCHOR[overlay.anchor]};
-  const label: React.CSSProperties = {fontFamily: fonts.label, fontWeight: 700, fontSize: 24, lineHeight: 1.5, letterSpacing: '0.12em', textTransform: 'uppercase', color: colors.ink, whiteSpace: 'nowrap'};
+  const label: React.CSSProperties = {fontFamily: fonts.label, fontWeight: 700, fontSize: 28, lineHeight: 1.5, letterSpacing: '0.12em', textTransform: 'uppercase', color: colors.ink, whiteSpace: 'nowrap'};
   switch (overlay.kind) {
     case 'linie': {
       const [toX, toY] = overlay.to ?? [overlay.x, overlay.y];
@@ -470,7 +470,7 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
               gap: 12,
             }}
           >
-            {overlay.label ? <div style={{...label, fontSize: 28}}>{line(overlay.label)}</div> : null}
+            {overlay.label ? <div style={label}>{line(overlay.label)}</div> : null}
             <div style={{fontFamily: fonts.display, fontWeight: 700, fontSize: 64, lineHeight: 1.1, color: colors.ink}}>{line(overlay.title ?? '')}</div>
             {(overlay.lines ?? []).map((text, index) => (
               <div key={index} style={{fontFamily: fonts.text, fontSize: 40, lineHeight: 1.4, color: colors.ink}}>
