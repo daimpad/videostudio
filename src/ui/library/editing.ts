@@ -110,17 +110,25 @@ export const carriersFor = (scene: SceneEdit, motif: Motif) => (motif.ansatz ===
 const folded = (text: string) => text.toLocaleLowerCase('de');
 
 /** Motive, die zur Szene passen. Ein Motiv, das in eine andere Szene führt, braucht mehr als eine Auswahl und bleibt weg. */
-export function motifsFor(scene: SceneEdit, motifs: readonly Motif[], query: string): Motif[] {
+export function motifsFor(scene: SceneEdit, motifs: readonly Motif[], query: string, group = ''): Motif[] {
   const words = folded(query).split(/\s+/).filter(Boolean);
   // Die genaue Nummer steht vorn, dann der Treffer im Namen, dann alles Übrige in der Reihenfolge der Liste.
   const rank = (motif: Motif) => (words.length === 0 ? 0 : words.join(' ') === String(motif.nr) ? 0 : words.every((word) => folded(motif.name).includes(word)) ? 1 : 2);
   const fitting = motifs.filter((motif) => {
     if (motif.buehne !== scene.buehne || (motif.zu !== null && motif.zu !== 'frei')) return false;
     if (motif.ansatz !== null && carriersFor(scene, motif).length === 0) return false;
+    if (group !== '' && motif.gruppe !== group) return false;
     const text = folded(`${motif.nr} ${motif.name} ${motif.zweck} ${motif.text} ${motif.gruppe}`);
     return words.every((word) => text.includes(word));
   });
   return fitting.sort((a, b) => rank(a) - rank(b));
+}
+
+/** Die Gruppen dieser Motive in der Reihenfolge des Alphabets, mit der Zahl der Motive. */
+export function motifGroups(motifs: readonly Motif[]): {name: string; count: number}[] {
+  const counts = new Map<string, number>();
+  for (const {gruppe} of motifs) counts.set(gruppe, (counts.get(gruppe) ?? 0) + 1);
+  return [...counts].map(([name, count]) => ({name, count})).sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 
 /** Das neue Motiv beginnt, wo das alte begann, und behält Träger und Klang, soweit es sie auch hat. */

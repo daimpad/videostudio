@@ -5,6 +5,7 @@ import {EpisodeView} from './EpisodeView';
 import {LibraryHome} from './LibraryHome';
 import {NotesView} from './NotesView';
 import {BRAND_HASH, LIBRARY_HASH, NOTES_HASH, type LibraryRoute} from './route';
+import {restartText} from './sync';
 import {useLibrary, type LibraryState} from './useLibrary';
 import './library.css';
 
@@ -75,6 +76,7 @@ export function LibraryApp({route}: {route: LibraryRoute}) {
     window.scrollTo({top: 0});
   }, [page]);
 
+  const restart = restartText(state.sync?.restart ?? 'nein');
   let content;
   if (library === null) content = <p>Die Bibliothek wird gelesen …</p>;
   else if (library.folder === null) content = <FolderForm state={state} />;
@@ -116,6 +118,11 @@ export function LibraryApp({route}: {route: LibraryRoute}) {
           <div className="befund">
             <p>Zum Zeichnen der Szenen fehlt auf diesem Rechner noch etwas. Diese Befehle richten es ein:</p>
             <pre>{state.missing.join('\n')}</pre>
+          </div>
+        )}
+        {restart !== null && (
+          <div className="befund" role="status">
+            <p>{restart}</p>
           </div>
         )}
         {content}

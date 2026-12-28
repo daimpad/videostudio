@@ -17,6 +17,14 @@ export interface BrandProfileFiles {
   stand: string;
   /** Inhalt je Datei in Base64. */
   dateien: Record<string, string>;
+  /** Ersetzte Fassungen, neueste zuerst. Ein älteres Werkzeug nennt keine. */
+  frueher?: BrandVersion[];
+}
+
+export interface BrandVersion {
+  id: string;
+  /** Wann sie ersetzt wurde. */
+  zeit: string;
 }
 
 export interface BrandSaved {
@@ -25,6 +33,7 @@ export interface BrandSaved {
   /** Ordner des Profils, relativ zu den Erklärfilmen. */
   ordner: string;
   profile: BrandProfile[];
+  frueher?: BrandVersion[];
 }
 
 /** `stand` nennt den Stand auf der Platte, den der Nutzer ersetzen will; null: Es soll noch keinen geben. */

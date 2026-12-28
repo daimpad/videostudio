@@ -11,6 +11,8 @@ const NAME_PATTERN = /^[\w-]+$/;
 
 export const libraryDir = (root: string): string => path.join(root, 'analysis', 'bibliothek');
 export const libraryFolderFile = (root: string): string => path.join(libraryDir(root), 'ordner.json');
+/** Was zuletzt auf GitHub gesichert wurde. */
+export const librarySavedFile = (root: string): string => path.join(libraryDir(root), 'sicherung.json');
 export const libraryNotesFile = (root: string): string => path.join(libraryDir(root), 'anmerkungen.json');
 
 /** Ordner mit den Szenenbildern einer Folge. */

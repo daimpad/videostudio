@@ -1,8 +1,11 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {JobState} from '../../shared/api';
 import type {EpisodeFilmResult, LibraryImagesResult, LibraryNotes, LibraryResponse} from '../../shared/library';
+import type {ScenePlayResult} from '../../shared/libraryEdit';
+import type {ChangedParts, SyncState, UpdateResult} from '../../shared/librarySync';
 import {api} from '../api';
 import {counted} from '../format';
+import {savedText, updateText} from './sync';
 
 /** Der Zustand der Bibliothek: Folgen, Anmerkungen, laufender Auftrag und Meldungen. */
 
@@ -34,6 +37,13 @@ export interface LibraryState {
   checkRules(episode: string): Promise<void>;
   /** Rendert den Film einer Folge und wartet, bis er fertig ist. */
   renderFilm(episode: string, draft: boolean): Promise<void>;
+  /** Zeichnet eine Szene ganz und mischt ihren Ton. null, wenn das nicht ging oder abgebrochen wurde. */
+  playScene(episode: string, scene: string): Promise<ScenePlayResult | null>;
+  /** Was nur auf diesem Rechner liegt. null, solange es nicht bekannt ist. */
+  sync: SyncState | null;
+  readSync(): Promise<void>;
+  saveChanges(): Promise<void>;
+  updateStudio(): Promise<void>;
   /** Ergebnis des letzten Renderns seit dem Öffnen der Seite. */
   film: EpisodeFilmResult | null;
   /** Zeigt den Fortschritt eines Auftrags, den die Seite des Erscheinungsbilds gestartet hat. */
@@ -53,6 +63,7 @@ export function useLibrary(): LibraryState {
   const [messages, setMessages] = useState<LibraryMessage[]>([]);
   const [missing, setMissing] = useState<string[]>([]);
   const [film, setFilm] = useState<EpisodeFilmResult | null>(null);
+  const [sync, setSync] = useState<SyncState | null>(null);
   const nextId = useRef(1);
   const mounted = useRef(true);
 
@@ -76,19 +87,19 @@ export function useLibrary(): LibraryState {
 
   /** Folgt einem Auftrag. Neue Szenenbilder erscheinen schon, während er läuft. */
   const follow = useCallback(
-    async (started: JobState) => {
+    async (started: JobState): Promise<JobState | null> => {
       let current = started;
       let stage = started.stage;
       setJob(current);
       while (current.status === 'laeuft') {
         await sleep(POLL_MS);
-        if (!mounted.current) return;
+        if (!mounted.current) return null;
         try {
           current = (await api.job(current.id)).job;
         } catch (error) {
           say('fehler', errorText(error));
           setJob(null);
-          return;
+          return null;
         }
         setJob(current);
         // Der Name der Folge steht vor dem Doppelpunkt. Wechselt er, ist eine fertig.
@@ -103,13 +114,14 @@ export function useLibrary(): LibraryState {
         setFilm(current.result as EpisodeFilmResult);
         say('ok', `${current.label}: fertig.`);
       }
-      if (current.kind !== 'szenenbilder') return;
+      if (current.kind !== 'szenenbilder') return current;
       await reload();
       const result = current.result as LibraryImagesResult | null;
-      if (current.status !== 'fertig' || result === null) return;
+      if (current.status !== 'fertig' || result === null) return current;
       setMissing(result.missing);
       say('ok', `${counted(result.rendered, 'Szenenbild', 'Szenenbilder')} berechnet.`);
       if (result.failed > 0) say('fehler', `${counted(result.failed, 'Szenenbild ließ', 'Szenenbilder ließen')} sich nicht berechnen. Der Grund steht an der Szene.`);
+      return current;
     },
     [reload, say],
   );
@@ -184,6 +196,47 @@ export function useLibrary(): LibraryState {
     [follow, say],
   );
 
+  const playScene = useCallback(
+    async (episode: string, scene: string) => {
+      try {
+        const done = await follow((await api.playScene(episode, scene)).job);
+        return done?.status === 'fertig' ? (done.result as ScenePlayResult) : null;
+      } catch (error) {
+        say('fehler', errorText(error));
+        return null;
+      }
+    },
+    [follow, say],
+  );
+
+  const readSync = useCallback(async () => {
+    try {
+      setSync(await api.syncState());
+    } catch {
+      // Ohne diese Auskunft fehlt nur die Zeile mit den beiden Knöpfen.
+      setSync(null);
+    }
+  }, []);
+
+  /** Führt Sichern oder Holen aus und liest danach, was noch offen ist. */
+  const syncing = useCallback(
+    async <T,>(start: () => Promise<{job: JobState}>, tell: (result: T) => string) => {
+      try {
+        const done = await follow((await start()).job);
+        if (done?.status === 'fertig') say('ok', tell(done.result as T));
+      } catch (error) {
+        say('fehler', errorText(error));
+      }
+      await readSync();
+    },
+    [follow, readSync, say],
+  );
+  const saveChanges = useCallback(() => syncing<ChangedParts>(api.saveChanges, savedText), [syncing]);
+  const updateStudio = useCallback(async () => {
+    await syncing<UpdateResult>(api.updateStudio, updateText);
+    await reload();
+  }, [reload, syncing]);
+
   const followJob = useCallback(
     async (id: string) => {
       try {
@@ -207,7 +260,7 @@ export function useLibrary(): LibraryState {
 
   const busy = job !== null && job.status === 'laeuft';
   return useMemo(
-    () => ({library, job, busy, messages, missing, say, dismiss, reload, saveFolder, change, renderImages, checkRules, renderFilm, film, followJob, cancel, adopt: setLibrary}),
-    [library, job, busy, messages, missing, say, dismiss, reload, saveFolder, change, renderImages, checkRules, renderFilm, film, followJob, cancel],
+    () => ({library, job, busy, messages, missing, say, dismiss, reload, saveFolder, change, renderImages, checkRules, renderFilm, playScene, sync, readSync, saveChanges, updateStudio, film, followJob, cancel, adopt: setLibrary}),
+    [library, job, busy, messages, missing, say, dismiss, reload, saveFolder, change, renderImages, checkRules, renderFilm, playScene, sync, readSync, saveChanges, updateStudio, film, followJob, cancel],
   );
 }

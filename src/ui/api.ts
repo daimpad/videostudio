@@ -16,6 +16,7 @@ import type {
 import type {Design} from '../shared/design';
 import type {Edit} from '../shared/edit';
 import type {LibraryApproval, LibraryNoteChange, LibraryNotes, LibraryResponse, NewLibraryNote} from '../shared/library';
+import type {SyncState} from '../shared/librarySync';
 import type {EditChoices, EditRequest, EditResponse, EpisodeEdit, PreviewRequest, ScenePreview} from '../shared/libraryEdit';
 
 /** Zugriff der Oberfläche auf den Server des Studios. Jede Antwort ist bereits geprüft, Fehler tragen die Meldung des Servers. */
@@ -149,6 +150,10 @@ export const api = {
   undoEdit: (episode: string) => request<EditResponse>('POST', '/api/library/edit/undo', {episode}),
   previewScene: (body: PreviewRequest) => request<ScenePreview>('POST', '/api/library/edit/preview', body),
   renderFilm: (episode: string, draft: boolean) => request<Started>('POST', '/api/library/film', {episode, draft}),
+  syncState: () => request<SyncState>('GET', '/api/library/sync'),
+  saveChanges: () => request<Started>('POST', '/api/library/sync/save', {}),
+  updateStudio: () => request<Started>('POST', '/api/library/sync/update', {}),
+  playScene: (episode: string, scene: string) => request<Started>('POST', '/api/library/play', {episode, scene}),
   checkRules: (episode: string) => request<Started>('POST', '/api/library/edit/check', {episode}),
 
   /** Adresse der Seite, die ein Erscheinungsbild einstellt. */

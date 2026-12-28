@@ -48,7 +48,8 @@ export function registerBrandRoutes(app: Express, {root, services, config, asUse
 
   app.get('/api/brand/profile', async (request, response) => {
     const id = typeof request.query.id === 'string' ? request.query.id : '';
-    response.json(await asUserError(409, readBrandProfile(await folderOrFail(root), id, services.brandTool)));
+    const version = typeof request.query.fassung === 'string' ? request.query.fassung : null;
+    response.json(await asUserError(409, readBrandProfile(await folderOrFail(root), id, version, services.brandTool)));
   });
 
   app.post('/api/brand/profile', async (request, response) => {

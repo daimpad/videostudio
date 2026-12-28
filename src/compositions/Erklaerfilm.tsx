@@ -894,6 +894,12 @@ export function loadFilm(src: string): Promise<LoadedFilm> {
   return pending;
 }
 
+/** Gibt die Bilder einer Szenendatei frei, die nicht mehr gezeigt wird. Eine ganze Szene braucht viele Megabyte. */
+export function forgetFilm(src: string): void {
+  loadedFilms.delete(src);
+  pendingFilms.delete(src);
+}
+
 /** Gezeichnete Szene: zeigt Bild für Bild das SVG aus der Szenendatei, darüber den Untertitel. */
 const SceneFilm: React.FC<{scene: PlacedScene; film: ExplainerFilm; design: ExplainerDesign}> = ({scene, film, design}) => {
   const frame = useCurrentFrame();

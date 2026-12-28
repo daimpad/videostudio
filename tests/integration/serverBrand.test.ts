@@ -63,6 +63,9 @@ describe('Erscheinungsbild in der Schnittstelle', () => {
     answer = {stand: 'abc', dateien: {'profil.json': 'e30='}};
     expect(await studio.json('/api/brand/profile?id=stadtwerk')).toEqual(answer);
     expect(calls.at(-1)?.args).toEqual(['hole', '--', 'stadtwerk']);
+    answer = {...answer, frueher: [{id: '20261228-140000', zeit: '2026-12-28T14:00:00Z'}]};
+    expect(await studio.json('/api/brand/profile?id=stadtwerk&fassung=20261228-140000')).toEqual(answer);
+    expect(calls.at(-1)?.args).toEqual(['hole', '--', 'stadtwerk', '20261228-140000']);
 
     answer = {id: 'stadtwerk', stand: 'def', ordner: 'animationssystem/profile/stadtwerk', profile: [PROFILE]};
     const body = {id: 'stadtwerk', stand: 'abc', dateien: {'schriften/a.ttf': 'A'.repeat(5_000_000)}};

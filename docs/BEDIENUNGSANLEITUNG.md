@@ -105,12 +105,13 @@ Die Bibliothek zeigt alle Serien, Folgen und Szenen aus dem Ordner der Erklärfi
 
 - **Finden:** Das Suchfeld durchsucht Titel, Serie und gesprochenen Text. „Folgen“ und „Szenen“ wechseln zwischen ganzen Folgen und einzelnen Szenen, „Mit Anmerkungen“ zeigt nur, was offen ist, „Geplante zeigen“ auch Folgen ohne Szenen. „Weiterarbeiten“ führt zur zuletzt geöffneten Szene.
 - **Bilder:** Solange es zu einer Szene kein Bild gibt, steht dort ihr Text. „Bilder dieser Folge berechnen“ zeichnet eine Folge, „Alle Bilder berechnen“ alle. Das geschieht auf dem eigenen Rechner und braucht je Folge ungefähr eine halbe bis eine Minute. Währenddessen kannst du weiterblättern. „Abbrechen“ unten beendet das Zeichnen, fertige Bilder bleiben, und der nächste Lauf macht dort weiter. Ändert sich eine Szene, zählt ihr Bild wieder als fehlend.
-- **Ansehen:** Gibt es einen fertigen Film, spielt „Abspielen“ ihn ab der gewählten Szene, auch mit der Leertaste. Die Pfeiltasten gehen zur vorigen und nächsten Szene. „Film“ und „Szenenbild“ wechseln die Ansicht.
+- **Ansehen:** Gibt es einen fertigen Film, spielt „Film abspielen“ ihn ab der gewählten Szene, auch mit der Leertaste. Die Pfeiltasten gehen zur vorigen und nächsten Szene, links neben dem Bild stehen alle Szenen der Folge. „Film“ und „Szenenbild“ wechseln die Ansicht.
+- **Eine Szene bewegt ansehen:** „Szene abspielen“ zeigt die gewählte Szene mit Bewegung, Stimme und Klängen, auch ohne gerenderten Film. Der Rechner zeichnet sie dafür einmal ganz. Das dauert einige Sekunden, bei einer langen Szene mit mehreren Personen eine halbe Minute; beim nächsten Mal ist sie gleich da. Übergänge, Kapitelkarten und Hintergrundmusik gehören zum ganzen Film und fehlen hier. „Szene schließen“ führt zum Bild zurück.
 - **Ändern:** Der Reiter „Ändern“ zeigt rechts, was sich an der Szene ändern lässt. Jede Änderung ist sofort gespeichert und das Bild wird neu gezeichnet. „Rückgängig“ nimmt die letzte zurück, auch mehrmals. „Vorher“ zeigt das zuletzt berechnete Szenenbild.
   - **Text im Bild:** Eine Karte lässt sich im Bild ziehen oder mit den Pfeiltasten verschieben. Ihren Text änderst du rechts. Bei „Erscheint“ und „Verschwindet“ klickst du im gesprochenen Text unter dem Bild auf das Wort.
-  - **Motiv:** „Anderes Motiv wählen“ sucht nach Name, Nummer oder Bedeutung. Angeboten wird nur, was zur Szene passt.
+  - **Motiv:** „Anderes Motiv wählen“ zeigt die Motive als kleine Bilder. Suchen lässt sich nach Name, Nummer oder Bedeutung, „Gruppe“ grenzt die Auswahl ein, „Weitere zeigen“ setzt sie fort. Angeboten wird nur, was zur Szene passt.
   - **Bild:** Kamera, Tageszeit und Wetter und die Mienen der Personen.
-  - **Ton und Pausen:** Musik leiser oder schweigend, Pausen zwischen den Sätzen, Klang und Geräusch zum Motiv. Zu hören ist das erst im gerenderten Film.
+  - **Ton und Pausen:** Musik leiser oder schweigend, Pausen zwischen den Sätzen, Klang und Geräusch zum Motiv. Klang, Geräusch und Pausen sind mit „Szene abspielen“ zu hören, die Musik erst im gerenderten Film.
   - **Tafeln:** Auf der Titeltafel stehen neben dem Text auch Motiv und Ausschnitt des Vorschaubilds.
   - Den gesprochenen Text ändert der Editor nicht, er gehört zur Aufnahme.
 - **Regeln prüfen:** Prüft alle geänderten Szenen der Folge nach den Regeln der Zeichenbibliothek. Das dauert bis zu einer Minute. Ein Klick auf eine genannte Szene führt dorthin.
@@ -119,6 +120,8 @@ Die Bibliothek zeigt alle Serien, Folgen und Szenen aus dem Ordner der Erklärfi
 - **Film rendern:** Der Knopf oben rechts öffnet das Feld zum Rendern. „Vor dem Rendern“ nennt, was noch fehlt, etwa Szenen ohne Aufnahme oder ohne Abnahme. Das hindert dich nicht, nur eine nicht gezeichnete Szene tut es. „Entwurf“ hat die halbe Auflösung und ist zum Ansehen da, „Fertiger Film“ die volle, mit Untertiteldateien, getrennten Tonspuren und Prüfung. „Rendern starten“ zeichnet die Szenen, setzt die Hintergrundmusik und rendert. Unten steht, wie weit es ist, „Abbrechen“ beendet es, ohne etwas Halbes zu hinterlassen. Solange es läuft, sollte der Rechner nichts anderes Schweres tun, und das Fenster des Studios muss offen bleiben.
   - Danach zeigt „Film ansehen“ den neuen Film. Bei einem fertigen Film stehen darunter die Befunde der Prüfung, ein Klick auf die Zeit führt zur Stelle. Jede Fassung bleibt im Ordner `output` erhalten, die Bibliothek zeigt die neueste.
 - **Weitergeben:** Unter „Anmerkungen“ stehen alle zusammen. „Für die Bearbeitung kopieren“ legt die offenen als Text in die Zwischenablage, „Als Datei speichern“ lädt sie als Datei herunter. Mit „Erledigt“ verschwindet eine Anmerkung aus der Liste, „Erledigte zeigen“ holt sie zurück.
+- **Änderungen sichern:** In der Übersicht steht, ob Änderungen nur auf diesem Rechner liegen. „Änderungen sichern“ legt sie auf GitHub in einem eigenen Zweig ab, dazu gehören Szenen, Tafeln, Vorschaubilder und gespeicherte Erscheinungsbilder. Andere geänderte Dateien bleiben unberührt. In den gemeinsamen Stand kommen die Änderungen dadurch noch nicht.
+- **Neuesten Stand holen:** Holt, was sich bei den Erklärfilmen, der Zeichenbibliothek und am Programm getan hat. Eigene Änderungen bleiben erhalten. Ist dieselbe Datei hier und auf GitHub verschieden geändert, nennt die Meldung sie, und es ändert sich nichts. Ist das Programm neuer geworden, bittet eine Meldung um den Neustart.
 
 ### Das Erscheinungsbild einer anderen Organisation
 
@@ -126,14 +129,15 @@ Der Bereich „Erscheinungsbild“ öffnet den CI-Editor. Er stellt ein, wie ein
 
 - **Beginnen:** „Beginnen mit“ bietet eine Vorlage oder ein Profil, das schon auf diesem Rechner liegt. „Profil hochladen“ nimmt eine ZIP-Datei oder die einzelnen Dateien.
 - **Einstellen:** Die Standbilder ändern sich sofort mit. „Prüfung“ nennt, was noch nicht geht, etwa zu wenig Kontrast.
-- **Speichern:** „Profil speichern“ legt es im Ordner der Erklärfilme ab. Liegt unter derselben Kennung schon ein anderes, wird es erst ersetzt, wenn du „Vorhandenes ersetzen“ drückst. Ungespeichertes bleibt in diesem Browser erhalten, auch wenn du den Bereich wechselst.
+- **Speichern:** „Profil speichern“ legt es im Ordner der Erklärfilme ab. Liegt unter derselben Kennung schon ein anderes, wird es erst ersetzt, wenn du „Vorhandenes ersetzen“ drückst. Oben steht, ob der gezeigte Stand gespeichert ist. Ungespeichertes bleibt in diesem Browser erhalten, auch wenn du den Bereich wechselst. Öffnest du ein anderes Profil, holt „Zurückholen“ in der Meldung deine Änderungen wieder.
+- **Frühere Fassungen:** Was beim Speichern ersetzt wird, bleibt erhalten, je Profil die letzten zwanzig. „Frühere Fassungen“ öffnet eine davon. Gespeichert wird sie erst mit „Profil speichern“.
 - **Rendern:** Unter „Film“ wählst du die Probe von 47 Sekunden oder eine Folge, unter „Fassung“ Entwurf oder fertigen Film. „Speichern und rendern“ startet den Lauf, Fortschritt und „Abbrechen“ stehen unten. Der Film erscheint danach auf derselben Seite und liegt im Ordner `output`. An der Folge selbst ändert sich nichts, und in der Bibliothek bleibt ihr eigener Film stehen.
 
 Zum Zeichnen braucht der Rechner Python und den Ordner der Zeichenbibliothek neben dem Ordner der Erklärfilme. Fehlt etwas, nennt die Oberfläche die Befehle, die es einrichten.
 
 ## 8. Wo liegt was
 
-Alle Daten liegen im Projektordner. Im Git-Repository steht nur das Programm: Videos, Projekte und Ergebnisse gibt es nur auf diesem Rechner. Wer sie sichern will, sichert diese Ordner selbst.
+Alle Daten liegen im Projektordner. Im Git-Repository steht nur das Programm: Videos, Projekte und Ergebnisse gibt es nur auf diesem Rechner. Wer sie sichern will, sichert diese Ordner selbst. Für Änderungen an Erklärfilmen gibt es in der Bibliothek „Änderungen sichern“.
 
 | Ordner | Inhalt |
 |---|---|
@@ -158,6 +162,7 @@ Alle Daten liegen im Projektordner. Im Git-Repository steht nur das Programm: Vi
 | Bei einer Montage ist „Fertiges Video exportieren“ gesperrt | Die Schnittliste ist nicht freigegeben, oder die Prüfung hat einen Fehler gefunden. Der Grund steht darüber | Im Schritt Schnittliste den Befund beim Ausschnitt lesen, beheben, freigeben |
 | Unter der Vorschau einer Montage steht, dass nicht gespeichert wird | Die Schnittliste wurde inzwischen an anderer Stelle geändert (zweites Fenster, von Hand) | Den Knopf „Änderungen verwerfen und die Datei neu laden“ benutzen |
 | In der Bibliothek steht „Das Bild ließ sich nicht berechnen“ | Diese Szene hat einen Fehler in ihrer Beschreibung | Der Grund steht dahinter. Nach der Korrektur die Bilder der Folge neu berechnen |
+| „Neuesten Stand holen“ nennt Dateien, die verschieden geändert sind | Hier und auf GitHub wurde dieselbe Szene geändert | „Änderungen sichern“ drücken und beide Fassungen von Claude zusammenführen lassen |
 | Die Vorschau ruckelt oder bleibt stehen | Der Tab liegt im Hintergrund, der Browser bremst ihn | Den Tab in den Vordergrund holen |
 | Die Prüfung eines fertigen Videos meldet einen Fehler | Format, Ton, Bild oder Untertitel weichen ab | Die Einzelheiten stehen beim Video. Erklärt sind die Prüfpunkte in der README unter [Qualitätsprüfung](../README.md#qualitätsprüfung) |
 | Nach einer Aktualisierung des Programms sieht die Oberfläche aus wie vorher | Seite und Programm laden Änderungen nicht von selbst nach | Das Studio beenden, neu starten und die Seite neu laden |

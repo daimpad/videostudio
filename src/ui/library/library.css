@@ -482,6 +482,14 @@
   font-size: 30px;
 }
 
+.bibliothek .stand {
+  margin: 0 0 20px;
+}
+
+.bibliothek .stand p {
+  margin: 0;
+}
+
 .bibliothek .such {
   position: sticky;
   top: 59px;
@@ -575,16 +583,17 @@
 
 .bibliothek .pult {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 24px;
+  grid-template-columns: 148px minmax(0, 1fr) 340px;
+  gap: 20px;
   align-items: start;
+  scroll-margin-top: 72px;
   margin-top: 14px;
 }
 
 .bibliothek .buehne {
   position: relative;
   /* Bild, Leiste und Text passen zusammen auf einen Bildschirm. */
-  max-width: calc((100vh - 330px) * 16 / 9);
+  max-width: calc((100vh - 310px) * 16 / 9);
   min-width: min(100%, 560px);
   aspect-ratio: 16 / 9;
   border: 3px solid var(--tinte);
@@ -672,15 +681,19 @@
   font-size: 21px;
 }
 
+/* Die Szenen stehen immer neben dem Bild und rollen für sich, auch wenn die Seite weiterläuft. */
 .bibliothek .streifen {
-  display: flex;
+  position: sticky;
+  top: 72px;
+  display: grid;
   gap: 8px;
-  overflow-x: auto;
-  padding: 4px 4px 10px;
+  max-height: calc(100vh - 212px - var(--leiste, 0px));
+  overflow-y: auto;
+  padding: 4px;
+  scrollbar-width: thin;
 }
 
 .bibliothek .streifen button {
-  flex: 0 0 148px;
   padding: 0;
   text-align: left;
 }
@@ -782,7 +795,7 @@
 
 /* Unter dem Bild stehen hier noch die Wörter zum Wählen. */
 .bibliothek .buehne-still {
-  max-width: calc((100vh - 400px) * 16 / 9);
+  max-width: calc((100vh - 370px) * 16 / 9);
   cursor: default;
 }
 
@@ -797,6 +810,11 @@
 
 .bibliothek .probe * {
   min-width: auto;
+}
+
+.bibliothek .probe-spiel {
+  z-index: 3;
+  cursor: default;
 }
 
 .bibliothek .griff {
@@ -1041,9 +1059,9 @@
 }
 
 .bibliothek .wahl {
-  width: min(860px, calc(100vw - 32px));
-  max-height: calc(100vh - 48px);
-  padding: 20px;
+  width: min(1180px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 0 20px 20px;
   border: 3px solid var(--tinte);
   background: var(--papier);
   color: var(--tinte);
@@ -1053,29 +1071,85 @@
   background: rgb(0 0 0 / 55%);
 }
 
-.bibliothek .wahl > * + * {
-  margin-top: 14px;
+/* Suche und Gruppe bleiben stehen, während die Bilder darunter durchlaufen. */
+.bibliothek .wahl-kopf {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  gap: 10px;
+  padding: 16px 0 10px;
+  background: var(--papier);
+}
+
+.bibliothek .wahl-suche {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 280px);
+  gap: 14px;
 }
 
 .bibliothek .motive {
   display: grid;
-  gap: 8px;
-  margin-bottom: 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  gap: 14px;
+  margin: 4px 0 16px;
   padding: 0;
   list-style: none;
 }
 
 .bibliothek .motive button {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
-  gap: 10px;
+  grid-template-rows: auto 1fr;
   width: 100%;
+  height: 100%;
+  padding: 0;
   text-align: left;
+}
+
+.bibliothek .motive button[aria-pressed='true'] {
+  outline: 4px solid var(--tinte);
+}
+
+.bibliothek .motive .bild {
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-bottom: 1.5px solid var(--tinte);
+  color: var(--tinte);
+}
+
+.bibliothek .motiv-text {
+  padding: 8px 10px 10px;
+}
+
+.bibliothek .motiv-text .klein {
+  display: block;
+  margin-top: 4px;
+}
+
+/* Die ganze Beschreibung steht im Hinweis unter dem Mauszeiger. Hier zählt das Bild. */
+.bibliothek .motiv-text span.klein {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
 }
 
 @media (max-width: 1000px) {
   .bibliothek .pult {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bibliothek .streifen {
+    z-index: 3;
+    display: flex;
+    top: 59px;
+    overflow: auto hidden;
+    background: var(--papier);
+  }
+
+  .bibliothek .streifen button {
+    flex: 0 0 120px;
   }
 
   .bibliothek :is(.buehne, .buehne-still) {

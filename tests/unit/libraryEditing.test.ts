@@ -11,6 +11,7 @@ import {
   firstCue,
   isSilent,
   motifsFor,
+  motifGroups,
   movable,
   moveBy,
   musicMode,
@@ -92,6 +93,14 @@ describe('Motiv wählen', () => {
     expect(ids('224')).toEqual(['sieb', 'treppe']);
     expect(ids('sieb')).toEqual(['sieb', 'menue']);
     expect(ids('')).toEqual(['treppe', 'sieb', 'menue']);
+  });
+
+  it('zeigt auf Wunsch nur eine Gruppe und nennt die Gruppen, aus denen etwas passt', () => {
+    const list = [motif('flut', {gruppe: 'Wasser'}), motif('tor', {gruppe: 'Wege'}), motif('tisch', {gruppe: 'Dinge', buehne: true}), motif('see', {gruppe: 'Wasser'})];
+    const free = scene({buehne: false});
+    expect(motifsFor(free, list, '', 'Wasser').map(({id}) => id)).toEqual(['flut', 'see']);
+    expect(motifsFor(free, list, 'see', 'Wege')).toEqual([]);
+    expect(motifGroups(motifsFor(free, list, ''))).toEqual([{name: 'Wasser', count: 2}, {name: 'Wege', count: 1}]);
   });
 
   it('behält Beginn, Träger und Klang', () => {

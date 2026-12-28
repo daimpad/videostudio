@@ -17,6 +17,8 @@ import {findMissingAssets, loadDesign, saveDesign} from '../services/design';
 import {probeFile} from '../services/ffmpeg/probe';
 import type {renderLibraryImages} from '../services/library/images';
 import type {renderEpisodeFilm} from '../services/library/film';
+import type {prepareScenePlay} from '../services/library/play';
+import type {saveChanges, updateStudio} from '../services/library/sync';
 import type {BrandTool} from '../services/library/brand';
 import type {EditTool} from '../services/library/edit';
 import type {MediaServer} from '../services/media/server';
@@ -70,6 +72,12 @@ export interface StudioServices {
   renderLibraryImages: typeof renderLibraryImages;
   /** Baut den Film einer Folge der Bibliothek. */
   renderEpisodeFilm: typeof renderEpisodeFilm;
+  /** Bereitet eine Szene zum Abspielen im Browser vor. */
+  prepareScenePlay: typeof prepareScenePlay;
+  /** Legt die Änderungen der Oberfläche auf GitHub ab. */
+  saveChanges: typeof saveChanges;
+  /** Holt den neuesten Stand von Erklärfilmen, Erscheinungsbild und Programm. */
+  updateStudio: typeof updateStudio;
   /** Rechnet die Änderungen des Editors im Ordner der Erklärfilme. */
   libraryEditTool: EditTool;
   /** Liest und speichert Profile anderer Erscheinungsbilder. */
@@ -685,8 +693,8 @@ export function createStudioApp(options: StudioAppOptions): Express {
 
   // ---- Bibliothek der Erklärfilme ----
 
-  registerLibraryRoutes(app, {root, services, config, asUserError, startJob});
-  registerBrandRoutes(app, {root, services, config, asUserError, startJob, jobs});
+  registerLibraryRoutes(app, {root, codeRoot, services, config, asUserError, startJob});
+  registerBrandRoutes(app, {root, codeRoot, services, config, asUserError, startJob, jobs});
 
   // ---- Aufträge ----
 
