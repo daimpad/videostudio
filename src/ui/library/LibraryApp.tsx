@@ -91,7 +91,7 @@ export function LibraryApp({route}: {route: LibraryRoute}) {
   }
 
   return (
-    <div className="bibliothek">
+    <div className={state.busy ? 'bibliothek laeuft' : 'bibliothek'}>
       <header>
         <a className="marke-b" href={LIBRARY_HASH}>
           VideoStudio
@@ -129,8 +129,8 @@ export function LibraryApp({route}: {route: LibraryRoute}) {
             </button>
           </div>
         ))}
-        <JobLine state={state} />
       </div>
+      <JobLine state={state} />
     </div>
   );
 }

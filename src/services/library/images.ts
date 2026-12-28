@@ -15,6 +15,7 @@ import {
   type ExplainerScene,
 } from '../../shared/explainer';
 import {needsImage, type LibraryEpisode, type LibraryImagesResult, type LibraryScene} from '../../shared/library';
+import {CANCELLED} from '../exec';
 import {partialPath, writeJsonAtomic} from '../files';
 import {startMediaServer} from '../media/server';
 import {browserOptions, bundleComposition} from '../render/prepare';
@@ -48,7 +49,7 @@ export interface DrawResult {
 }
 
 /** Zeichnet die Szenen in den Ordner `target`. Tests setzen hier eine Attrappe ein. */
-export type SceneDrawer = (folder: string, descriptions: string[], target: string) => Promise<DrawResult>;
+export type SceneDrawer = (folder: string, descriptions: string[], target: string, signal?: AbortSignal) => Promise<DrawResult>;
 
 /** Liest die Meldungen von szenenbilder.py. Fremde Zeilen werden übergangen. */
 export function readDrawLines(lines: readonly string[]): DrawResult {
@@ -69,8 +70,8 @@ export function readDrawLines(lines: readonly string[]): DrawResult {
   return result;
 }
 
-export const drawWithPython: SceneDrawer = async (folder, descriptions, target) =>
-  readDrawLines(await runTool({folder, tool: 'szenenbilder.py', args: ['--ziel', target, ...descriptions]}));
+export const drawWithPython: SceneDrawer = async (folder, descriptions, target, signal) =>
+  readDrawLines(await runTool({folder, tool: 'szenenbilder.py', args: ['--ziel', target, ...descriptions], signal}));
 
 export interface LibraryImagesRequest {
   root: string;
@@ -79,6 +80,8 @@ export interface LibraryImagesRequest {
   episodes: readonly LibraryEpisode[];
   /** Auch Bilder neu berechnen, die zum Stand der Szene passen, zum Beispiel nach einer Änderung an der Zeichenbibliothek. */
   again?: boolean;
+  /** Bricht den Lauf ab. Fertige Bilder bleiben, der nächste Lauf rechnet den Rest. */
+  signal?: AbortSignal;
   onProgress?: (done: number, total: number, episode: LibraryEpisode) => void;
   draw?: SceneDrawer;
 }
@@ -125,7 +128,7 @@ export function propsOfScene(scene: ExplainerScene, film: ExplainerFilmSource | 
 export const cardFrame = (props: ExplainerProps): number => props.durationInFrames - 2;
 
 export async function renderLibraryImages(request: LibraryImagesRequest): Promise<LibraryImagesResult> {
-  const {root, config, folder, again = false, draw = drawWithPython} = request;
+  const {root, config, folder, again = false, signal, draw = drawWithPython} = request;
   const work = request.episodes.map((episode) => ({episode, scenes: scenesToRender(episode, again)})).filter(({scenes}) => scenes.length > 0);
   const total = work.reduce((sum, {scenes}) => sum + scenes.length, 0);
   const result: LibraryImagesResult = {rendered: 0, failed: 0, missing: []};
@@ -141,6 +144,7 @@ export async function renderLibraryImages(request: LibraryImagesRequest): Promis
     for (let index = 0; index < PARALLEL; index++) browsers.push(await openBrowser('chrome', {chromiumOptions}));
 
     for (const [index, {episode, scenes}] of work.entries()) {
+      if (signal?.aborted) break;
       const listDir = path.join(folder, ...episode.key.split('/'));
       const states: ImageStates = await loadImageStates(root, episode.key);
       await fs.mkdir(libraryImagesDir(root, episode.key), {recursive: true});
@@ -190,17 +194,19 @@ export async function renderLibraryImages(request: LibraryImagesRequest): Promis
       if (cards.length > 0) chunks.push(cards);
 
       await inParallel(chunks, PARALLEL, async (chunk, worker) => {
+        if (signal?.aborted) return;
         let sketches: DrawResult = {drawn: new Map(), errors: new Map(), missing: []};
         let problem: string | null = null;
         if (chunk[0].kind === 'gezeichnet') {
           try {
-            sketches = await draw(folder, chunk.map((scene) => path.resolve(listDir, scene.file!)), path.join(tempDir, String(index)));
+            sketches = await draw(folder, chunk.map((scene) => path.resolve(listDir, scene.file!)), path.join(tempDir, String(index)), signal);
           } catch (error) {
             problem = errorText(error);
           }
           for (const command of sketches.missing) if (!result.missing.includes(command)) result.missing.push(command);
         }
         for (const scene of chunk) {
+          if (signal?.aborted) break;
           const name = imageName(scene);
           let error: string | null = null;
           try {
@@ -219,6 +225,7 @@ export async function renderLibraryImages(request: LibraryImagesRequest): Promis
         await writeState(libraryImageStateFile(root, episode.key), states);
       });
     }
+    if (signal?.aborted) throw new Error(CANCELLED);
     return result;
   } finally {
     await Promise.all(browsers.map((browser) => browser.close({silent: true})));

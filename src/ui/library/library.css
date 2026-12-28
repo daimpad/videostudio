@@ -301,7 +301,7 @@
 .bibliothek main {
   max-width: 1640px;
   margin: auto;
-  padding: 24px var(--rand) 96px;
+  padding: 24px var(--rand) calc(96px + var(--leiste, 0px));
 }
 
 /* Der CI-Editor bringt seine eigene Seite mit und füllt den Rest des Fensters. */
@@ -317,14 +317,14 @@
 .bibliothek iframe {
   display: block;
   width: 100%;
-  height: calc(100vh - 59px);
+  height: calc(100vh - 59px - var(--leiste, 0px));
   border: 0;
 }
 
 .bibliothek .unten {
   position: fixed;
   right: var(--rand);
-  bottom: 16px;
+  bottom: calc(16px + var(--leiste, 0px));
   left: var(--rand);
   z-index: 9;
   display: grid;
@@ -357,8 +357,21 @@
   color: var(--weiss);
 }
 
+/* Der laufende Auftrag hat unten seinen eigenen Platz. Seite und CI-Editor enden darüber, damit er nichts verdeckt. */
+.bibliothek.laeuft {
+  --leiste: 72px;
+}
+
 .bibliothek .auftragszeile {
-  padding: 10px 16px 14px;
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 8;
+  height: var(--leiste);
+  padding: 8px var(--rand);
+  border-top: 3px solid var(--tinte);
+  background: var(--weiss);
 }
 
 .bibliothek progress {

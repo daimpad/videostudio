@@ -54,7 +54,7 @@ Den Tab im Browser kannst du jederzeit schließen, das beendet nichts. Verloren 
 - **Startseite der Videos und Montagen:** die Projekte (je ein Video) und die Montagen (Zusammenschnitte aus mehreren Clips), dazu „Neues Video aufnehmen“ und „Neue Montage“.
 - **Oben der Ablauf:** die Schritte mit ihrem Stand, daneben in einem Satz, was als Nächstes ansteht, und ein Knopf, der dorthin führt.
 - **Rechts die Vorschau:** Sie zeigt das Bild, das später gerendert wird, und folgt jeder Änderung sofort. Damit sie flüssig läuft, muss der Tab im Vordergrund sein.
-- **Unten die Leiste:** der laufende Auftrag mit Fortschritt. Es läuft immer nur ein Auftrag. Wer währenddessen einen zweiten startet, bekommt die Meldung „Es läuft bereits ein Auftrag“ und wartet, bis der erste fertig ist. Abbrechen lässt sich ein Auftrag nur durch Beenden des Programms.
+- **Unten die Leiste:** der laufende Auftrag mit Fortschritt. Es läuft immer nur ein Auftrag. Wer währenddessen einen zweiten startet, bekommt die Meldung „Es läuft bereits ein Auftrag“ und wartet, bis der erste fertig ist. In der Bibliothek lassen sich Bilder und Filme mit „Abbrechen“ beenden, alle anderen Aufträge nur durch Beenden des Programms.
 - **Meldungen:** Erfolgsmeldungen verschwinden nach sechs Sekunden. Fehler und Hinweise bleiben stehen, bis du sie schließt, und nennen, was zu tun ist.
 
 ## 5. Ein Video in fünf Schritten
@@ -104,7 +104,7 @@ Was man dazu wissen sollte:
 Die Bibliothek zeigt alle Serien, Folgen und Szenen aus dem Ordner der Erklärfilme, dazu die fertigen Filme. In diesem Ordner ändert sie nur, was du unter „Ändern“ selbst änderst. Findet das Studio ihn nicht von selbst, fragt es einmal nach dem Pfad („Ordner übernehmen“).
 
 - **Finden:** Das Suchfeld durchsucht Titel, Serie und gesprochenen Text. „Folgen“ und „Szenen“ wechseln zwischen ganzen Folgen und einzelnen Szenen, „Mit Anmerkungen“ zeigt nur, was offen ist, „Geplante zeigen“ auch Folgen ohne Szenen. „Weiterarbeiten“ führt zur zuletzt geöffneten Szene.
-- **Bilder:** Solange es zu einer Szene kein Bild gibt, steht dort ihr Text. „Bilder dieser Folge berechnen“ zeichnet eine Folge, „Alle Bilder berechnen“ alle. Das geschieht auf dem eigenen Rechner und braucht je Folge ungefähr eine halbe bis eine Minute. Währenddessen kannst du weiterblättern. Ändert sich eine Szene, zählt ihr Bild wieder als fehlend.
+- **Bilder:** Solange es zu einer Szene kein Bild gibt, steht dort ihr Text. „Bilder dieser Folge berechnen“ zeichnet eine Folge, „Alle Bilder berechnen“ alle. Das geschieht auf dem eigenen Rechner und braucht je Folge ungefähr eine halbe bis eine Minute. Währenddessen kannst du weiterblättern. „Abbrechen“ unten beendet das Zeichnen, fertige Bilder bleiben, und der nächste Lauf macht dort weiter. Ändert sich eine Szene, zählt ihr Bild wieder als fehlend.
 - **Ansehen:** Gibt es einen fertigen Film, spielt „Abspielen“ ihn ab der gewählten Szene, auch mit der Leertaste. Die Pfeiltasten gehen zur vorigen und nächsten Szene. „Film“ und „Szenenbild“ wechseln die Ansicht.
 - **Ändern:** Der Reiter „Ändern“ zeigt rechts, was sich an der Szene ändern lässt. Jede Änderung ist sofort gespeichert und das Bild wird neu gezeichnet. „Rückgängig“ nimmt die letzte zurück, auch mehrmals. „Vorher“ zeigt das zuletzt berechnete Szenenbild.
   - **Text im Bild:** Eine Karte lässt sich im Bild ziehen oder mit den Pfeiltasten verschieben. Ihren Text änderst du rechts. Bei „Erscheint“ und „Verschwindet“ klickst du im gesprochenen Text unter dem Bild auf das Wort.
