@@ -87,7 +87,7 @@ export function registerLibraryRoutes(app: Express, {root, services, config, asU
     if (episodes.length === 0) throw new HttpError(404, 'Diese Folge gibt es nicht.');
     const studio = await config();
     const label = episode === null ? 'Szenenbilder aller Folgen berechnen' : `Szenenbilder berechnen: ${episodes[0].seriesName}, ${episodes[0].label}`;
-    startJob(response, {kind: 'szenenbilder', project: null, label}, (report) => {
+    startJob(response, {kind: 'szenenbilder', project: null, label, cancellable: true}, (report) => {
       report.progress('Wird vorbereitet', null);
       return services.renderLibraryImages({
         root,
@@ -95,6 +95,7 @@ export function registerLibraryRoutes(app: Express, {root, services, config, asU
         folder,
         episodes,
         again,
+        signal: report.signal,
         onProgress: (done, total, entry) => report.progress(`${entry.seriesName}, ${entry.label}: ${done} von ${total}`, (done / total) * 100),
       });
     });

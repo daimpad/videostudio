@@ -84,9 +84,10 @@ describe('Bibliothek in der Schnittstelle', () => {
 
   it('berechnet Bilder einer Folge oder aller Folgen als Auftrag', async () => {
     const {job} = await studio.json<{job: JobState}>('/api/library/images', {json: {episode: EPISODE}});
-    expect(job).toMatchObject({kind: 'szenenbilder', label: 'Szenenbilder berechnen: Brückenbauen, Teil 1'});
+    expect(job).toMatchObject({kind: 'szenenbilder', label: 'Szenenbilder berechnen: Brückenbauen, Teil 1', cancellable: true});
     expect((await studio.finished(job)).result).toEqual({rendered: 2, failed: 0, missing: []});
     await studio.finished((await studio.json<{job: JobState}>('/api/library/images', {json: {episode: null, again: true}})).job);
+    expect(requests[0].signal).toBeInstanceOf(AbortSignal);
     expect(requests.map(({episodes, again}) => [episodes.length, again])).toEqual([[1, undefined], [2, true]]);
     expect((await studio.request('/api/library/images', {json: {episode: 'weg'}})).status).toBe(404);
   });

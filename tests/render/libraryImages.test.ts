@@ -48,4 +48,20 @@ describe('Szenenbilder der Bibliothek', () => {
     expect(failed.image.error).toBe('Der Anker fehlt.');
     expect(await render()).toEqual({rendered: 0, failed: 0, missing: []});
   });
+
+  it('bricht ab, ohne die Szenen als fehlerhaft zu merken', async () => {
+    const root = path.join(base, 'abbruch');
+    const folder = path.join(base, 'erklaervideos-abbruch');
+    await writeLibraryFolder(folder);
+    await fs.cp(path.join(repoRoot, 'assets'), path.join(root, 'assets'), {recursive: true});
+    await fs.cp(path.join(repoRoot, 'config'), path.join(root, 'config'), {recursive: true});
+    const stop = new AbortController();
+    const draw: SceneDrawer = async (_folder, _descriptions, _target, signal) => {
+      stop.abort();
+      throw new Error(signal?.aborted ? 'beendet' : 'Der Abbruch kam nicht an.');
+    };
+    const episodes = await readLibrary(root, folder);
+    await expect(renderLibraryImages({root, config: await loadStudioConfig(root), folder, episodes, draw, signal: stop.signal})).rejects.toThrow('Der Lauf wurde abgebrochen.');
+    expect((await readLibrary(root, folder))[0].scenes.filter((scene) => scene.kind === 'gezeichnet').map((scene) => scene.image.error)).toEqual([null, null]);
+  });
 });
