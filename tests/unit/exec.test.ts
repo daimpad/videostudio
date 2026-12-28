@@ -34,6 +34,15 @@ describe('run', () => {
     expect(result.stdout).toBe('Sätze mit ü und "Anführungszeichen"');
   });
 
+  it('bricht ein laufendes Programm ab und startet nach dem Abbruch keines mehr', async () => {
+    const started = Date.now();
+    const abort = new AbortController();
+    const running = run(node, ['-e', "console.log('da'); setTimeout(() => {}, 30000)"], {signal: abort.signal, onStdoutLine: () => abort.abort()});
+    await expect(running).rejects.toThrow('abgebrochen');
+    await expect(run(node, ['-e', ''], {signal: abort.signal})).rejects.toThrow('abgebrochen');
+    expect(Date.now() - started).toBeLessThan(10_000);
+  });
+
   it('beendet ein Programm, das länger als erlaubt läuft', async () => {
     const started = Date.now();
     await expect(run(node, ['-e', 'setTimeout(() => {}, 30000)'], {timeoutMs: 300})).rejects.toThrow(/Zeitlimit/);

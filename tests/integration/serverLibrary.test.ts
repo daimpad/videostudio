@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
+import type {EpisodeFilmRequest} from '../../src/services/library/film';
 import type {LibraryImagesRequest} from '../../src/services/library/images';
 import type {JobState} from '../../src/shared/api';
 import type {LibraryNotes, LibraryResponse} from '../../src/shared/library';
@@ -11,6 +12,7 @@ import {startTestStudio, type TestStudio} from './serverHelpers';
 let studio: TestStudio;
 let folder: string;
 const requests: LibraryImagesRequest[] = [];
+const films: EpisodeFilmRequest[] = [];
 
 beforeAll(async () => {
   studio = await startTestStudio({
@@ -18,6 +20,13 @@ beforeAll(async () => {
       requests.push(request);
       request.onProgress?.(1, 2, request.episodes[0]);
       return {rendered: 2, failed: 0, missing: []};
+    },
+    renderEpisodeFilm: async (request) => {
+      films.push(request);
+      request.onProgress?.('Film rendern: 40 %', 51);
+      // Der Entwurf wartet auf den Abbruch, der fertige Film nicht.
+      if (request.draft) await new Promise((_, reject) => request.signal?.addEventListener('abort', () => reject(new Error('beendet'))));
+      return {episode: request.episode, draft: request.draft, file: 'output/fluss/a.mp4', durationSec: 11, check: null, checkProblem: null, warnings: []};
     },
     libraryEditTool: async (dir, command) => {
       if (command === 'lesen') return [{szenen: {}, vorschaubild: null}];
@@ -80,6 +89,33 @@ describe('Bibliothek in der Schnittstelle', () => {
     await studio.finished((await studio.json<{job: JobState}>('/api/library/images', {json: {episode: null, again: true}})).job);
     expect(requests.map(({episodes, again}) => [episodes.length, again])).toEqual([[1, undefined], [2, true]]);
     expect((await studio.request('/api/library/images', {json: {episode: 'weg'}})).status).toBe(404);
+  });
+
+  it('rendert den Film einer Folge als Auftrag und bricht ihn auf Wunsch ab', async () => {
+    const start = (json: unknown) => studio.json<{job: JobState}>('/api/library/film', {json});
+    const {job} = await start({episode: EPISODE, draft: false});
+    expect(job).toMatchObject({kind: 'erklaerfilm', label: 'Film rendern: Brückenbauen, Teil 1', cancellable: true});
+    expect(await studio.finished(job)).toMatchObject({status: 'fertig', result: {episode: EPISODE, file: 'output/fluss/a.mp4'}});
+    expect((await studio.request(`/api/jobs/${job.id}/cancel`, {method: 'POST'})).status).toBe(409);
+
+    const draft = await start({episode: EPISODE, draft: true});
+    expect((await studio.request(`/api/jobs/${draft.job.id}/cancel`, {method: 'POST'})).status).toBe(200);
+    expect(await studio.finished(draft.job)).toMatchObject({status: 'abgebrochen', error: null});
+    expect(films.map((film) => [film.folder, film.episode, film.draft])).toEqual([[folder, EPISODE, false], [folder, EPISODE, true]]);
+  });
+
+  it('rendert keine geplante und keine unvollständig gezeichnete Folge', async () => {
+    const attempt = async (episode: string) => {
+      const response = await studio.request('/api/library/film', {json: {episode, draft: true}});
+      return [response.status, ((await response.json()) as {error: string}).error];
+    };
+    expect((await attempt('fehlt'))[0]).toBe(404);
+    expect(await attempt('fluss-bruecke/clips/clip-02')).toEqual([409, expect.stringContaining('geplant')]);
+    const description = path.join(folder, ...EPISODE.split('/'), 'szenen', 's01b.json');
+    const before = await fs.readFile(description, 'utf8');
+    await fs.rm(description);
+    expect(await attempt(EPISODE)).toEqual([409, 'Diese Szenen sind noch nicht gezeichnet: 01b.']);
+    await fs.writeFile(description, before);
   });
 
   it('verändert den Ordner der Erklärfilme nicht', async () => {

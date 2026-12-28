@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {renderMedia, selectComposition} from '@remotion/renderer';
+import {makeCancelSignal, renderMedia, selectComposition} from '@remotion/renderer';
 import {VERSION as REMOTION_VERSION} from 'remotion/version';
 import type {StudioConfig} from '../../shared/config';
 import {
@@ -28,7 +28,7 @@ import {profileDesign, profileIssue, type ExplainerProfileMark} from '../../shar
 import type {ExportReport} from '../../shared/exportReport';
 import {slugify} from '../../shared/slug';
 import {toSrt, toWebVtt} from '../../shared/srt';
-import {run} from '../exec';
+import {CANCELLED, run} from '../exec';
 import {loadExplainerProfile, type LoadedExplainerProfile} from '../explainerProfile';
 import {probeFile, probeFrameDurations} from '../ffmpeg/probe';
 import {fingerprintFile, finalizeFile, partialPath, writeJsonAtomic} from '../files';
@@ -60,6 +60,8 @@ export interface ExplainerRequest {
   /** Hintergrundmusik für den ganzen Film. Daneben liegt <datei>.json mit der Prüfsumme des Zeitplans, für den sie gesetzt ist. */
   music?: string;
   onProgress?: (percent: number) => void;
+  /** Bricht das Rendern ab. Es bleibt dann keine Datei zurück. */
+  signal?: AbortSignal;
 }
 
 export type ExplainerTimelineRequest = Pick<ExplainerRequest, 'root' | 'config' | 'sceneList' | 'name' | 'profile'>;
@@ -607,6 +609,9 @@ export async function readMusic(config: StudioConfig, music: string, timeline: E
 export async function renderExplainer(request: ExplainerRequest): Promise<ExplainerResult> {
   const {root, config} = request;
   const draft = request.draft ?? false;
+  const stopIfCancelled = () => {
+    if (request.signal?.aborted) throw new Error(CANCELLED);
+  };
   const {title, slug} = explainerTitle(request);
   const sources = await readExplainerSources(request.sceneList);
   const fps = EXPLAINER_FORMAT.fps;
@@ -647,6 +652,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       ffmpegVersion: await ffmpegVersion(config.tools.ffmpeg),
     };
 
+    stopIfCancelled();
     const serveUrl = await bundleComposition(root, path.join(tempDir, 'bundle'));
     const composition = await retryTransient(
       'Komposition laden',
@@ -654,6 +660,9 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       RENDER_RETRY,
     );
     const picture = path.join(tempDir, 'bild.mp4');
+    const {cancelSignal, cancel} = makeCancelSignal();
+    request.signal?.addEventListener('abort', cancel, {once: true});
+    stopIfCancelled();
     await retryTransient('Rendern', () => renderMedia({
       composition,
       serveUrl,
@@ -673,9 +682,11 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
       chromiumOptions: browserOptions(config),
       overwrite: true,
       logLevel: 'error',
+      cancelSignal,
       onProgress: ({progress}) => request.onProgress?.(Math.round(progress * 100)),
     }), RENDER_RETRY);
 
+    stopIfCancelled();
     let finished = picture;
     let loudness: ExplainerReport['loudness'] = null;
     const warnings: string[] = libraryWarnings(provenance.libraries);
@@ -749,6 +760,7 @@ export async function renderExplainer(request: ExplainerRequest): Promise<Explai
         dir: tempDir,
       });
     }
+    stopIfCancelled();
     const stemTarget = (name: StemName) => path.join(outputDir, versionedName(prefix, version, `${name}.flac`));
 
     const report: ExplainerReport = {

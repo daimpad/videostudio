@@ -24,6 +24,8 @@ export interface LibraryRow {
   source: string | null;
   /** Pfad der Szenenbeschreibung, relativ zum Ordner der Folge. */
   file: string | null;
+  /** Pfad der Aufnahme, relativ zum Ordner der Folge. */
+  recording: string | null;
 }
 
 export interface LibraryScene extends LibraryRow {
@@ -33,6 +35,8 @@ export interface LibraryScene extends LibraryRow {
   state: string;
   /** Es gibt etwas zu zeichnen: eine Tafel oder eine geschriebene Beschreibung der Szene. */
   drawable: boolean;
+  /** Die Aufnahme liegt mit ihren Wortzeiten da. Sonst bleibt die Szene im Film stumm. */
+  voiced: boolean;
   image: LibraryImage;
 }
 
@@ -46,6 +50,14 @@ export interface LibraryImage {
 }
 
 /** Ob für eine Szene ein Bild zu berechnen ist. Woran eine Szene schon gescheitert ist, das zählt nicht dazu. */
+/** Was dem Film einer Folge fehlt: Ohne Szenenbeschreibung lässt er sich nicht rendern, ohne Aufnahme bleibt eine Szene stumm. */
+export function filmGaps({scenes}: Pick<LibraryEpisode, 'scenes'>): {undrawn: string[]; silent: string[]} {
+  return {
+    undrawn: scenes.filter((scene) => !scene.drawable).map((scene) => scene.id),
+    silent: scenes.filter((scene) => scene.text !== '' && !scene.voiced).map((scene) => scene.id),
+  };
+}
+
 export const needsImage = (scene: LibraryScene): boolean =>
   scene.drawable && (scene.image.outdated || (scene.image.url === null && scene.image.error === null));
 
@@ -57,6 +69,31 @@ export interface LibraryFilm {
   draft: boolean;
   /** Beginn der Szenen im Film, nach Kennung. */
   starts: Record<string, number>;
+  /** Prüfung nach den Regeln für Filme. null: nicht geprüft, wie jeder Entwurf. */
+  check: FilmCheck | null;
+}
+
+const filmFindingSchema = z.object({
+  /** Stelle im Film, zum Beispiel „1:04,5“. Leer, wenn der ganze Film gemeint ist. */
+  zeit: z.string(),
+  text: z.string(),
+});
+export type FilmFinding = z.infer<typeof filmFindingSchema>;
+/** Die Feldnamen sind die des Werkzeugs filmbau.py. */
+export const filmCheckSchema = z.object({fehler: z.array(filmFindingSchema), hinweise: z.array(filmFindingSchema)});
+export type FilmCheck = z.infer<typeof filmCheckSchema>;
+
+/** Ergebnis des Auftrags „Film rendern“. */
+export interface EpisodeFilmResult {
+  episode: string;
+  draft: boolean;
+  /** Pfad des Films im Datenordner. */
+  file: string;
+  durationSec: number;
+  check: FilmCheck | null;
+  /** Warum der Film nicht geprüft wurde. */
+  checkProblem: string | null;
+  warnings: string[];
 }
 
 export interface LibraryEpisode {
@@ -210,6 +247,7 @@ export function readLibraryRows(tsv: string): LibraryRow[] {
         note: card === '' ? withoutReferences(content) : '',
         source: file === '' ? null : file.replace(/^.*\//, '').replace(/\.json$/, ''),
         file: file === '' ? null : file,
+        recording: /\.(mp3|wav|m4a|flac)$/i.test(cell('datei_vertonung')) ? cell('datei_vertonung') : null,
       },
     ];
   });

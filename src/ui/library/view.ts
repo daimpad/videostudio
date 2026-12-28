@@ -1,4 +1,5 @@
-import {episodeMatches, isApproved, needsImage, sceneMatches, type LibraryEpisode, type LibraryFilm, type LibraryNote, type LibraryNotes, type LibraryScene} from '../../shared/library';
+import {episodeMatches, filmGaps, isApproved, needsImage, sceneMatches, type LibraryEpisode, type LibraryFilm, type LibraryNote, type LibraryNotes, type LibraryScene} from '../../shared/library';
+import {counted} from '../format';
 
 /** Was die Ansichten der Bibliothek zeigen, als reine Funktionen. */
 
@@ -86,4 +87,25 @@ export const titleParts = (title: string): TitlePart[] =>
 export function pointIn(box: {left: number; top: number; width: number; height: number}, x: number, y: number): {x: number; y: number} {
   const part = (value: number, start: number, size: number) => Math.min(100, Math.max(0, Math.round(((value - start) / size) * 1000) / 10));
   return {x: part(x, box.left, box.width), y: part(y, box.top, box.height)};
+}
+
+/** Was vor dem Rendern auffällt. `blocked` nennt, warum es nicht geht, `hints` hindern nicht. */
+export function beforeRender(notes: LibraryNotes, episode: LibraryEpisode): {blocked: string | null; hints: string[]} {
+  const {undrawn, silent} = filmGaps(episode);
+  const open = openNotes(notes, episode.key).length;
+  const unapproved = episode.scenes.length - approvedCount(notes, episode);
+  return {
+    blocked: undrawn.length === 0 ? null : `Der Film lässt sich noch nicht rendern: ${counted(undrawn.length, 'Szene ist', 'Szenen sind')} noch nicht gezeichnet (${undrawn.join(', ')}).`,
+    hints: [
+      ...(silent.length > 0 ? [`${counted(silent.length, 'Szene hat', 'Szenen haben')} noch keine Aufnahme und ${silent.length === 1 ? 'bleibt' : 'bleiben'} im Film stumm: ${silent.join(', ')}.`] : []),
+      ...(unapproved > 0 ? [`${counted(unapproved, 'Szene ist', 'Szenen sind')} noch nicht abgenommen.`] : []),
+      ...(open > 0 ? [`${counted(open, 'Anmerkung ist', 'Anmerkungen sind')} noch offen.`] : []),
+    ],
+  };
+}
+
+/** Sekunden zu einer Stelle wie „1:04,5“ aus der Prüfung des Films. */
+export function findingSeconds(time: string): number | null {
+  const [, minutes, seconds] = /^(\d+):(\d+(?:,\d+)?)$/.exec(time) ?? [];
+  return minutes === undefined ? null : Number(minutes) * 60 + Number(seconds.replace(',', '.'));
 }

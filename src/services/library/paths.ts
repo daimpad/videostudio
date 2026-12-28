@@ -28,6 +28,15 @@ export function libraryEpisodeFile(root: string, kind: 'verlauf' | 'regeln', key
   return path.join(libraryDir(root), kind, `${key.replaceAll('/', '__')}.json`);
 }
 
+/**
+ * Arbeitsordner für den Film einer Folge: Szenenliste, Aufnahmen, gezeichnete Szenen, Musik. Der Pfad endet wie der Ordner der
+ * Folge, daran erkennt die Bibliothek, zu welcher ein Film gehört.
+ */
+export function libraryFilmDir(root: string, key: string): string {
+  if (!KEY_PATTERN.test(key)) throw new Error(`Ungültige Folge: "${key}"`);
+  return path.join(libraryDir(root), 'film', ...key.split('/'));
+}
+
 /** Die zuletzt gezeichneten Vorschauen des Editors. */
 export const libraryPreviewDir = (root: string): string => path.join(libraryDir(root), 'vorschau');
 

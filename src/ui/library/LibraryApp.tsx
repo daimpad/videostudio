@@ -35,12 +35,23 @@ function FolderForm({state}: {state: LibraryState}) {
 
 function JobLine({state}: {state: LibraryState}) {
   const {job} = state;
+  const [asked, setAsked] = useState<string | null>(null);
   if (job === null || job.status !== 'laeuft') return null;
   return (
     <div className="auftragszeile" role="status">
       <div className="reihe zwischen">
         <strong>{job.label}</strong>
-        <span>{job.stage ?? 'Wird vorbereitet'}</span>
+        <span className="reihe">
+          {job.stage ?? 'Wird vorbereitet'}
+          {job.cancellable && (
+            <button type="button" className="text" disabled={asked === job.id} onClick={() => {
+              setAsked(job.id);
+              void state.cancel();
+            }}>
+              Abbrechen
+            </button>
+          )}
+        </span>
       </div>
       <progress max={100} value={job.percent ?? undefined} aria-label={`Fortschritt: ${job.label}`} />
     </div>

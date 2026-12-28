@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {z} from 'zod';
-import {episodeTitle, readLibraryRows, spokenText, type LibraryEpisode, type LibraryFilm, type LibraryImage, type LibraryRow, type LibraryScene} from '../../shared/library';
+import {episodeTitle, filmCheckSchema, readLibraryRows, spokenText, type LibraryEpisode, type LibraryFilm, type LibraryImage, type LibraryRow, type LibraryScene} from '../../shared/library';
 import {SLUG_PATTERN} from '../../shared/slug';
 import {isInside} from '../paths';
 import {findEpisodeFolders, SCENE_LIST} from './folder';
@@ -85,6 +85,7 @@ async function findFilms(root: string): Promise<Map<string, LibraryFilm[]>> {
         createdAt: report.createdAt,
         draft: report.draft,
         starts: Object.fromEntries(report.scenes.map((scene) => [scene.id, scene.startFrame / FPS])),
+        check: await readJson(path.join(analysis, slug, `${name}.pruefung.json`), filmCheckSchema),
       };
       films.set(folder, [...(films.get(folder) ?? []), film]);
     }
@@ -93,12 +94,12 @@ async function findFilms(root: string): Promise<Map<string, LibraryFilm[]>> {
 }
 
 /**
- * Der Film einer Folge: der neueste fertige, sonst der neueste Entwurf. Verglichen wird das Ende des Pfads, weil ein Film
+ * Der Film einer Folge ist der neueste, auch wenn er ein Entwurf ist: Er zeigt, was zuletzt gerendert wurde. Verglichen wird das Ende des Pfads, weil ein Film
  * auch auf einem anderen Rechner entstanden sein kann.
  */
 export function filmOf(films: ReadonlyMap<string, readonly LibraryFilm[]>, key: string): LibraryFilm | null {
   const candidates = [...films].filter(([folder]) => folder === key || folder.endsWith(`/${key}`)).flatMap(([, entries]) => entries);
-  candidates.sort((a, b) => Number(a.draft) - Number(b.draft) || b.createdAt.localeCompare(a.createdAt));
+  candidates.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return candidates[0] ?? null;
 }
 
@@ -114,8 +115,11 @@ async function readScene(root: string, key: string, dir: string, row: LibraryRow
   } catch {
     // Eine Beschreibung, an der gerade gearbeitet wird, hält das Blättern nicht auf.
   }
+  const recording = row.recording === null ? null : path.resolve(dir, row.recording);
+  const there = (file: string) => fs.stat(file).then(() => true, () => false);
+  const voiced = recording !== null && isInside(dir, recording) && (await there(recording)) && (await there(recording.replace(/\.\w+$/, '.woerter.json')));
   const state = stateOf(row.kind === 'gezeichnet' ? (text ?? '') : row.lines.join('|'));
-  return {...row, text: spokenText(description), state, drawable: row.kind === 'tafel' || text !== null, image: await imageOf(root, key, row, state, states)};
+  return {...row, text: spokenText(description), state, drawable: row.kind === 'tafel' || text !== null, voiced, image: await imageOf(root, key, row, state, states)};
 }
 
 /** Alle Folgen des Ordners in der Reihenfolge der Serien, am Ende jeder Serie die nur geplanten. */

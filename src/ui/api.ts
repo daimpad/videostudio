@@ -148,8 +148,10 @@ export const api = {
   editScene: (change: EditRequest) => request<EditResponse>('POST', '/api/library/edit', change),
   undoEdit: (episode: string) => request<EditResponse>('POST', '/api/library/edit/undo', {episode}),
   previewScene: (body: PreviewRequest) => request<ScenePreview>('POST', '/api/library/edit/preview', body),
+  renderFilm: (episode: string, draft: boolean) => request<Started>('POST', '/api/library/film', {episode, draft}),
   checkRules: (episode: string) => request<Started>('POST', '/api/library/edit/check', {episode}),
 
   jobs: () => request<{current: JobState | null; recent: JobState[]}>('GET', '/api/jobs'),
   job: (id: string) => request<Started>('GET', `/api/jobs/${id}`),
+  cancelJob: (id: string) => request<Started>('POST', `/api/jobs/${id}/cancel`),
 };

@@ -32,7 +32,7 @@ export function JobBar({job}: {job: JobState | null}) {
     <div className={`auftrag auftrag-${job.status}`} role="status">
       <div className="auftrag-zeile">
         <strong>{job.label}</strong>
-        <span className="auftrag-stand">{job.status === 'fertig' ? `fertig nach ${elapsed}` : `gescheitert nach ${elapsed}`}</span>
+        <span className="auftrag-stand">{job.status === 'fertig' ? 'fertig' : job.status === 'abgebrochen' ? 'abgebrochen' : 'gescheitert'} nach {elapsed}</span>
         <button type="button" className="auftrag-zu" onClick={() => setHidden(job.id)} aria-label="Hinweis schließen">
           ×
         </button>
