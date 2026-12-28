@@ -14,6 +14,7 @@ import type {Edit} from '../shared/edit';
 import type {Montage} from '../shared/montage';
 import {api} from './api';
 import {montageRouteHash, parseMontageRoute, type MontageStepId} from './montageSteps';
+import {parseLibraryRoute} from './library/route';
 import {parseRoute, routeHash} from './route';
 import {nextStep, type StepId} from './steps';
 import {useMontageDraft} from './useMontageDraft';
@@ -104,7 +105,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * 'replace' berichtigt nur die Adresse, etwa wenn die Oberfläche ihr gerade gefolgt ist.
  */
 function writeHash(hash: string, how: 'push' | 'replace'): void {
-  if (window.location.hash === hash) return;
+  // Wer inzwischen zur Bibliothek gewechselt ist, wird nicht zurückgeholt.
+  if (window.location.hash === hash || parseLibraryRoute(window.location.hash) !== null) return;
   if (how === 'push') window.history.pushState(null, '', hash);
   else window.history.replaceState(null, '', hash);
 }
@@ -488,6 +490,7 @@ export function useStudio(): Studio {
     const followLocation = async () => {
       // Erst beim Abarbeiten lesen: Nach mehreren schnellen Wechseln zählt nur die Adresse, die am Ende dasteht.
       const hash = window.location.hash;
+      if (parseLibraryRoute(hash) !== null) return;
       const wanted = parseRoute(hash);
       if (wanted.slug === null) {
         if (slugRef.current !== null || montageSlug() !== null) await leaveProject('replace');

@@ -15,6 +15,16 @@ Einzelheiten zum Aufbau, ausgelagert aus [CLAUDE.md](../CLAUDE.md). Vor einer Ä
 - `config/design.json` ist die Gestaltung für alle Videos, `edit.json` die Entscheidungen zu einem Video (Bildausschnitt, Zooms, Bauchbinden, Abweichungen von der Gestaltung).
 - Remotions öffentlicher Ordner ist `assets/` (`Config.setPublicDir`, beim Bündeln `publicDir`). Schriften über `staticFile('fonts/…')`, Logos über `staticFile('logos/…')`. Das Projektvideo und das Tonmaterial einer Montage (`materialUrl`) liefert ein lokaler HTTP-Server mit Zugriffsschlüssel (`src/services/media/server.ts`), der nur während eines Laufs lebt.
 
+## Bibliothek
+
+- Die Bibliothek zeigt Serien, Folgen und Szenen der Erklärfilme aus einem Ordner, der außerhalb des Studios entsteht. Er wird nur gelesen (`src/services/library/library.ts`): jede `szenenliste.tsv` ist eine Folge, die Szenenbeschreibungen daneben geben den gesprochenen Text, `animationssystem/vorschau/bilder.json` nennt Serien und geplante Folgen. Eine unlesbare Liste steht als `problem` an ihrer Folge.
+- Den Ordner findet `findLibraryFolder` (`folder.ts`): eingetragener Pfad, Umgebungsvariable `VIDEOSTUDIO_ERKLAERFILME`, Ordner `erklaervideos` neben dem Studio, dann `Dokumente/GitHub`.
+- Alles Eigene liegt unter `analysis/bibliothek/` (`paths.ts`): `ordner.json`, `anmerkungen.json` (Anmerkungen und Abnahmen), `bilder/<folge>/<szene>.jpg` mit `stand.json`. `notes.ts` schreibt nacheinander und überschreibt eine beschädigte Datei nie.
+- Der Stand einer Szene ist ein Prüfwert über ihre Beschreibung (bei einer Tafel über deren Zeilen). Bild und Abnahme gelten nur für diesen Stand. Eine Änderung an der Zeichenbibliothek erkennt er nicht, dafür gibt es das erneute Berechnen (`again`).
+- Szenenbilder (`images.ts`, Auftrag `szenenbilder`): `szenenbilder.py` im Ordner der Erklärfilme zeichnet je Szene nur das eine Bild, das für sie steht, als gültige Szenendatei. Das Standbild rendert dieselbe Komposition `Erklaerfilm` wie der Film. Gezeichnet wird in Gruppen zu sechs Szenen, bis zu vier nebeneinander. Gemessen mit 4 Kernen: 21 Bilder einer Folge in 30 bis 34 s einschließlich Bündeln.
+- Fertige Filme ordnet `findFilms` über `provenance.sources` im Bericht des Renderns zu, verglichen wird das Ende des Pfads. Ein Film kann also auch auf einem anderen Rechner entstanden sein.
+- Oberfläche (`src/ui/library/`): `Root.tsx` entscheidet nach der Adresse (`#bibliothek`, `#bibliothek/<folge>/<szene>`, `#anmerkungen`, alles andere gehört den Videos). `useLibrary.ts` hält den Zustand, `view.ts` und `route.ts` rechnen, `library.css` gilt nur unter `.bibliothek`. Der Zustand der Videos (`useStudio`) bleibt beim Wechsel bestehen und fasst Adressen der Bibliothek nicht an.
+
 ## Export und Qualitätsprüfung
 
 - Export (`src/services/render/renderProject.ts`): vorbereiten, bündeln, rendern (Bild als MP4, Ton getrennt als WAV), Lautheit in zwei Durchgängen mit FFmpeg, Bild kopieren und Ton als AAC kodieren, Lautheit und Spitzenpegel an der fertigen Datei nachmessen und den Ton bei zu hoher Spitze mit mehr Abstand neu kodieren (`nextPeakCeiling`, höchstens `MAX_ENCODE_PASSES`), mit ffprobe nachmessen, Bericht nach `analysis/<projekt>/`, bei fertigen Videos danach die Qualitätsprüfung.

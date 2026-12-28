@@ -15,6 +15,7 @@ import {
 } from '../services/cutting/cutPlan';
 import {findMissingAssets, loadDesign, saveDesign} from '../services/design';
 import {probeFile} from '../services/ffmpeg/probe';
+import type {renderLibraryImages} from '../services/library/images';
 import type {MediaServer} from '../services/media/server';
 import type {renderMontage} from '../services/montage/renderMontage';
 import {projectPaths} from '../services/paths';
@@ -41,6 +42,7 @@ import {SLUG_PATTERN} from '../shared/slug';
 import {formatIssues} from '../shared/validation';
 import {HttpError} from './httpError';
 import {JobBusyError, type JobManager, type JobSpec, type JobWork} from './jobs';
+import {registerLibraryRoutes} from './libraryRoutes';
 import {registerMontageRoutes} from './montageRoutes';
 import {receiveUpload, safeFileName, tooLargeMessage} from './uploads';
 
@@ -48,7 +50,7 @@ import {receiveUpload, safeFileName, tooLargeMessage} from './uploads';
  * Die Schnittstelle zwischen Oberfläche und Verarbeitung. Sie entscheidet nichts selbst: Jede Route prüft die Eingabe,
  * ruft den Dienst auf, der auch hinter der Kommandozeile steht, und gibt den neuen Stand des Projekts zurück.
  * Lang laufende Schritte (Import, Transkription, Schnittvorschläge, Export) laufen als Auftrag mit Fortschritt.
- * Die Routen der Montagen stehen in montageRoutes.ts.
+ * Die Routen der Montagen stehen in montageRoutes.ts, die der Bibliothek in libraryRoutes.ts.
  *
  * Schutz, weil hier privates Material und der Rechner des Nutzers erreichbar sind:
  * - der Server lauscht nur auf 127.0.0.1 (siehe start.ts)
@@ -59,6 +61,8 @@ import {receiveUpload, safeFileName, tooLargeMessage} from './uploads';
 
 /** Die schweren Dienste. Tests ersetzen einzelne davon durch Attrappen. */
 export interface StudioServices {
+  /** Szenenbilder der Bibliothek. */
+  renderLibraryImages: typeof renderLibraryImages;
   importVideo: typeof importVideo;
   transcribeProject: typeof transcribeProject;
   proposeCuts: typeof proposeCuts;
@@ -665,6 +669,10 @@ export function createStudioApp(options: StudioAppOptions): Express {
     renderStages: RENDER_STAGES,
     qcStage: QC_STAGE,
   });
+
+  // ---- Bibliothek der Erklärfilme ----
+
+  registerLibraryRoutes(app, {root, services, config, asUserError, startJob});
 
   // ---- Aufträge ----
 

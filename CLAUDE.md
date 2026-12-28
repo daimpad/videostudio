@@ -67,6 +67,7 @@ Oberfläche, Verarbeitung und Rendering bleiben getrennt. Einzelheiten stehen in
 | Arbeit an | Abschnitt in docs/ARCHITEKTUR.md |
 |---|---|
 | Datenformate, Server, Oberfläche, `TalkingHead`, Gestaltung | Grundaufbau |
+| Bibliothek der Erklärfilme (Szenenbilder, Anmerkungen, Abnahme) | Bibliothek |
 | Export, Lautheit, Qualitätsprüfung, `qc --file` | Export und Qualitätsprüfung |
 | Schnittplan, Zeitleiste, Tonblenden | Schnitt |
 | Montage (Schnittliste, Ton, Bild, Effekte, Oberfläche) | Montage |
