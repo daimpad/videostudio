@@ -29,7 +29,7 @@ function dummies(answer: object[] = [{szene: '01a', neu: true, fertig: 1, von: 1
     },
     prepare: async (request) => {
       prepared.push(request);
-      return {props: {title: 'Szene'} as never, hasSound: true};
+      return {props: {title: 'Szene'} as never, hasSound: true, hasVoice: false};
     },
   };
   return {calls, prepared, steps};
@@ -42,7 +42,7 @@ describe('Szene zum Abspielen', () => {
     const result = await prepareScenePlay(request(), steps);
     expect(calls.map(({tool, args}) => [tool, args])).toEqual([['filmbau.py', ['szenen', EPISODE, work, '--nur', '01a']]]);
     expect(prepared[0]).toMatchObject({sceneList: path.join(work, 'szenenliste.tsv'), scene: '01a', sound: path.join(work, 'abspielen', '01a.wav')});
-    expect(result).toMatchObject({episode: EPISODE, scene: '01a', props: {title: 'Szene'}});
+    expect(result).toMatchObject({episode: EPISODE, scene: '01a', props: {title: 'Szene'}, voice: false});
     const sound = new URL(result.sound!, 'http://x').searchParams;
     expect([sound.get('episode'), sound.get('name')]).toEqual([EPISODE, 'abspielen/01a.wav']);
 
@@ -62,8 +62,8 @@ describe('Szene zum Abspielen', () => {
     const sceneList = path.join(root, 'szenenliste.tsv');
     await fs.writeFile(sceneList, ['szene\tabschnitt\tdauer_geplant_s\tbild\tanimation\tkarte\tkarte_dauer_s\tinhalt\tszenendatei', 'T\t1\t4\t\t\ttitel\t4\tFluss · Teil 1 von 1 | Der *Fluss*.\t', '01a\t1\t4\t\t\t\t\t\tszenen/fehlt.szene.json'].join('\n'));
     const sound = path.join(root, 'abspielen', 'T.wav');
-    const {props, hasSound} = await prepareExplainerScene({config: testConfig, sceneList, scene: 'T', sound, fileUrl: (file) => file});
-    expect([props.scenes.length, props.scenes[0].id, props.scenes[0].startFrame, hasSound]).toEqual([1, 'T', 0, false]);
+    const {props, hasSound, hasVoice} = await prepareExplainerScene({config: testConfig, sceneList, scene: 'T', sound, fileUrl: (file) => file});
+    expect([props.scenes.length, props.scenes[0].id, props.scenes[0].startFrame, hasSound, hasVoice]).toEqual([1, 'T', 0, false, false]);
     expect(props.durationInFrames).toBeGreaterThan(EXPLAINER_FORMAT.fps);
     await expect(prepareExplainerScene({config: testConfig, sceneList, scene: '09', sound, fileUrl: (file) => file})).rejects.toThrow('09');
   });

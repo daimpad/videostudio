@@ -37,7 +37,7 @@ beforeAll(async () => {
     updateStudio: async ({parts}) => ({parts: parts.map(({name}) => ({name, news: 0})), restart: 'nein'}),
     prepareScenePlay: async ({episode, scene}) => {
       plays.push(scene);
-      return {episode, scene, props: {} as never, sound: null};
+      return {episode, scene, props: {} as never, sound: null, voice: false};
     },
     libraryEditTool: async (dir, command) => {
       if (command === 'lesen') return [{szenen: {}, vorschaubild: null}];

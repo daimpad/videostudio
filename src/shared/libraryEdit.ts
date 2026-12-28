@@ -186,6 +186,8 @@ export interface ScenePlayResult {
   props: ExplainerProps;
   /** Adresse von Stimme und Klängen, null bei einer stillen Szene. */
   sound: string | null;
+  /** Falsch, solange es zu dieser Szene keine Sprachaufnahme gibt. */
+  voice: boolean;
 }
 
 // ---- Rückgängig ----

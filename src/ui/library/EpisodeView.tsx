@@ -306,6 +306,11 @@ export function EpisodeView({state, library, episode, sceneId}: {state: LibraryS
               </span>
             )}
           </div>
+          {scenePlay !== null && !scenePlay.voice && (
+            <p className="klein" role="status">
+              Zu dieser Szene gibt es noch keine Sprachaufnahme. Sie läuft ohne Stimme.
+            </p>
+          )}
           <div className="steuer reihe">
             {film !== null && (
               <button type="button" className="spiel" onClick={toggle}>
