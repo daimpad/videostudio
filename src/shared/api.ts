@@ -14,7 +14,7 @@ import type {Transcript} from './transcript';
  * damit eine Änderung am Format nicht nur auf einer Seite ankommt.
  */
 
-export type JobKind = 'import' | 'transkription' | 'analyse' | 'schnittvorschlag' | 'export' | 'pruefung' | 'szenenbilder';
+export type JobKind = 'import' | 'transkription' | 'analyse' | 'schnittvorschlag' | 'export' | 'pruefung' | 'szenenbilder' | 'regelpruefung';
 export type JobStatus = 'laeuft' | 'fertig' | 'fehler';
 
 /** Ein länger laufender Auftrag (Import, Transkription, Export …) mit seinem Fortschritt. */

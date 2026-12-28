@@ -101,12 +101,20 @@ Was man dazu wissen sollte:
 
 ## 7. Die Bibliothek der Erklärfilme
 
-Die Bibliothek zeigt alle Serien, Folgen und Szenen aus dem Ordner der Erklärfilme, dazu die fertigen Filme. In diesem Ordner ändert sie nichts. Findet das Studio ihn nicht von selbst, fragt es einmal nach dem Pfad („Ordner übernehmen“).
+Die Bibliothek zeigt alle Serien, Folgen und Szenen aus dem Ordner der Erklärfilme, dazu die fertigen Filme. In diesem Ordner ändert sie nur, was du unter „Ändern“ selbst änderst. Findet das Studio ihn nicht von selbst, fragt es einmal nach dem Pfad („Ordner übernehmen“).
 
 - **Finden:** Das Suchfeld durchsucht Titel, Serie und gesprochenen Text. „Folgen“ und „Szenen“ wechseln zwischen ganzen Folgen und einzelnen Szenen, „Mit Anmerkungen“ zeigt nur, was offen ist, „Geplante zeigen“ auch Folgen ohne Szenen. „Weiterarbeiten“ führt zur zuletzt geöffneten Szene.
 - **Bilder:** Solange es zu einer Szene kein Bild gibt, steht dort ihr Text. „Bilder dieser Folge berechnen“ zeichnet eine Folge, „Alle Bilder berechnen“ alle. Das geschieht auf dem eigenen Rechner und braucht je Folge ungefähr eine halbe bis eine Minute. Währenddessen kannst du weiterblättern. Ändert sich eine Szene, zählt ihr Bild wieder als fehlend.
 - **Ansehen:** Gibt es einen fertigen Film, spielt „Abspielen“ ihn ab der gewählten Szene, auch mit der Leertaste. Die Pfeiltasten gehen zur vorigen und nächsten Szene. „Film“ und „Szenenbild“ wechseln die Ansicht.
-- **Anmerken:** Ein Klick ins Bild merkt sich die Stelle, der Text kommt rechts dazu, „Anmerkung speichern“ hält beides fest. Ohne Klick gilt die Anmerkung der ganzen Szene.
+- **Ändern:** Der Reiter „Ändern“ zeigt rechts, was sich an der Szene ändern lässt. Jede Änderung ist sofort gespeichert und das Bild wird neu gezeichnet. „Rückgängig“ nimmt die letzte zurück, auch mehrmals. „Vorher“ zeigt das zuletzt berechnete Szenenbild.
+  - **Text im Bild:** Eine Karte lässt sich im Bild ziehen oder mit den Pfeiltasten verschieben. Ihren Text änderst du rechts. Bei „Erscheint“ und „Verschwindet“ klickst du im gesprochenen Text unter dem Bild auf das Wort.
+  - **Motiv:** „Anderes Motiv wählen“ sucht nach Name, Nummer oder Bedeutung. Angeboten wird nur, was zur Szene passt.
+  - **Bild:** Kamera, Tageszeit und Wetter und die Mienen der Personen.
+  - **Ton und Pausen:** Musik leiser oder schweigend, Pausen zwischen den Sätzen, Klang und Geräusch zum Motiv. Zu hören ist das erst im gerenderten Film.
+  - **Tafeln:** Auf der Titeltafel stehen neben dem Text auch Motiv und Ausschnitt des Vorschaubilds.
+  - Den gesprochenen Text ändert der Editor nicht, er gehört zur Aufnahme.
+- **Regeln prüfen:** Prüft alle geänderten Szenen der Folge nach den Regeln der Zeichenbibliothek. Das dauert bis zu einer Minute. Ein Klick auf eine genannte Szene führt dorthin.
+- **Anmerken:** Der Reiter „Anmerken“ nimmt Hinweise auf, die der Editor nicht umsetzen kann. Ein Klick ins Bild merkt sich die Stelle, der Text kommt rechts dazu, „Anmerkung speichern“ hält beides fest. Ohne Klick gilt die Anmerkung der ganzen Szene.
 - **Abnehmen:** „Szene passt“ hält den Stand der Szene fest und geht zur nächsten. Ändert sich die Szene später, verfällt die Abnahme.
 - **Weitergeben:** Unter „Anmerkungen“ stehen alle zusammen. „Für die Bearbeitung kopieren“ legt die offenen als Text in die Zwischenablage, „Als Datei speichern“ lädt sie als Datei herunter. Mit „Erledigt“ verschwindet eine Anmerkung aus der Liste, „Erledigte zeigen“ holt sie zurück.
 

@@ -876,7 +876,7 @@ const Overlay: React.FC<{overlay: ExplainerOverlay; frame: number; design: Expla
 const loadedFilms = new Map<string, LoadedFilm>();
 const pendingFilms = new Map<string, Promise<LoadedFilm>>();
 
-function loadFilm(src: string): Promise<LoadedFilm> {
+export function loadFilm(src: string): Promise<LoadedFilm> {
   let pending = pendingFilms.get(src);
   if (!pending) {
     pending = fetch(src)
@@ -918,7 +918,10 @@ const SceneFilm: React.FC<{scene: PlacedScene; film: ExplainerFilm; design: Expl
     <AbsoluteFill>
       {raster ? <Img src={raster} style={area} /> : <div style={area} dangerouslySetInnerHTML={{__html: svg}} />}
       {loaded.overlays.map((overlay) => (
-        <Overlay key={overlay.id} overlay={overlay} frame={frame} design={design} />
+        // An der Kennung findet der Editor die Einblendung, die der Nutzer gerade zieht.
+        <div key={overlay.id} data-overlay={overlay.id}>
+          <Overlay overlay={overlay} frame={frame} design={design} />
+        </div>
       ))}
       <Caption scene={scene} design={design} />
     </AbsoluteFill>

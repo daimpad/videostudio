@@ -30,6 +30,10 @@ export interface LibraryState {
   /** Führt eine Änderung an Anmerkungen oder Abnahmen aus. false, wenn sie scheiterte, die Meldung steht dann da. */
   change(request: () => Promise<{notes: LibraryNotes}>): Promise<boolean>;
   renderImages(episode: string | null, again?: boolean): Promise<void>;
+  /** Prüft die Szenen einer Folge nach den Regeln und wartet, bis das Ergebnis da ist. */
+  checkRules(episode: string): Promise<void>;
+  /** Übernimmt einen neueren Stand der Bibliothek, den eine Änderung mitgebracht hat. */
+  adopt(library: LibraryResponse): void;
 }
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -142,9 +146,20 @@ export function useLibrary(): LibraryState {
     [follow, say],
   );
 
+  const checkRules = useCallback(
+    async (episode: string) => {
+      try {
+        await follow((await api.checkRules(episode)).job);
+      } catch (error) {
+        say('fehler', errorText(error));
+      }
+    },
+    [follow, say],
+  );
+
   const busy = job !== null && job.status === 'laeuft';
   return useMemo(
-    () => ({library, job, busy, messages, missing, say, dismiss, reload, saveFolder, change, renderImages}),
-    [library, job, busy, messages, missing, say, dismiss, reload, saveFolder, change, renderImages],
+    () => ({library, job, busy, messages, missing, say, dismiss, reload, saveFolder, change, renderImages, checkRules, adopt: setLibrary}),
+    [library, job, busy, messages, missing, say, dismiss, reload, saveFolder, change, renderImages, checkRules],
   );
 }
