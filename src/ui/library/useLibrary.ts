@@ -36,6 +36,8 @@ export interface LibraryState {
   renderFilm(episode: string, draft: boolean): Promise<void>;
   /** Ergebnis des letzten Renderns seit dem Öffnen der Seite. */
   film: EpisodeFilmResult | null;
+  /** Zeigt den Fortschritt eines Auftrags, den die Seite des Erscheinungsbilds gestartet hat. */
+  followJob(id: string): Promise<void>;
   /** Bricht den laufenden Auftrag ab. */
   cancel(): Promise<void>;
   /** Übernimmt einen neueren Stand der Bibliothek, den eine Änderung mitgebracht hat. */
@@ -182,6 +184,17 @@ export function useLibrary(): LibraryState {
     [follow, say],
   );
 
+  const followJob = useCallback(
+    async (id: string) => {
+      try {
+        await follow((await api.job(id)).job);
+      } catch (error) {
+        say('fehler', errorText(error));
+      }
+    },
+    [follow, say],
+  );
+
   const jobId = job?.id;
   const cancel = useCallback(async () => {
     if (jobId === undefined) return;
@@ -194,7 +207,7 @@ export function useLibrary(): LibraryState {
 
   const busy = job !== null && job.status === 'laeuft';
   return useMemo(
-    () => ({library, job, busy, messages, missing, say, dismiss, reload, saveFolder, change, renderImages, checkRules, renderFilm, film, cancel, adopt: setLibrary}),
-    [library, job, busy, messages, missing, say, dismiss, reload, saveFolder, change, renderImages, checkRules, renderFilm, film, cancel],
+    () => ({library, job, busy, messages, missing, say, dismiss, reload, saveFolder, change, renderImages, checkRules, renderFilm, film, followJob, cancel, adopt: setLibrary}),
+    [library, job, busy, messages, missing, say, dismiss, reload, saveFolder, change, renderImages, checkRules, renderFilm, film, followJob, cancel],
   );
 }

@@ -3,7 +3,7 @@ import type {StudioConfig} from '../../shared/config';
 import {filmCheckSchema, type EpisodeFilmResult, type FilmCheck} from '../../shared/library';
 import {writeJsonAtomic} from '../files';
 import {renderExplainer, writeExplainerTimeline} from '../render/renderExplainer';
-import {libraryFilmDir} from './paths';
+import {brandFilmDir, libraryFilmDir} from './paths';
 import {runTool, type ToolCall} from './python';
 
 /**
@@ -22,6 +22,8 @@ export interface EpisodeFilmRequest {
   folder: string;
   /** Ordner der Folge darin, mit Schrägstrichen. */
   episode: string;
+  /** Kennung eines Profils: Der Film erscheint im Erscheinungsbild einer anderen Organisation. Als Folge geht dann auch „probe“. */
+  profile?: string;
   draft: boolean;
   signal?: AbortSignal;
   onProgress?: (stage: string, percent: number) => void;
@@ -35,7 +37,7 @@ export interface FilmSteps {
 }
 const STEPS: FilmSteps = {tool: runTool, timeline: writeExplainerTimeline, render: renderExplainer};
 
-type ToolMessage = Partial<Record<'szene' | 'fehler' | 'fehlt' | 'ungueltig' | 'liste' | 'fertig' | 'von' | 'hinweise', unknown>>;
+type ToolMessage = Partial<Record<'szene' | 'fehler' | 'fehlt' | 'ungueltig' | 'liste' | 'profil' | 'fertig' | 'von' | 'hinweise', unknown>>;
 
 function messageOf(line: string): ToolMessage {
   try {
@@ -59,10 +61,11 @@ export function readFilmLines(lines: readonly string[]): ToolMessage[] {
 }
 
 export async function renderEpisodeFilm(request: EpisodeFilmRequest, steps: FilmSteps = STEPS): Promise<EpisodeFilmResult> {
-  const {root, config, folder, episode, draft, signal, onProgress} = request;
+  const {root, config, folder, episode, profile, draft, signal, onProgress} = request;
   const progress = (stage: string, step: keyof typeof SHARE, done: number) => onProgress?.(stage, SHARE[step][0] + (SHARE[step][1] - SHARE[step][0]) * done);
-  const work = libraryFilmDir(root, episode);
-  const name = episode.replaceAll('/', '-');
+  const work = profile === undefined ? libraryFilmDir(root, episode) : brandFilmDir(root, profile, episode);
+  const name = [...(profile === undefined ? [] : [profile]), ...episode.split('/')].join('-');
+  const profileArgs = profile === undefined ? [] : ['--profil', profile];
   const programs = [config.tools.ffmpeg, config.tools.ffprobe].filter((tool) => path.isAbsolute(tool)).map((tool) => path.dirname(tool));
 
   progress('Szenen zeichnen', 'draw', 0);
@@ -70,7 +73,7 @@ export async function renderEpisodeFilm(request: EpisodeFilmRequest, steps: Film
     await steps.tool({
       folder,
       tool: 'filmbau.py',
-      args: ['szenen', episode, work],
+      args: ['szenen', episode, work, ...profileArgs],
       signal,
       onLine: (line) => {
         const {fertig, von} = messageOf(line);
@@ -78,11 +81,13 @@ export async function renderEpisodeFilm(request: EpisodeFilmRequest, steps: Film
       },
     }),
   );
-  const sceneList = drawn.map(({liste}) => liste).find((entry) => typeof entry === 'string');
-  if (sceneList === undefined) throw new Error('Das Werkzeug zum Zeichnen hat keine Szenenliste geliefert. Bitte den Ordner der Erklärfilme auf den neuesten Stand bringen.');
+  const {liste: sceneList, profil: profileFile} = drawn.find(({liste}) => typeof liste === 'string') ?? {};
+  if (typeof sceneList !== 'string' || (profile !== undefined && typeof profileFile !== 'string')) throw new Error('Das Werkzeug zum Zeichnen hat keine Szenenliste geliefert. Bitte den Ordner der Erklärfilme auf den neuesten Stand bringen.');
+
+  const look = typeof profileFile === 'string' ? {profile: profileFile} : {};
 
   progress('Hintergrundmusik setzen', 'music', 0);
-  const {file: timeline} = await steps.timeline({root, config, sceneList, name});
+  const {file: timeline} = await steps.timeline({root, config, sceneList, name, ...look});
   const music = path.join(work, 'musik.wav');
   const musicLines = await steps.tool({folder, tool: 'musik.py', args: [timeline, music], signal});
 
@@ -92,6 +97,7 @@ export async function renderEpisodeFilm(request: EpisodeFilmRequest, steps: Film
     config,
     sceneList,
     name,
+    ...look,
     draft,
     music,
     signal,
@@ -99,6 +105,7 @@ export async function renderEpisodeFilm(request: EpisodeFilmRequest, steps: Film
   });
   const result: EpisodeFilmResult = {
     episode,
+    profile: profile ?? null,
     draft,
     file: path.relative(root, film.output).replaceAll('\\', '/'),
     durationSec: film.durationSec,
@@ -112,7 +119,7 @@ export async function renderEpisodeFilm(request: EpisodeFilmRequest, steps: Film
   progress('Fertigen Film prüfen', 'check', 0);
   const stem = film.report.replace(/\.bericht\.json$/, '');
   try {
-    const lines = await steps.tool({folder, tool: 'filmbau.py', args: ['pruefen', sceneList, film.report, film.output, `${stem}.pruefung.md`], signal, programs});
+    const lines = await steps.tool({folder, tool: 'filmbau.py', args: ['pruefen', sceneList, film.report, film.output, `${stem}.pruefung.md`, ...profileArgs], signal, programs});
     const check: FilmCheck | undefined = readFilmLines(lines)
       .map((message) => filmCheckSchema.safeParse(message))
       .find((parsed) => parsed.success)?.data;

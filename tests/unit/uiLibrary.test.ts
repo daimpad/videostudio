@@ -23,6 +23,7 @@ describe('Adressen der Bibliothek', () => {
   it('unterscheidet Bibliothek, Folge, Anmerkungen und Projekte', () => {
     expect(parseLibraryRoute('#bibliothek')).toEqual({view: 'bibliothek'});
     expect(parseLibraryRoute('#anmerkungen')).toEqual({view: 'anmerkungen'});
+    expect(parseLibraryRoute('#erscheinungsbild')).toEqual({view: 'erscheinungsbild'});
     expect(parseLibraryRoute(episodeHash('fluss/clips/clip-01', '01a'))).toEqual({view: 'folge', episode: 'fluss/clips/clip-01', scene: '01a'});
     expect(parseLibraryRoute(episodeHash('fluss/clip-01'))).toEqual({view: 'folge', episode: 'fluss/clip-01', scene: null});
     for (const other of ['', '#/', '#/bibliothek/schnitt']) expect(parseLibraryRoute(other)).toBeNull();

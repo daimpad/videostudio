@@ -40,7 +40,7 @@ const NO_NOTE = 'Diese Anmerkung gibt es nicht mehr.';
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
-function sendFile(response: Response, dir: string, name: string, cache: string): Promise<void> {
+export function sendFile(response: Response, dir: string, name: string, cache: string): Promise<void> {
   return new Promise((resolve, reject) => {
     response.sendFile(name, {root: dir, dotfiles: 'deny', headers: {'Cache-Control': cache}}, (error) => {
       // Der Browser bricht Abschnitte beim Springen im Video regelmäßig ab. Das ist kein Fehler.
@@ -50,12 +50,14 @@ function sendFile(response: Response, dir: string, name: string, cache: string):
   });
 }
 
+/** Der Ordner der Erklärfilme, oder die Meldung, dass er fehlt. */
+export async function folderOrFail(root: string): Promise<string> {
+  const folder = await findLibraryFolder(root);
+  if (folder === null) throw new HttpError(409, NO_FOLDER);
+  return folder;
+}
+
 export function registerLibraryRoutes(app: Express, {root, services, config, asUserError, startJob}: LibraryRouteContext): void {
-  const folderOrFail = async () => {
-    const folder = await findLibraryFolder(root);
-    if (folder === null) throw new HttpError(409, NO_FOLDER);
-    return folder;
-  };
   const libraryNow = async (): Promise<LibraryResponse> => {
     const folder = await findLibraryFolder(root);
     const notes = await loadLibraryNotes(root);
@@ -79,7 +81,7 @@ export function registerLibraryRoutes(app: Express, {root, services, config, asU
 
   app.post('/api/library/images', async (request, response) => {
     const {episode, again} = imagesBody.parse(request.body);
-    const folder = await folderOrFail();
+    const folder = await folderOrFail(root);
     const all = await readLibrary(root, folder);
     const episodes = episode === null ? all : all.filter((entry) => entry.key === episode);
     if (episodes.length === 0) throw new HttpError(404, 'Diese Folge gibt es nicht.');
@@ -111,7 +113,7 @@ export function registerLibraryRoutes(app: Express, {root, services, config, asU
 
   // ---- Editor ----
 
-  const editor = async () => ({root, folder: await folderOrFail(), tool: services.libraryEditTool});
+  const editor = async () => ({root, folder: await folderOrFail(root), tool: services.libraryEditTool});
   const answer = async (episode: string, scene: string, notes: string[]): Promise<EditResponse> => {
     const [edit, library] = await Promise.all([readEpisodeEdit(await editor(), episode), libraryNow()]);
     return {edit, library, scene, notes};
@@ -156,14 +158,14 @@ export function registerLibraryRoutes(app: Express, {root, services, config, asU
   });
 
   app.get('/api/library/card-image', async (request, response) => {
-    const file = await cardImageFile(await folderOrFail(), text(request.query.episode), text(request.query.name));
+    const file = await cardImageFile(await folderOrFail(root), text(request.query.episode), text(request.query.name));
     if (file === null) throw new HttpError(404, 'Dieses Bild gibt es nicht.');
     await sendFile(response, path.dirname(file), path.basename(file), 'no-cache');
   });
 
   app.post('/api/library/film', async (request, response) => {
     const {episode: key, draft} = filmBody.parse(request.body);
-    const folder = await folderOrFail();
+    const folder = await folderOrFail(root);
     const episode = (await readLibrary(root, folder)).find((entry) => entry.key === key);
     if (episode === undefined) throw new HttpError(404, 'Diese Folge gibt es nicht.');
     const {undrawn} = filmGaps(episode);

@@ -151,6 +151,9 @@ export const api = {
   renderFilm: (episode: string, draft: boolean) => request<Started>('POST', '/api/library/film', {episode, draft}),
   checkRules: (episode: string) => request<Started>('POST', '/api/library/edit/check', {episode}),
 
+  /** Adresse der Seite, die ein Erscheinungsbild einstellt. */
+  brandPage: () => request<{url: string}>('GET', '/api/brand/page'),
+
   jobs: () => request<{current: JobState | null; recent: JobState[]}>('GET', '/api/jobs'),
   job: (id: string) => request<Started>('GET', `/api/jobs/${id}`),
   cancelJob: (id: string) => request<Started>('POST', `/api/jobs/${id}/cancel`),

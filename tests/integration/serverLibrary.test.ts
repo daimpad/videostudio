@@ -26,7 +26,7 @@ beforeAll(async () => {
       request.onProgress?.('Film rendern: 40 %', 51);
       // Der Entwurf wartet auf den Abbruch, der fertige Film nicht.
       if (request.draft) await new Promise((_, reject) => request.signal?.addEventListener('abort', () => reject(new Error('beendet'))));
-      return {episode: request.episode, draft: request.draft, file: 'output/fluss/a.mp4', durationSec: 11, check: null, checkProblem: null, warnings: []};
+      return {episode: request.episode, profile: null, draft: request.draft, file: 'output/fluss/a.mp4', durationSec: 11, check: null, checkProblem: null, warnings: []};
     },
     libraryEditTool: async (dir, command) => {
       if (command === 'lesen') return [{szenen: {}, vorschaubild: null}];

@@ -17,6 +17,7 @@ import {findMissingAssets, loadDesign, saveDesign} from '../services/design';
 import {probeFile} from '../services/ffmpeg/probe';
 import type {renderLibraryImages} from '../services/library/images';
 import type {renderEpisodeFilm} from '../services/library/film';
+import type {BrandTool} from '../services/library/brand';
 import type {EditTool} from '../services/library/edit';
 import type {MediaServer} from '../services/media/server';
 import type {renderMontage} from '../services/montage/renderMontage';
@@ -42,6 +43,7 @@ import type {MediaInfo} from '../shared/media';
 import {sourceFrameCount} from '../shared/renderProps';
 import {SLUG_PATTERN} from '../shared/slug';
 import {formatIssues} from '../shared/validation';
+import {BRAND_SAVE_LIMIT, registerBrandRoutes} from './brandRoutes';
 import {HttpError} from './httpError';
 import {JobBusyError, type JobManager, type JobSpec, type JobWork} from './jobs';
 import {registerLibraryRoutes} from './libraryRoutes';
@@ -52,7 +54,8 @@ import {receiveUpload, safeFileName, tooLargeMessage} from './uploads';
  * Die Schnittstelle zwischen Oberfläche und Verarbeitung. Sie entscheidet nichts selbst: Jede Route prüft die Eingabe,
  * ruft den Dienst auf, der auch hinter der Kommandozeile steht, und gibt den neuen Stand des Projekts zurück.
  * Lang laufende Schritte (Import, Transkription, Schnittvorschläge, Export) laufen als Auftrag mit Fortschritt.
- * Die Routen der Montagen stehen in montageRoutes.ts, die der Bibliothek in libraryRoutes.ts.
+ * Die Routen der Montagen stehen in montageRoutes.ts, die der Bibliothek in libraryRoutes.ts, die des
+ * Erscheinungsbilds in brandRoutes.ts.
  *
  * Schutz, weil hier privates Material und der Rechner des Nutzers erreichbar sind:
  * - der Server lauscht nur auf 127.0.0.1 (siehe start.ts)
@@ -69,6 +72,8 @@ export interface StudioServices {
   renderEpisodeFilm: typeof renderEpisodeFilm;
   /** Rechnet die Änderungen des Editors im Ordner der Erklärfilme. */
   libraryEditTool: EditTool;
+  /** Liest und speichert Profile anderer Erscheinungsbilder. */
+  brandTool: BrandTool;
   importVideo: typeof importVideo;
   transcribeProject: typeof transcribeProject;
   proposeCuts: typeof proposeCuts;
@@ -167,6 +172,8 @@ export function createStudioApp(options: StudioAppOptions): Express {
     }
     next();
   });
+  // Zuerst die eine Anfrage, die größer sein darf. Gelesen wird jede nur einmal.
+  app.use('/api/brand/profile', express.json({limit: BRAND_SAVE_LIMIT}));
   app.use(express.json({limit: '2mb'}));
 
   // ---- Hilfen ----
@@ -679,6 +686,7 @@ export function createStudioApp(options: StudioAppOptions): Express {
   // ---- Bibliothek der Erklärfilme ----
 
   registerLibraryRoutes(app, {root, services, config, asUserError, startJob});
+  registerBrandRoutes(app, {root, services, config, asUserError, startJob, jobs});
 
   // ---- Aufträge ----
 
