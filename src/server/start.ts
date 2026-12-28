@@ -7,6 +7,7 @@ import {claudeInvoker} from '../services/cutting/claudeAnalysis';
 import {proposeCuts} from '../services/cutting/cutPlan';
 import {loadDesign} from '../services/design';
 import {run} from '../services/exec';
+import {editWithPython} from '../services/library/edit';
 import {renderLibraryImages} from '../services/library/images';
 import {startMediaServer} from '../services/media/server';
 import {renderMontage} from '../services/montage/renderMontage';
@@ -52,6 +53,7 @@ export interface StudioServer {
 export function defaultServices(): StudioServices {
   return {
     renderLibraryImages,
+    libraryEditTool: editWithPython,
     importVideo,
     transcribeProject,
     proposeCuts,

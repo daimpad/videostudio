@@ -1,18 +1,21 @@
 import path from 'node:path';
 import type {Express, Request, Response} from 'express';
 import {z} from 'zod';
+import {cardImageFile, changeScene, checkEpisodeRules, PREVIEW_NAME, previewScene, readEditChoices, readEpisodeEdit, undoChange} from '../services/library/edit';
 import {findLibraryFolder, saveLibraryFolder} from '../services/library/folder';
 import {libraryFilmFile, readLibrary} from '../services/library/library';
 import {loadLibraryNotes, updateLibraryNotes} from '../services/library/notes';
-import {libraryImageFile} from '../services/library/paths';
+import {libraryImageFile, libraryPreviewDir} from '../services/library/paths';
 import {addNote, approvalSchema, changeNote, handoverText, newNoteSchema, noteChangeSchema, removeNote, setApproval, type LibraryNotes, type LibraryResponse} from '../shared/library';
+import {editRequestSchema, previewRequestSchema, type EditResponse} from '../shared/libraryEdit';
 import type {StudioConfig} from '../shared/config';
 import type {StudioServices} from './app';
 import {HttpError} from './httpError';
 import type {JobSpec, JobWork} from './jobs';
 
 /**
- * Die Bibliothek der Erklärfilme in der Schnittstelle der Oberfläche. Der Ordner der Erklärfilme wird nur gelesen.
+ * Die Bibliothek der Erklärfilme in der Schnittstelle der Oberfläche. In den Ordner der Erklärfilme schreibt nur der Editor, und
+ * nur die Änderung, die der Nutzer gerade vorgenommen hat.
  * Anmerkungen, Abnahmen, Szenenbilder und der Pfad des Ordners liegen unter analysis/bibliothek/.
  */
 
@@ -30,6 +33,7 @@ const imagesBody = z.strictObject({
   episode: z.string().nullable(),
   again: z.boolean().optional(),
 });
+const episodeBody = z.strictObject({episode: z.string().min(1)});
 const NO_FOLDER = 'Der Ordner der Erklärfilme ist nicht eingetragen.';
 const NO_NOTE = 'Diese Anmerkung gibt es nicht mehr.';
 
@@ -101,6 +105,58 @@ export function registerLibraryRoutes(app: Express, {root, services, config, asU
       throw new HttpError(404, 'Dieses Bild gibt es nicht.');
     }
     // Die Adresse trägt den Stand der Szene. Nach erneutem Berechnen desselben Stands muss der Browser nachfragen.
+    await sendFile(response, path.dirname(file), path.basename(file), 'no-cache');
+  });
+
+  // ---- Editor ----
+
+  const editor = async () => ({root, folder: await folderOrFail(), tool: services.libraryEditTool});
+  const answer = async (episode: string, scene: string, notes: string[]): Promise<EditResponse> => {
+    const [edit, library] = await Promise.all([readEpisodeEdit(await editor(), episode), libraryNow()]);
+    return {edit, library, scene, notes};
+  };
+
+  app.get('/api/library/edit', async (request, response) => {
+    response.json(await asUserError(409, readEpisodeEdit(await editor(), text(request.query.episode))));
+  });
+
+  app.get('/api/library/edit/choices', async (_request, response) => {
+    response.json(await asUserError(409, readEditChoices(await editor())));
+  });
+
+  app.post('/api/library/edit', async (request, response) => {
+    const wanted = editRequestSchema.parse(request.body);
+    const {notes} = await asUserError(409, changeScene(await editor(), wanted));
+    response.json(await answer(wanted.episode, wanted.scene, notes));
+  });
+
+  app.post('/api/library/edit/undo', async (request, response) => {
+    const {episode} = episodeBody.parse(request.body);
+    const {scene} = await asUserError(409, undoChange(await editor(), episode));
+    response.json(await answer(episode, scene, []));
+  });
+
+  app.post('/api/library/edit/preview', async (request, response) => {
+    response.json(await asUserError(409, previewScene(await editor(), previewRequestSchema.parse(request.body))));
+  });
+
+  app.post('/api/library/edit/check', async (request, response) => {
+    const {episode} = episodeBody.parse(request.body);
+    const context = await editor();
+    startJob(response, {kind: 'regelpruefung', project: null, label: 'Regeln der Szenen prüfen'}, (report) => {
+      report.progress('Wird vorbereitet', null);
+      return checkEpisodeRules(context, episode, (done, total) => report.progress(`${done} von ${total} Szenen geprüft`, total === 0 ? 100 : (done / total) * 100));
+    });
+  });
+
+  app.get('/api/library/preview/:name', async (request, response) => {
+    if (!PREVIEW_NAME.test(request.params.name)) throw new HttpError(404, 'Diese Vorschau gibt es nicht.');
+    await sendFile(response, libraryPreviewDir(root), request.params.name, 'private, max-age=3600');
+  });
+
+  app.get('/api/library/card-image', async (request, response) => {
+    const file = await cardImageFile(await folderOrFail(), text(request.query.episode), text(request.query.name));
+    if (file === null) throw new HttpError(404, 'Dieses Bild gibt es nicht.');
     await sendFile(response, path.dirname(file), path.basename(file), 'no-cache');
   });
 

@@ -15,13 +15,13 @@ import {
   type ExplainerScene,
 } from '../../shared/explainer';
 import {needsImage, type LibraryEpisode, type LibraryImagesResult, type LibraryScene} from '../../shared/library';
-import {run} from '../exec';
 import {partialPath, writeJsonAtomic} from '../files';
-import {startMediaServer, type MediaServer} from '../media/server';
+import {startMediaServer} from '../media/server';
 import {browserOptions, bundleComposition} from '../render/prepare';
 import {SCENE_LIST} from './folder';
 import {imageName, loadImageStates, type ImageStates} from './library';
 import {libraryImageFile, libraryImagesDir, libraryImageStateFile} from './paths';
+import {runTool} from './python';
 
 /**
  * Berechnet zu jeder Szene ein Bild. Das Werkzeug im Ordner der Erklärfilme zeichnet je Szene nur das eine Bild, das für
@@ -29,7 +29,6 @@ import {libraryImageFile, libraryImagesDir, libraryImageStateFile} from './paths
  * deshalb sieht das Bild aus wie die Stelle im Film. Gerechnet wird nur, was fehlt oder sich geändert hat.
  */
 
-const DRAW_TOOL = path.join('animationssystem', 'werkzeuge', 'szenenbilder.py');
 /** So viele Szenen zeichnet ein Prozess am Stück. Danach steht ein Zwischenstand, und die Bilder erscheinen. */
 const CHUNK = 6;
 const IMAGE_SCALE = 0.5;
@@ -70,36 +69,8 @@ export function readDrawLines(lines: readonly string[]): DrawResult {
   return result;
 }
 
-const PYTHONS: [string, string[]][] = process.platform === 'win32' ? [['py', ['-3']], ['python', []]] : [['python3', []], ['python', []]];
-let python: Promise<[string, string[]] | null> | null = null;
-
-/** Das Python des Rechners. Die eigene Umgebung des Studios kennt die Pakete zum Zeichnen nicht. */
-async function findPython(): Promise<[string, string[]] | null> {
-  for (const [command, args] of PYTHONS) {
-    if (await run(command, [...args, '--version'], {timeoutMs: 20_000}).then(() => true, () => false)) return [command, args];
-  }
-  return null;
-}
-
-export const drawWithPython: SceneDrawer = async (folder, descriptions, target) => {
-  const tool = path.join(folder, DRAW_TOOL);
-  if (!(await fs.stat(tool).then(() => true, () => false))) {
-    throw new Error(`Das Werkzeug zum Zeichnen fehlt: ${tool}. Bitte den Ordner der Erklärfilme auf den neuesten Stand bringen.`);
-  }
-  python ??= findPython();
-  const found = await python;
-  if (found === null) {
-    python = null;
-    throw new Error('Python ist nicht eingerichtet. Zum Zeichnen der Szenen braucht der Rechner Python 3.11 oder neuer: https://www.python.org');
-  }
-  const [command, args] = found;
-  const lines: string[] = [];
-  await run(command, [...args, tool, '--ziel', target, ...descriptions], {
-    env: {...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1'},
-    onStdoutLine: (line) => lines.push(line),
-  });
-  return readDrawLines(lines);
-};
+export const drawWithPython: SceneDrawer = async (folder, descriptions, target) =>
+  readDrawLines(await runTool({folder, tool: 'szenenbilder.py', args: ['--ziel', target, ...descriptions]}));
 
 export interface LibraryImagesRequest {
   root: string;
@@ -136,8 +107,8 @@ async function inParallel<T>(items: readonly T[], workers: number, work: (item: 
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** Nur diese eine Szene, ohne Kapitelkarte, Übergang und Ton davor oder danach. */
-function propsOf(scene: ExplainerScene, listDir: string, film: ExplainerFilmSource | null, media: MediaServer): ExplainerProps {
+/** Nur diese eine Szene, ohne Kapitelkarte, Übergang und Ton davor oder danach. `imageUrl` gehört zum Bild einer Karte. */
+export function propsOfScene(scene: ExplainerScene, film: ExplainerFilmSource | null, imageUrl?: string): ExplainerProps {
   const {chapter: _chapter, transition: _transition, sceneFile, ...rest} = scene;
   const image = scene.frameCard?.image;
   return buildExplainerProps(
@@ -146,9 +117,12 @@ function propsOf(scene: ExplainerScene, listDir: string, film: ExplainerFilmSour
     DEFAULT_EXPLAINER_DESIGN,
     EXPLAINER_FORMAT.fps,
     film === null || sceneFile === undefined ? new Map() : new Map([[sceneFile, film]]),
-    image === undefined ? new Map() : new Map([[image, media.fileUrl(path.resolve(listDir, image))]]),
+    image === undefined || imageUrl === undefined ? new Map() : new Map([[image, imageUrl]]),
   );
 }
+
+/** Eine Tafel steht kurz vor ihrem Ende vollständig da. */
+export const cardFrame = (props: ExplainerProps): number => props.durationInFrames - 2;
 
 export async function renderLibraryImages(request: LibraryImagesRequest): Promise<LibraryImagesResult> {
   const {root, config, folder, again = false, draw = drawWithPython} = request;
@@ -187,7 +161,8 @@ export async function renderLibraryImages(request: LibraryImagesRequest): Promis
           const data = parseSceneFile(JSON.parse(await fs.readFile(drawn.file, 'utf8')), `${scene.source}.szene.json`);
           film = {src: media.fileUrl(drawn.file), frames: data.frames.length};
         }
-        const props = propsOf(row, listDir, film, media);
+        const image = row.frameCard?.image;
+        const props = propsOfScene(row, film, image === undefined ? undefined : media.fileUrl(path.resolve(listDir, image)));
         const inputProps = props as unknown as Record<string, unknown>;
         const composition = await selectComposition({serveUrl, id: EXPLAINER_COMPOSITION_ID, inputProps, chromiumOptions, puppeteerInstance: browsers[worker], logLevel: 'error'});
         const target = libraryImageFile(root, episode.key, imageName(scene));
@@ -195,8 +170,7 @@ export async function renderLibraryImages(request: LibraryImagesRequest): Promis
           composition,
           serveUrl,
           inputProps,
-          // Eine Tafel steht kurz vor ihrem Ende vollständig da.
-          frame: Math.min(drawn?.frame ?? props.durationInFrames - 2, props.durationInFrames - 1),
+          frame: Math.min(drawn?.frame ?? cardFrame(props), props.durationInFrames - 1),
           imageFormat: 'jpeg',
           jpegQuality: 88,
           scale: IMAGE_SCALE,

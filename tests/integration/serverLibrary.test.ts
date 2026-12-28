@@ -4,6 +4,7 @@ import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 import type {LibraryImagesRequest} from '../../src/services/library/images';
 import type {JobState} from '../../src/shared/api';
 import type {LibraryNotes, LibraryResponse} from '../../src/shared/library';
+import type {EditResponse} from '../../src/shared/libraryEdit';
 import {EPISODE, writeFilm, writeLibraryFolder} from './libraryHelpers';
 import {startTestStudio, type TestStudio} from './serverHelpers';
 
@@ -17,6 +18,13 @@ beforeAll(async () => {
       requests.push(request);
       request.onProgress?.(1, 2, request.episodes[0]);
       return {rendered: 2, failed: 0, missing: []};
+    },
+    libraryEditTool: async (dir, command) => {
+      if (command === 'lesen') return [{szenen: {}, vorschaubild: null}];
+      if (command === 'auswahl') return [{ungueltig: 'Die Auswahl fehlt'}];
+      const datei = `${EPISODE}/szenen/s01a.json`;
+      const vorher = await fs.readFile(path.join(dir, datei), 'utf8');
+      return [{dateien: [{datei, vorher, nachher: vorher.replace('gestern', 'heute')}], nachziehen: ['Bitte ansehen.']}];
     },
   });
   folder = path.join(studio.root, 'filme');
@@ -77,5 +85,19 @@ describe('Bibliothek in der Schnittstelle', () => {
   it('verändert den Ordner der Erklärfilme nicht', async () => {
     const files = await fs.readdir(path.join(folder, ...EPISODE.split('/')), {recursive: true});
     expect(files.sort()).toEqual(['szenen', path.join('szenen', 's01a.json'), path.join('szenen', 's01b.json'), 'szenenliste.tsv'].sort());
+  });
+
+  it('ändert eine Szene, nimmt die Änderung zurück und liefert jeweils den neuen Stand', async () => {
+    const textOf = ({library}: EditResponse) => library.episodes[0].scenes.find((scene) => scene.id === '01a')?.text;
+    const change = {episode: EPISODE, scene: '01a', stand: 'eins', change: {stimmung: 'abend'}, label: 'Tageszeit gewählt'};
+    const changed = await studio.json<EditResponse>('/api/library/edit', {json: change});
+    expect([textOf(changed), changed.notes, changed.edit.undo?.label]).toEqual(['Das Wasser steigt. Seit heute.', ['Bitte ansehen.'], 'Tageszeit gewählt']);
+    const undone = await studio.json<EditResponse>('/api/library/edit/undo', {json: {episode: EPISODE}});
+    expect([textOf(undone), undone.scene, undone.edit.undo]).toEqual(['Das Wasser steigt. Seit gestern.', '01a', null]);
+
+    expect((await studio.request('/api/library/edit', {json: {...change, change: {stimme: {}}}})).status).toBe(400);
+    const refused = await studio.request('/api/library/edit/choices');
+    expect([refused.status, ((await refused.json()) as {error: string}).error]).toEqual([409, 'Die Auswahl fehlt.']);
+    for (const name of ['..%2Fanmerkungen.json', 'anmerkungen.json']) expect((await studio.request(`/api/library/preview/${name}`)).status).toBe(404);
   });
 });

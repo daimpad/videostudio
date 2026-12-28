@@ -16,6 +16,7 @@ import {
 import {findMissingAssets, loadDesign, saveDesign} from '../services/design';
 import {probeFile} from '../services/ffmpeg/probe';
 import type {renderLibraryImages} from '../services/library/images';
+import type {EditTool} from '../services/library/edit';
 import type {MediaServer} from '../services/media/server';
 import type {renderMontage} from '../services/montage/renderMontage';
 import {projectPaths} from '../services/paths';
@@ -63,6 +64,8 @@ import {receiveUpload, safeFileName, tooLargeMessage} from './uploads';
 export interface StudioServices {
   /** Szenenbilder der Bibliothek. */
   renderLibraryImages: typeof renderLibraryImages;
+  /** Rechnet die Änderungen des Editors im Ordner der Erklärfilme. */
+  libraryEditTool: EditTool;
   importVideo: typeof importVideo;
   transcribeProject: typeof transcribeProject;
   proposeCuts: typeof proposeCuts;

@@ -16,6 +16,7 @@ import type {
 import type {Design} from '../shared/design';
 import type {Edit} from '../shared/edit';
 import type {LibraryApproval, LibraryNoteChange, LibraryNotes, LibraryResponse, NewLibraryNote} from '../shared/library';
+import type {EditChoices, EditRequest, EditResponse, EpisodeEdit, PreviewRequest, ScenePreview} from '../shared/libraryEdit';
 
 /** Zugriff der Oberfläche auf den Server des Studios. Jede Antwort ist bereits geprüft, Fehler tragen die Meldung des Servers. */
 
@@ -140,6 +141,14 @@ export const api = {
   changeLibraryNote: (number: number, change: LibraryNoteChange) => request<{notes: LibraryNotes}>('PATCH', `/api/library/notes/${number}`, change),
   removeLibraryNote: (number: number) => request<{notes: LibraryNotes}>('DELETE', `/api/library/notes/${number}`),
   approveScene: (approval: LibraryApproval) => request<{notes: LibraryNotes}>('PUT', '/api/library/approval', approval),
+
+  episodeEdit: (episode: string) => request<EpisodeEdit>('GET', `/api/library/edit?${new URLSearchParams({episode})}`),
+  editChoices: () => request<EditChoices>('GET', '/api/library/edit/choices'),
+  /** Ändert eine Szene und speichert sie sofort. */
+  editScene: (change: EditRequest) => request<EditResponse>('POST', '/api/library/edit', change),
+  undoEdit: (episode: string) => request<EditResponse>('POST', '/api/library/edit/undo', {episode}),
+  previewScene: (body: PreviewRequest) => request<ScenePreview>('POST', '/api/library/edit/preview', body),
+  checkRules: (episode: string) => request<Started>('POST', '/api/library/edit/check', {episode}),
 
   jobs: () => request<{current: JobState | null; recent: JobState[]}>('GET', '/api/jobs'),
   job: (id: string) => request<Started>('GET', `/api/jobs/${id}`),

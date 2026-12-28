@@ -95,7 +95,7 @@ Was man dazu wissen sollte:
 
 ### Bibliothek der Erklärfilme
 
-Die Oberfläche hat einen zweiten Bereich: alle Serien, Folgen und Szenen der Erklärfilme mit Suche, Bild je Szene, Player, Anmerkungen am Bild und Abnahme je Szene. Der Ordner der Erklärfilme wird nur gelesen. Gibt es ihn (neben dem Studio als `erklaervideos` oder über `VIDEOSTUDIO_ERKLAERFILME`), beginnt das Studio dort. Zum Zeichnen der Szenenbilder braucht der Rechner Python mit den Paketen der Zeichenbibliothek, fehlende nennt die Oberfläche. Bedienung: [Bedienungsanleitung](docs/BEDIENUNGSANLEITUNG.md), Aufbau: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md), Abschnitt Bibliothek.
+Die Oberfläche hat einen zweiten Bereich: alle Serien, Folgen und Szenen der Erklärfilme mit Suche, Bild je Szene, Player, Anmerkungen am Bild und Abnahme je Szene. Im Editor lassen sich Motiv, Texte im Bild, Kamera, Tageszeit, Mienen, Pausen, Musik, Tafeln und Vorschaubild ändern, mit Vorschau, Rückgängig und Regelprüfung. Nur er schreibt in den Ordner der Erklärfilme. Gibt es den Ordner (neben dem Studio als `erklaervideos` oder über `VIDEOSTUDIO_ERKLAERFILME`), beginnt das Studio dort. Zum Zeichnen der Szenenbilder braucht der Rechner Python mit den Paketen der Zeichenbibliothek, fehlende nennt die Oberfläche. Bedienung: [Bedienungsanleitung](docs/BEDIENUNGSANLEITUNG.md), Aufbau: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md), Abschnitt Bibliothek.
 
 ### Montagen in der Oberfläche
 
@@ -591,6 +591,9 @@ analysis/bibliothek/
   ordner.json           wo die Erklärfilme liegen, falls von Hand eingetragen
   anmerkungen.json      Anmerkungen und Abnahmen zu den Szenen
   bilder/<folge>/       ein Bild je Szene, dazu stand.json: zu welchem Stand der Szene es gehört
+  verlauf/<folge>.json  die letzten 100 Änderungen einer Folge mit dem Text davor, für „Rückgängig“
+  regeln/<folge>.json   Ergebnis der Regelprüfung je Szene und Stand
+  vorschau/             die letzten 20 gezeichneten Bilder des Editors
 analysis/gestaltung/
   design-v001.json      Stand von config/design.json vor jedem „Als Vorgabe für alle Videos speichern“
 input/

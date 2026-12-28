@@ -21,7 +21,7 @@ function FolderForm({state}: {state: LibraryState}) {
       }}
     >
       <h1>Wo liegen die Erklärfilme?</h1>
-      <p>Das Studio liest dort Serien, Folgen und Szenen. Es verändert in dem Ordner nichts.</p>
+      <p>Das Studio liest dort Serien, Folgen und Szenen. Es verändert darin nur, was Sie im Editor ändern.</p>
       <label className="feld-b">
         Ordner der Erklärfilme
         <input value={folder} onChange={(event) => setFolder(event.target.value)} placeholder="C:\Filme\erklaervideos" required />

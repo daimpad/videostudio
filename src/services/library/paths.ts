@@ -1,7 +1,10 @@
 import path from 'node:path';
 import {assertInside} from '../paths';
 
-/** Alles, was das Studio zur Bibliothek schreibt, liegt unter analysis/bibliothek/. Der Ordner der Erklärfilme wird nur gelesen. */
+/**
+ * Alles Eigene der Bibliothek liegt unter analysis/bibliothek/. In den Ordner der Erklärfilme schreibt nur edit.ts, und nur, was
+ * der Nutzer im Editor ändert.
+ */
 
 const KEY_PATTERN = /^[\w-]+(?:\/[\w-]+)*$/;
 const NAME_PATTERN = /^[\w-]+$/;
@@ -18,6 +21,15 @@ export function libraryImagesDir(root: string, key: string): string {
   assertInside(base, dir);
   return dir;
 }
+
+/** Datei zu einer Folge in einem Unterordner: „verlauf“ für Rückgängig, „regeln“ für die Ergebnisse der Prüfung. */
+export function libraryEpisodeFile(root: string, kind: 'verlauf' | 'regeln', key: string): string {
+  if (!KEY_PATTERN.test(key)) throw new Error(`Ungültige Folge: "${key}"`);
+  return path.join(libraryDir(root), kind, `${key.replaceAll('/', '__')}.json`);
+}
+
+/** Die zuletzt gezeichneten Vorschauen des Editors. */
+export const libraryPreviewDir = (root: string): string => path.join(libraryDir(root), 'vorschau');
 
 export function libraryImageFile(root: string, key: string, name: string): string {
   if (!NAME_PATTERN.test(name)) throw new Error(`Ungültige Szene: "${name}"`);
