@@ -1,13 +1,14 @@
 import {useEffect, useState} from 'react';
 import {plainText} from '../../shared/library';
+import {BrandView} from './BrandView';
 import {EpisodeView} from './EpisodeView';
 import {LibraryHome} from './LibraryHome';
 import {NotesView} from './NotesView';
-import {LIBRARY_HASH, NOTES_HASH, type LibraryRoute} from './route';
+import {BRAND_HASH, LIBRARY_HASH, NOTES_HASH, type LibraryRoute} from './route';
 import {useLibrary, type LibraryState} from './useLibrary';
 import './library.css';
 
-/** Der Rahmen der Bibliothek: oben die Bereiche, darunter Übersicht, Folge oder Anmerkungen, unten der laufende Auftrag. */
+/** Der Rahmen der Bibliothek: oben die Bereiche, darunter Übersicht, Folge, Anmerkungen oder Erscheinungsbild, unten der laufende Auftrag. */
 
 /** Fragt nach dem Ordner der Erklärfilme, wenn das Studio ihn nicht selbst gefunden hat. */
 function FolderForm({state}: {state: LibraryState}) {
@@ -58,6 +59,8 @@ function JobLine({state}: {state: LibraryState}) {
   );
 }
 
+const TITLES = {anmerkungen: 'Anmerkungen', erscheinungsbild: 'Erscheinungsbild', bibliothek: 'Bibliothek', folge: 'Bibliothek'} as const;
+
 export function LibraryApp({route}: {route: LibraryRoute}) {
   const state = useLibrary();
   const {library} = state;
@@ -66,7 +69,7 @@ export function LibraryApp({route}: {route: LibraryRoute}) {
   const page = route.view === 'folge' ? route.episode : route.view;
 
   useEffect(() => {
-    document.title = episode !== null ? `${plainText(episode.title)} – VideoStudio` : `${route.view === 'anmerkungen' ? 'Anmerkungen' : 'Bibliothek'} – VideoStudio`;
+    document.title = episode !== null ? `${plainText(episode.title)} – VideoStudio` : `${TITLES[route.view]} – VideoStudio`;
   }, [episode, route.view]);
   useEffect(() => {
     window.scrollTo({top: 0});
@@ -76,6 +79,7 @@ export function LibraryApp({route}: {route: LibraryRoute}) {
   if (library === null) content = <p>Die Bibliothek wird gelesen …</p>;
   else if (library.folder === null) content = <FolderForm state={state} />;
   else if (route.view === 'anmerkungen') content = <NotesView state={state} library={library} />;
+  else if (route.view === 'erscheinungsbild') content = <BrandView state={state} />;
   else if (route.view === 'bibliothek') content = <LibraryHome state={state} library={library} />;
   else if (episode !== null) content = <EpisodeView key={episode.key} state={state} library={library} episode={episode} sceneId={route.scene} />;
   else {
@@ -93,18 +97,21 @@ export function LibraryApp({route}: {route: LibraryRoute}) {
           VideoStudio
         </a>
         <nav aria-label="Bereiche">
-          <a href={LIBRARY_HASH} aria-current={route.view === 'anmerkungen' ? undefined : 'page'}>
+          <a href={LIBRARY_HASH} aria-current={route.view === 'bibliothek' || route.view === 'folge' ? 'page' : undefined}>
             Bibliothek
           </a>
           <a href={NOTES_HASH} aria-current={route.view === 'anmerkungen' ? 'page' : undefined}>
             Anmerkungen {open > 0 && <b>{open}</b>}
+          </a>
+          <a href={BRAND_HASH} aria-current={route.view === 'erscheinungsbild' ? 'page' : undefined}>
+            Erscheinungsbild
           </a>
           <a className="leise" href="#/">
             Videos und Montagen
           </a>
         </nav>
       </header>
-      <main>
+      <main className={route.view === 'erscheinungsbild' ? 'randlos' : undefined}>
         {state.missing.length > 0 && (
           <div className="befund">
             <p>Zum Zeichnen der Szenen fehlt auf diesem Rechner noch etwas. Diese Befehle richten es ein:</p>

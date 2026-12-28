@@ -86,6 +86,8 @@ export type FilmCheck = z.infer<typeof filmCheckSchema>;
 /** Ergebnis des Auftrags „Film rendern“. */
 export interface EpisodeFilmResult {
   episode: string;
+  /** Kennung des fremden Erscheinungsbilds, null beim eigenen. */
+  profile: string | null;
   draft: boolean;
   /** Pfad des Films im Datenordner. */
   file: string;

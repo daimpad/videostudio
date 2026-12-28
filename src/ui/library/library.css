@@ -304,6 +304,23 @@
   padding: 24px var(--rand) 96px;
 }
 
+/* Der CI-Editor bringt seine eigene Seite mit und füllt den Rest des Fensters. */
+.bibliothek .randlos {
+  max-width: none;
+  padding: 0;
+}
+
+.bibliothek .randlos > :not(iframe) {
+  margin: 24px var(--rand);
+}
+
+.bibliothek iframe {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 59px);
+  border: 0;
+}
+
 .bibliothek .unten {
   position: fixed;
   right: var(--rand);

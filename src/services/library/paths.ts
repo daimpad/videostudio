@@ -37,6 +37,16 @@ export function libraryFilmDir(root: string, key: string): string {
   return path.join(libraryDir(root), 'film', ...key.split('/'));
 }
 
+/**
+ * Arbeitsordner für eine Folge im Erscheinungsbild einer anderen Organisation. Er endet mit Absicht nicht wie der Ordner der Folge:
+ * Ein solcher Film gehört nicht in die Bibliothek.
+ */
+export function brandFilmDir(root: string, profile: string, key: string): string {
+  if (!NAME_PATTERN.test(profile)) throw new Error(`Ungültiges Profil: "${profile}"`);
+  if (!KEY_PATTERN.test(key)) throw new Error(`Ungültige Folge: "${key}"`);
+  return path.join(libraryDir(root), 'film-profil', profile, key.replaceAll('/', '__'));
+}
+
 /** Die zuletzt gezeichneten Vorschauen des Editors. */
 export const libraryPreviewDir = (root: string): string => path.join(libraryDir(root), 'vorschau');
 

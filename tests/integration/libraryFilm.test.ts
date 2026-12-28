@@ -53,6 +53,7 @@ describe('Film einer Folge', () => {
     expect(renders[0]).toMatchObject({sceneList: path.join(work, 'szenenliste.tsv'), name: 'fluss-bruecke-clips-clip-01', draft: false, music: path.join(work, 'musik.wav')});
     expect(result).toEqual({
       episode: EPISODE,
+      profile: null,
       draft: false,
       file: 'output/film/film-vorschau-v001.mp4',
       durationSec: 11,
@@ -64,6 +65,27 @@ describe('Film einer Folge', () => {
     expect(seen).toContainEqual(['Szenen zeichnen: 1 von 2', 10]);
     expect(seen).toContainEqual(['Film rendern: 50 %', 58]);
     expect(seen.map(([, percent]) => percent)).toEqual([...seen.map(([, percent]) => percent)].sort((a, b) => a - b));
+  });
+
+  it('rendert im Erscheinungsbild einer anderen Organisation, getrennt vom Film der Folge', async () => {
+    const work = path.join(root, 'analysis', 'bibliothek', 'film-profil', 'stadtwerk', EPISODE.replaceAll('/', '__'));
+    const list = path.join(work, 'szenenliste.tsv');
+    const {calls, renders, steps} = dummies({szenen: [{liste: list, profil: '/filme/profil.json'}]});
+    const timelines: object[] = [];
+    const timeline: FilmSteps['timeline'] = (options) => {
+      timelines.push(options);
+      return steps.timeline(options);
+    };
+    expect(await renderEpisodeFilm(request({profile: 'stadtwerk'}), {...steps, timeline})).toMatchObject({episode: EPISODE, profile: 'stadtwerk'});
+    expect(calls[0].args).toEqual(['szenen', EPISODE, work, '--profil', 'stadtwerk']);
+    expect(calls[2].args.slice(-2)).toEqual(['--profil', 'stadtwerk']);
+    for (const options of [timelines[0], renders[0]]) expect(options).toMatchObject({sceneList: list, name: 'stadtwerk-fluss-bruecke-clips-clip-01', profile: '/filme/profil.json'});
+  });
+
+  it('rendert nicht im eigenen Erscheinungsbild, wenn das Werkzeug das Profil nicht kennt', async () => {
+    const {renders, steps} = dummies();
+    await expect(renderEpisodeFilm(request({profile: 'stadtwerk'}), steps)).rejects.toThrow('neuesten Stand');
+    expect(renders).toEqual([]);
   });
 
   it('prüft einen Entwurf nicht', async () => {

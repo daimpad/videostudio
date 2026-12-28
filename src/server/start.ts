@@ -10,6 +10,7 @@ import {run} from '../services/exec';
 import {editWithPython} from '../services/library/edit';
 import {renderEpisodeFilm} from '../services/library/film';
 import {renderLibraryImages} from '../services/library/images';
+import {runTool} from '../services/library/python';
 import {startMediaServer} from '../services/media/server';
 import {renderMontage} from '../services/montage/renderMontage';
 import {importVideo} from '../services/projects/importVideo';
@@ -56,6 +57,7 @@ export function defaultServices(): StudioServices {
     renderLibraryImages,
     renderEpisodeFilm,
     libraryEditTool: editWithPython,
+    brandTool: runTool,
     importVideo,
     transcribeProject,
     proposeCuts,

@@ -9,7 +9,7 @@ export function FilmPanel({state, notes, episode, onSeek, onWatch}: {state: Libr
   const [draft, setDraft] = useState(true);
   const {blocked, hints} = beforeRender(notes, episode);
   const running = state.busy && state.job?.kind === 'erklaerfilm';
-  const result = state.film !== null && state.film.episode === episode.key ? state.film : null;
+  const result = state.film !== null && state.film.profile === null && state.film.episode === episode.key ? state.film : null;
   return (
     <section className="filmfeld" aria-label="Film rendern">
       <div>

@@ -50,7 +50,7 @@ Den Tab im Browser kannst du jederzeit schließen, das beendet nichts. Verloren 
 
 ## 4. Die Oberfläche auf einen Blick
 
-- **Zwei Bereiche:** „Bibliothek“ zeigt die Erklärfilme (Abschnitt 7), „Videos und Montagen“ alles Übrige. Gibt es auf dem Rechner einen Ordner mit Erklärfilmen, beginnt das Studio in der Bibliothek. Der Wechsel zwischen beiden verwirft nichts.
+- **Zwei Bereiche:** „Bibliothek“ zeigt die Erklärfilme (Abschnitt 7), dazu gehören „Anmerkungen“ und „Erscheinungsbild“, „Videos und Montagen“ alles Übrige. Gibt es auf dem Rechner einen Ordner mit Erklärfilmen, beginnt das Studio in der Bibliothek. Der Wechsel zwischen beiden verwirft nichts.
 - **Startseite der Videos und Montagen:** die Projekte (je ein Video) und die Montagen (Zusammenschnitte aus mehreren Clips), dazu „Neues Video aufnehmen“ und „Neue Montage“.
 - **Oben der Ablauf:** die Schritte mit ihrem Stand, daneben in einem Satz, was als Nächstes ansteht, und ein Knopf, der dorthin führt.
 - **Rechts die Vorschau:** Sie zeigt das Bild, das später gerendert wird, und folgt jeder Änderung sofort. Damit sie flüssig läuft, muss der Tab im Vordergrund sein.
@@ -119,6 +119,15 @@ Die Bibliothek zeigt alle Serien, Folgen und Szenen aus dem Ordner der Erklärfi
 - **Film rendern:** Der Knopf oben rechts öffnet das Feld zum Rendern. „Vor dem Rendern“ nennt, was noch fehlt, etwa Szenen ohne Aufnahme oder ohne Abnahme. Das hindert dich nicht, nur eine nicht gezeichnete Szene tut es. „Entwurf“ hat die halbe Auflösung und ist zum Ansehen da, „Fertiger Film“ die volle, mit Untertiteldateien, getrennten Tonspuren und Prüfung. „Rendern starten“ zeichnet die Szenen, setzt die Hintergrundmusik und rendert. Unten steht, wie weit es ist, „Abbrechen“ beendet es, ohne etwas Halbes zu hinterlassen. Solange es läuft, sollte der Rechner nichts anderes Schweres tun, und das Fenster des Studios muss offen bleiben.
   - Danach zeigt „Film ansehen“ den neuen Film. Bei einem fertigen Film stehen darunter die Befunde der Prüfung, ein Klick auf die Zeit führt zur Stelle. Jede Fassung bleibt im Ordner `output` erhalten, die Bibliothek zeigt die neueste.
 - **Weitergeben:** Unter „Anmerkungen“ stehen alle zusammen. „Für die Bearbeitung kopieren“ legt die offenen als Text in die Zwischenablage, „Als Datei speichern“ lädt sie als Datei herunter. Mit „Erledigt“ verschwindet eine Anmerkung aus der Liste, „Erledigte zeigen“ holt sie zurück.
+
+### Das Erscheinungsbild einer anderen Organisation
+
+Der Bereich „Erscheinungsbild“ öffnet den CI-Editor. Er stellt ein, wie ein Erklärfilm für eine andere Organisation aussieht: Farben, Schriften, Karten, Wortmarke und Claim. Figuren und Zeichnungen bleiben dieselben und nehmen die neuen Farben an.
+
+- **Beginnen:** „Beginnen mit“ bietet eine Vorlage oder ein Profil, das schon auf diesem Rechner liegt. „Profil hochladen“ nimmt eine ZIP-Datei oder die einzelnen Dateien.
+- **Einstellen:** Die Standbilder ändern sich sofort mit. „Prüfung“ nennt, was noch nicht geht, etwa zu wenig Kontrast.
+- **Speichern:** „Profil speichern“ legt es im Ordner der Erklärfilme ab. Liegt unter derselben Kennung schon ein anderes, wird es erst ersetzt, wenn du „Vorhandenes ersetzen“ drückst. Ungespeichertes bleibt in diesem Browser erhalten, auch wenn du den Bereich wechselst.
+- **Rendern:** Unter „Film“ wählst du die Probe von 47 Sekunden oder eine Folge, unter „Fassung“ Entwurf oder fertigen Film. „Speichern und rendern“ startet den Lauf, Fortschritt und „Abbrechen“ stehen unten. Der Film erscheint danach auf derselben Seite und liegt im Ordner `output`. An der Folge selbst ändert sich nichts, und in der Bibliothek bleibt ihr eigener Film stehen.
 
 Zum Zeichnen braucht der Rechner Python und den Ordner der Zeichenbibliothek neben dem Ordner der Erklärfilme. Fehlt etwas, nennt die Oberfläche die Befehle, die es einrichten.
 
