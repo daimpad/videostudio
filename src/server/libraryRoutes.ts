@@ -4,6 +4,9 @@ import {z} from 'zod';
 import {cardImageFile, changeScene, checkEpisodeRules, PREVIEW_NAME, previewScene, readEditChoices, readEpisodeEdit, undoChange} from '../services/library/edit';
 import {findLibraryFolder, saveLibraryFolder} from '../services/library/folder';
 import {libraryFilmFile, readLibrary} from '../services/library/library';
+import {brandFolder} from '../services/library/brand';
+import {playFile} from '../services/library/play';
+import {readSyncState} from '../services/library/sync';
 import {loadLibraryNotes, updateLibraryNotes} from '../services/library/notes';
 import {libraryImageFile, libraryPreviewDir} from '../services/library/paths';
 import {addNote, approvalSchema, changeNote, filmGaps, handoverText, newNoteSchema, noteChangeSchema, removeNote, setApproval, type LibraryNotes, type LibraryResponse} from '../shared/library';
@@ -21,6 +24,8 @@ import type {JobSpec, JobWork} from './jobs';
 
 export interface LibraryRouteContext {
   root: string;
+  /** Ordner des Programms. */
+  codeRoot: string;
   services: StudioServices;
   config: () => Promise<StudioConfig>;
   asUserError<T>(status: number, work: Promise<T>): Promise<T>;
@@ -35,6 +40,7 @@ const imagesBody = z.strictObject({
 });
 const episodeBody = z.strictObject({episode: z.string().min(1)});
 const filmBody = z.strictObject({episode: z.string().min(1), draft: z.boolean()});
+const playBody = z.strictObject({episode: z.string().min(1), scene: z.string().min(1)});
 const NO_FOLDER = 'Der Ordner der Erklärfilme ist nicht eingetragen.';
 const NO_NOTE = 'Diese Anmerkung gibt es nicht mehr.';
 
@@ -57,7 +63,7 @@ export async function folderOrFail(root: string): Promise<string> {
   return folder;
 }
 
-export function registerLibraryRoutes(app: Express, {root, services, config, asUserError, startJob}: LibraryRouteContext): void {
+export function registerLibraryRoutes(app: Express, {root, codeRoot, services, config, asUserError, startJob}: LibraryRouteContext): void {
   const libraryNow = async (): Promise<LibraryResponse> => {
     const folder = await findLibraryFolder(root);
     const notes = await loadLibraryNotes(root);
@@ -177,6 +183,50 @@ export function registerLibraryRoutes(app: Express, {root, services, config, asU
       report.progress('Wird vorbereitet', null);
       return services.renderEpisodeFilm({root, config: studio, folder, episode: key, draft, signal: report.signal, onProgress: (stage, percent) => report.progress(stage, percent)});
     });
+  });
+
+  app.post('/api/library/play', async (request, response) => {
+    const {episode: key, scene: id} = playBody.parse(request.body);
+    const folder = await folderOrFail(root);
+    const episode = (await readLibrary(root, folder)).find((entry) => entry.key === key);
+    const scene = episode?.scenes.find((entry) => entry.id === id);
+    if (episode === undefined || scene === undefined) throw new HttpError(404, 'Diese Szene gibt es nicht.');
+    if (scene.kind === 'gezeichnet' && !scene.drawable) throw new HttpError(409, 'Diese Szene ist noch nicht gezeichnet.');
+    const studio = await config();
+    startJob(response, {kind: 'szene', project: null, label: `Szene ${id} zum Abspielen vorbereiten`, cancellable: true}, (report) => {
+      report.progress('Wird vorbereitet', null);
+      return services.prepareScenePlay({root, config: studio, folder, episode: key, scene: id, signal: report.signal, onProgress: (stage) => report.progress(stage, null)});
+    });
+  });
+
+  app.get('/api/library/play-file', async (request, response) => {
+    const file = playFile(root, text(request.query.episode), text(request.query.name));
+    if (file === null) throw new HttpError(404, 'Diese Datei gibt es nicht.');
+    await sendFile(response, path.dirname(file), path.basename(file), 'no-store');
+  });
+
+  app.get('/api/library/sync', async (_request, response) => {
+    response.json(await readSyncState({root, folder: await folderOrFail(root)}));
+  });
+
+  app.post('/api/library/sync/save', async (_request, response) => {
+    const folder = await folderOrFail(root);
+    startJob(response, {kind: 'sichern', project: null, label: 'Änderungen sichern'}, (report) => {
+      report.progress('Wird zu GitHub übertragen', null);
+      return services.saveChanges({root, folder});
+    });
+  });
+
+  app.post('/api/library/sync/update', async (_request, response) => {
+    const folder = await folderOrFail(root);
+    const parts = [
+      {name: 'Erklärfilme', dir: folder},
+      {name: 'Erscheinungsbild', dir: brandFolder(folder)},
+      {name: 'Programm', dir: codeRoot, program: true},
+    ];
+    startJob(response, {kind: 'aktualisieren', project: null, label: 'Neuesten Stand holen', cancellable: true}, (report) =>
+      services.updateStudio({parts, signal: report.signal, onProgress: (stage) => report.progress(stage, null)}),
+    );
   });
 
   app.get('/api/library/film/:slug/:name', async (request, response) => {

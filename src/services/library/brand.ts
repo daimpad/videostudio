@@ -40,8 +40,9 @@ export class BrandExistsError extends Error {
 
 const profileSchema = z.object({id: z.string(), name: z.string(), stand: z.string()});
 const listSchema = z.object({profile: z.array(profileSchema)});
-const filesSchema = z.object({stand: z.string(), dateien: z.record(z.string(), z.string())});
-const savedSchema = z.object({id: z.string(), stand: z.string(), ordner: z.string(), profile: z.array(profileSchema)});
+const versionsSchema = z.array(z.object({id: z.string(), zeit: z.string()})).optional();
+const filesSchema = z.object({stand: z.string(), dateien: z.record(z.string(), z.string()), frueher: versionsSchema});
+const savedSchema = z.object({id: z.string(), stand: z.string(), ordner: z.string(), profile: z.array(profileSchema), frueher: versionsSchema});
 const refusalSchema = z.object({fehlt: z.string().optional(), ungueltig: z.string().optional(), vorhanden: z.string().optional()});
 
 async function ask<T>(tool: BrandTool, folder: string, args: string[], schema: z.ZodType<T>, input?: string): Promise<T> {
@@ -62,9 +63,10 @@ async function ask<T>(tool: BrandTool, folder: string, args: string[], schema: z
 
 export const listBrandProfiles = async (folder: string, tool: BrandTool = runTool): Promise<BrandProfile[]> => (await ask(tool, folder, ['liste'], listSchema)).profile;
 
-export const readBrandProfile = (folder: string, id: string, tool: BrandTool = runTool): Promise<BrandProfileFiles> =>
+/** `version` nennt eine frühere Fassung, null das gespeicherte Profil. */
+export const readBrandProfile = (folder: string, id: string, version: string | null, tool: BrandTool = runTool): Promise<BrandProfileFiles> =>
   // „--“: Eine Kennung, die mit einem Strich beginnt, ist keine Angabe für das Werkzeug.
-  ask(tool, folder, ['hole', '--', id], filesSchema);
+  ask(tool, folder, ['hole', '--', id, ...(version === null ? [] : [version])], filesSchema);
 
 export const saveBrandProfile = (folder: string, request: BrandSaveRequest, tool: BrandTool = runTool): Promise<BrandSaved> =>
   ask(tool, folder, ['speichern'], savedSchema, JSON.stringify(request));

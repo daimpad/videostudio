@@ -9,6 +9,8 @@ import {loadDesign} from '../services/design';
 import {run} from '../services/exec';
 import {editWithPython} from '../services/library/edit';
 import {renderEpisodeFilm} from '../services/library/film';
+import {prepareScenePlay} from '../services/library/play';
+import {saveChanges, updateStudio} from '../services/library/sync';
 import {renderLibraryImages} from '../services/library/images';
 import {runTool} from '../services/library/python';
 import {startMediaServer} from '../services/media/server';
@@ -56,6 +58,9 @@ export function defaultServices(): StudioServices {
   return {
     renderLibraryImages,
     renderEpisodeFilm,
+    prepareScenePlay,
+    saveChanges,
+    updateStudio,
     libraryEditTool: editWithPython,
     brandTool: runTool,
     importVideo,

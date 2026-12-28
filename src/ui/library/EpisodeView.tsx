@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useRef, useState, type MouseEvent} from 'react';
-import {currentCheck} from '../../shared/libraryEdit';
+import {currentCheck, type ScenePlayResult} from '../../shared/libraryEdit';
 import {isApproved, type LibraryEpisode, type LibraryResponse, type LibraryScene} from '../../shared/library';
 import {api} from '../api';
 import {clock, counted} from '../format';
@@ -11,6 +11,7 @@ import {NoteCard} from './NoteCard';
 import {Pin, ScenePicture, sceneName, Title} from './parts';
 import {episodeHash, LIBRARY_HASH} from './route';
 import {RuleReport} from './RuleReport';
+import {ScenePlayer} from './ScenePlayer';
 import {SpokenText} from './SpokenText';
 import {useEditor} from './useEditor';
 import type {LibraryState} from './useLibrary';
@@ -21,6 +22,9 @@ import {approvedCount, missingImages, openNotes, pointIn, sceneAt, sceneBeside} 
 type Mode = 'aendern' | 'anmerken';
 /** Womit zuletzt gearbeitet wurde. Das gilt auch für die nächste Folge. */
 let lastMode: Mode | null = null;
+
+/** Rollt eine Leiste so weit, dass die Karte in ihrer Mitte steht. */
+const middle = (at: number, size: number, room: number) => at - (room - size) / 2;
 
 const isTyping = (target: EventTarget | null) => target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable]') !== null;
 const isControl = (target: EventTarget | null) => target instanceof HTMLElement && target.closest('button, a, summary') !== null;
@@ -47,8 +51,12 @@ export function EpisodeView({state, library, episode, sceneId}: {state: LibraryS
   const [point, setPoint] = useState<{x: number; y: number} | null>(null);
   const [text, setText] = useState('');
   const [filmOpen, setFilmOpen] = useState(false);
+  /** Die Szene zum Abspielen, mit dem Stand, zu dem sie gezeichnet ist. */
+  const [played, setPlayed] = useState<{state: string; play: ScenePlayResult} | null>(null);
   const video = useRef<HTMLVideoElement>(null);
-  const strip = useRef<HTMLDivElement>(null);
+  /** Die Szenen neben dem Bild, auf schmalen Fenstern darüber. */
+  const strip = useRef<HTMLElement>(null);
+  const desk = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   /** Die Szene, zu der der Film von selbst gelaufen ist. Zu ihr wird nicht gesprungen. */
   const reached = useRef<string | null>(null);
@@ -57,6 +65,11 @@ export function EpisodeView({state, library, episode, sceneId}: {state: LibraryS
   const filmShown = film !== null && (editing ? playing : showFilm);
   const editor = useEditor(state, episode.key, scene?.id ?? null, editing && scenes.length > 0);
   const {edit, preview} = editor;
+  // Nach einer Änderung oder in einer anderen Szene gehört die Bewegung nicht mehr hierher.
+  const scenePlay = played !== null && played.play.scene === scene?.id && played.play.episode === episode.key && played.state === scene.state ? played.play : null;
+  useEffect(() => {
+    if (scenePlay === null) setPlayed(null);
+  }, [scenePlay]);
 
   // Der Wechsel der Szene soll den Verlauf des Browsers nicht füllen: Zurück führt zur Übersicht.
   const go = useCallback((id: string) => window.location.replace(episodeHash(episode.key, id)), [episode.key]);
@@ -68,7 +81,7 @@ export function EpisodeView({state, library, episode, sceneId}: {state: LibraryS
     setBefore(false);
     // Nur der Streifen rückt nach, die Seite selbst bleibt stehen.
     const [row, card] = [strip.current, strip.current?.querySelector<HTMLElement>(`[data-scene="${CSS.escape(scene.id)}"]`)];
-    if (row != null && card != null) row.scrollLeft = card.offsetLeft - row.offsetLeft - (row.clientWidth - card.clientWidth) / 2;
+    if (row != null && card != null) row.scrollTo({left: middle(card.offsetLeft, card.clientWidth, row.clientWidth), top: middle(card.offsetTop, card.clientHeight, row.clientHeight)});
     if (reached.current === scene.id) return;
     reached.current = scene.id;
     setAtStart(true);
@@ -91,11 +104,20 @@ export function EpisodeView({state, library, episode, sceneId}: {state: LibraryS
     const player = video.current;
     if (player === null) return;
     if (player.paused) {
+      setPlayed(null);
       setShowFilm(true);
       setPoint(null);
       void player.play().catch(() => state.say('fehler', 'Der Film lässt sich nicht abspielen. Liegt die Datei noch im Ordner output?'));
     } else player.pause();
   }, [state]);
+
+  const playScene = async () => {
+    if (scene === null) return;
+    video.current?.pause();
+    setPoint(null);
+    const play = await state.playScene(episode.key, scene.id);
+    if (play !== null) setPlayed({state: scene.state, play});
+  };
 
   const step = useCallback(
     (by: number) => {
@@ -150,11 +172,11 @@ export function EpisodeView({state, library, episode, sceneId}: {state: LibraryS
   const showAt = (seconds: number) => {
     setMode('anmerken');
     seek(seconds);
-    strip.current?.parentElement?.scrollIntoView({block: 'start'});
+    desk.current?.scrollIntoView({block: 'start'});
   };
 
   const annotate = (event: MouseEvent<HTMLDivElement>) => {
-    if (editing || (event.target as HTMLElement).closest('.stift') !== null) return;
+    if (editing || scenePlay !== null || (event.target as HTMLElement).closest('.stift') !== null) return;
     video.current?.pause();
     setPoint(pointIn(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY));
     field.current?.focus();
@@ -232,7 +254,23 @@ export function EpisodeView({state, library, episode, sceneId}: {state: LibraryS
         />
       )}
       {editing && edit !== null && <RuleReport edit={edit} onGo={go} />}
-      <div className="pult">
+      <div className="pult" ref={desk}>
+        <nav className="streifen" ref={strip} aria-label="Szenen dieser Folge">
+          {scenes.map((entry) => (
+            <button type="button" key={entry.id} data-scene={entry.id} aria-current={entry.id === scene.id} aria-label={`Szene ${entry.id}: ${sceneName(entry)}`} onClick={() => go(entry.id)}>
+              <ScenePicture scene={entry} title={episode.title} />
+              <span className="mono">
+                <span>{entry.id}</span>
+                <span>
+                  {edit !== null && (currentCheck(edit, entry.id)?.fehler.length ?? 0) > 0 && 'Regel '}
+                  {entry.image.outdated && 'geändert '}
+                  {openNotes(notes, episode.key, entry.id).length > 0 && `${openNotes(notes, episode.key, entry.id).length} offen `}
+                  {isApproved(notes, episode.key, entry) && '✓'}
+                </span>
+              </span>
+            </button>
+          ))}
+        </nav>
         <div>
           <div className={editing ? 'buehne buehne-still' : 'buehne'} onClick={annotate}>
             {film !== null && (
@@ -253,14 +291,15 @@ export function EpisodeView({state, library, episode, sceneId}: {state: LibraryS
                 onTimeUpdate={onTime}
               />
             )}
-            {(!filmShown || (atStart && !editing)) &&
+            {scenePlay !== null && <ScenePlayer play={scenePlay} />}
+            {scenePlay === null && (!filmShown || (atStart && !editing)) &&
               (editing && !before && preview !== null ? <EditStage key={scene.id} editor={editor} preview={preview} /> : <ScenePicture scene={scene} title={episode.title} />)}
             {editing && !playing && (editor.saving || editor.drawing) && (
               <span className="schild schild-offen" role="status">
                 {editor.saving ? 'Wird gespeichert …' : 'Wird gezeichnet …'}
               </span>
             )}
-            {!editing && !playing && here.filter((note) => note.doneAt === null).map((note) => <Pin key={note.number} note={note} onClick={() => document.getElementById(`anmerkung-${note.number}`)?.scrollIntoView({block: 'nearest'})} />)}
+            {!editing && !playing && scenePlay === null && here.filter((note) => note.doneAt === null).map((note) => <Pin key={note.number} note={note} onClick={() => document.getElementById(`anmerkung-${note.number}`)?.scrollIntoView({block: 'nearest'})} />)}
             {point !== null && (
               <span className="stift stift-neu" style={{left: `${point.x}%`, top: `${point.y}%`}} aria-hidden="true">
                 +
@@ -270,7 +309,12 @@ export function EpisodeView({state, library, episode, sceneId}: {state: LibraryS
           <div className="steuer reihe">
             {film !== null && (
               <button type="button" className="spiel" onClick={toggle}>
-                {playing ? 'Anhalten' : 'Abspielen'}
+                {playing ? 'Anhalten' : 'Film abspielen'}
+              </button>
+            )}
+            {(scene.kind === 'tafel' || scene.drawable) && (
+              <button type="button" className="spiel" disabled={scenePlay === null && (state.busy || editor.saving)} onClick={() => (scenePlay === null ? void playScene() : setPlayed(null))}>
+                {scenePlay === null ? 'Szene abspielen' : 'Szene schließen'}
               </button>
             )}
             <span className="gruppe pfeile">
@@ -331,22 +375,6 @@ export function EpisodeView({state, library, episode, sceneId}: {state: LibraryS
             {editing && !playing && editor.scene !== null && editor.scene.saetze.length > 0 ? <SpokenText editor={editor} scene={editor.scene} /> : <p>{scene.text === '' ? (scene.kind === 'tafel' ? 'Diese Tafel zeigt nur Text.' : !scene.drawable ? 'Diese Szene ist noch nicht gezeichnet.' : 'Zu dieser Szene gibt es keinen gesprochenen Text.') : scene.text}</p>}
             {!editing && scene.image.outdated && <p className="klein">Das Szenenbild gehört zu einem älteren Stand der Szene.</p>}
             {scene.image.error !== null && <p className="befund">Das Bild ließ sich nicht berechnen: {scene.image.error}</p>}
-          </div>
-          <div className="streifen" ref={strip}>
-            {scenes.map((entry) => (
-              <button type="button" key={entry.id} data-scene={entry.id} aria-current={entry.id === scene.id} aria-label={`Szene ${entry.id}: ${sceneName(entry)}`} onClick={() => go(entry.id)}>
-                <ScenePicture scene={entry} title={episode.title} />
-                <span className="mono">
-                  <span>{entry.id}</span>
-                  <span>
-                    {edit !== null && (currentCheck(edit, entry.id)?.fehler.length ?? 0) > 0 && 'Regel '}
-                    {entry.image.outdated && 'geändert '}
-                    {openNotes(notes, episode.key, entry.id).length > 0 && `${openNotes(notes, episode.key, entry.id).length} offen `}
-                    {isApproved(notes, episode.key, entry) && '✓'}
-                  </span>
-                </span>
-              </button>
-            ))}
           </div>
           <p className="reihe bilder-b">
             {missing > 0 && <span>Für {counted(missing, 'Szene', 'Szenen')} fehlt ein aktuelles Bild.</span>}

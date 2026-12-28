@@ -179,6 +179,15 @@ export interface ScenePreview {
   boxes: OverlayBox[];
 }
 
+/** Eine Szene zum Abspielen im Browser, Ergebnis des Auftrags „Szene abspielen“. */
+export interface ScenePlayResult {
+  episode: string;
+  scene: string;
+  props: ExplainerProps;
+  /** Adresse von Stimme und Klängen, null bei einer stillen Szene. */
+  sound: string | null;
+}
+
 // ---- Rückgängig ----
 
 export const historySchema = z.strictObject({

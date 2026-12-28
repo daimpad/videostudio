@@ -4,6 +4,7 @@ import {counted} from '../format';
 import {lastPlace} from './lastPlace';
 import {episodeName, ScenePicture, sceneName, Title} from './parts';
 import {episodeHash} from './route';
+import {SyncBar} from './SyncBar';
 import type {LibraryState} from './useLibrary';
 import {approvedCount, coverScene, missingImages, openNotes, sceneWall, shelves, type LibraryFilter, type Shelf} from './view';
 
@@ -123,6 +124,7 @@ export function LibraryHome({state, library}: {state: LibraryState; library: Lib
   return (
     <>
       <Continue library={library} />
+      <SyncBar state={state} />
       <div className="such reihe">
         <input
           type="search"

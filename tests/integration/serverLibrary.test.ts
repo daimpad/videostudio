@@ -13,6 +13,8 @@ let studio: TestStudio;
 let folder: string;
 const requests: LibraryImagesRequest[] = [];
 const films: EpisodeFilmRequest[] = [];
+const plays: string[] = [];
+const saves: string[] = [];
 
 beforeAll(async () => {
   studio = await startTestStudio({
@@ -27,6 +29,15 @@ beforeAll(async () => {
       // Der Entwurf wartet auf den Abbruch, der fertige Film nicht.
       if (request.draft) await new Promise((_, reject) => request.signal?.addEventListener('abort', () => reject(new Error('beendet'))));
       return {episode: request.episode, profile: null, draft: request.draft, file: 'output/fluss/a.mp4', durationSec: 11, check: null, checkProblem: null, warnings: []};
+    },
+    saveChanges: async (request) => {
+      saves.push(request.folder);
+      return {episodes: [EPISODE], profiles: []};
+    },
+    updateStudio: async ({parts}) => ({parts: parts.map(({name}) => ({name, news: 0})), restart: 'nein'}),
+    prepareScenePlay: async ({episode, scene}) => {
+      plays.push(scene);
+      return {episode, scene, props: {} as never, sound: null};
     },
     libraryEditTool: async (dir, command) => {
       if (command === 'lesen') return [{szenen: {}, vorschaubild: null}];
@@ -90,6 +101,33 @@ describe('Bibliothek in der Schnittstelle', () => {
     expect(requests[0].signal).toBeInstanceOf(AbortSignal);
     expect(requests.map(({episodes, again}) => [episodes.length, again])).toEqual([[1, undefined], [2, true]]);
     expect((await studio.request('/api/library/images', {json: {episode: 'weg'}})).status).toBe(404);
+  });
+
+  it('sichert und holt als Auftrag, und nur auf Anfrage', async () => {
+    expect(await studio.json('/api/library/sync')).toMatchObject({possible: false, restart: 'nein'});
+    const save = await studio.json<{job: JobState}>('/api/library/sync/save', {json: {}});
+    expect((await studio.finished(save.job)).result).toEqual({episodes: [EPISODE], profiles: []});
+    expect(saves).toHaveLength(1);
+    const update = await studio.json<{job: JobState}>('/api/library/sync/update', {json: {}});
+    expect((await studio.finished(update.job)).result).toMatchObject({parts: [{name: 'Erklärfilme'}, {name: 'Erscheinungsbild'}, {name: 'Programm'}]});
+  });
+
+  it('bereitet eine Szene zum Abspielen vor und gibt nur ihre Dateien heraus', async () => {
+    const {job} = await studio.json<{job: JobState}>('/api/library/play', {json: {episode: EPISODE, scene: '01a'}});
+    expect(job).toMatchObject({kind: 'szene', label: 'Szene 01a zum Abspielen vorbereiten', cancellable: true});
+    expect((await studio.finished(job)).result).toMatchObject({episode: EPISODE, scene: '01a', sound: null});
+    expect(plays).toEqual(['01a']);
+    expect((await studio.request('/api/library/play', {json: {episode: EPISODE, scene: '99'}})).status).toBe(404);
+
+    const work = path.join(studio.root, 'analysis', 'bibliothek', 'film', ...EPISODE.split('/'));
+    await fs.mkdir(path.join(work, 'szenen'), {recursive: true});
+    await fs.writeFile(path.join(work, 'szenen', 's01a.szene.json'), '{"frames": []}');
+    await fs.writeFile(path.join(work, 'szenenliste.tsv'), 'szene');
+    const file = (episode: string, name: string) => studio.request(`/api/library/play-file?${new URLSearchParams({episode, name}).toString()}`);
+    expect(await (await file(EPISODE, 'szenen/s01a.szene.json')).json()).toEqual({frames: []});
+    for (const [episode, name] of [[EPISODE, 'szenenliste.tsv'], [EPISODE, 'szenen/../szenenliste.tsv'], [EPISODE, 'abspielen/01a.wav'], ['../..', 'szenen/s01a.szene.json']]) {
+      expect((await file(episode, name)).status).toBe(404);
+    }
   });
 
   it('rendert den Film einer Folge als Auftrag und bricht ihn auf Wunsch ab', async () => {

@@ -18,6 +18,7 @@ import {
   placeExplainerVoice,
   type ExplainerClipSource,
   type ExplainerFilmSource,
+  type ExplainerProps,
   type ExplainerScene,
   type ExplainerSceneFile,
   type PlacedExplainerSound,
@@ -161,8 +162,8 @@ export interface ExplainerSources {
 
 const sha256Of = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 
-/** Liest Szenenliste, Sprechertexte und Szenendateien. Alle Dateien werden nur gelesen. */
-export async function readExplainerSources(sceneList: string): Promise<ExplainerSources> {
+/** Liest Szenenliste, Sprechertexte und Szenendateien. Alle Dateien werden nur gelesen. Mit `only` zählt allein diese Szene. */
+export async function readExplainerSources(sceneList: string, only?: string): Promise<ExplainerSources> {
   const files: ExplainerSources['files'] = [];
   const read = async (file: string) => {
     const data = await fs.readFile(file);
@@ -181,7 +182,7 @@ export async function readExplainerSources(sceneList: string): Promise<Explainer
       texts.set(file, await read(sceneTextPath(base, file)).catch(() => null));
     }
   }
-  const scenes = parseSceneList(tsv, (file) => texts.get(file) ?? null);
+  const scenes = parseSceneList(tsv, (file) => texts.get(file) ?? null).filter((scene) => only === undefined || scene.id === only);
   const sceneFiles = new Map<string, LoadedSceneFile>();
   for (const scene of scenes) {
     if (scene.sceneFile === undefined || sceneFiles.has(scene.sceneFile)) continue;
@@ -563,6 +564,38 @@ export async function writeExplainerTimeline(request: ExplainerTimelineRequest):
   const file = path.join(analysisDir, versionedName(prefix, await nextVersionIn([analysisDir], prefix), 'json'));
   await writeJsonAtomic(file, timeline);
   return {file, timeline};
+}
+
+export interface ExplainerSceneRequest {
+  config: StudioConfig;
+  sceneList: string;
+  /** Nummer der Szene in der Szenenliste. */
+  scene: string;
+  /** Zieldatei für Stimme und Klänge der Szene (WAV). Ohne Ton entsteht sie nicht. */
+  sound: string;
+  /** Adresse, unter der die Komposition eine Datei lädt. */
+  fileUrl: (file: string) => string;
+}
+
+/**
+ * Eine Szene für sich, bereit zum Abspielen: ihre Angaben für die Komposition und ihr Ton, gemischt wie im Film. Kapitelkarte,
+ * Übergang und Hintergrundmusik fehlen, sie gehören zum ganzen Film.
+ */
+export async function prepareExplainerScene({config, sceneList, scene, sound, fileUrl}: ExplainerSceneRequest): Promise<{props: ExplainerProps; hasSound: boolean}> {
+  const sources = await readExplainerSources(sceneList, scene);
+  const row = sources.scenes[0];
+  if (row === undefined) throw new Error(`Die Szene ${scene} steht nicht in der Szenenliste.`);
+  const {chapter: _chapter, transition: _transition, ...alone} = row;
+  const only = {...sources, scenes: [alone]};
+  const {props, voiceTracks, tracks} = await planExplainer(config, only, `Szene ${scene}`, await readFrameImages(only), await readClips(config, only), null, fileUrl);
+  const all = [...voiceTracks, ...tracks];
+  await fs.rm(sound, {force: true});
+  if (all.length === 0) return {props, hasSound: false};
+  await fs.mkdir(path.dirname(sound), {recursive: true});
+  const partial = partialPath(sound);
+  await mixSound(config.tools.ffmpeg, {base: null, durationSec: props.durationInFrames / EXPLAINER_FORMAT.fps, clipGains: [], tracks: all, output: partial, draft: true});
+  await fs.rename(partial, sound);
+  return {props, hasSound: true};
 }
 
 /** Zulässige Abweichung der Länge der Musik vom Film. */

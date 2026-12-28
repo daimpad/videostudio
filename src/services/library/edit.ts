@@ -97,9 +97,15 @@ async function readJson<T>(file: string, schema: z.ZodType<T>): Promise<T | null
 const loadHistory = async (root: string, episode: string): Promise<EditHistory> => (await readJson(libraryEpisodeFile(root, 'verlauf', episode), historySchema)) ?? emptyHistory();
 const loadChecks = async (root: string, episode: string) => (await readJson(libraryEpisodeFile(root, 'regeln', episode), checksSchema)) ?? {};
 
+/** Alle Dateien, die der Editor geändert hat, so weit der Verlauf zurückreicht. Relativ zum Ordner der Erklärfilme. */
+export async function editedFiles(root: string, folder: string): Promise<string[]> {
+  const histories = await Promise.all((await findEpisodeFolders(folder)).map((episode) => loadHistory(root, episode)));
+  return [...new Set(histories.flatMap(({entries}) => entries.flatMap(({files}) => files.map(({file}) => file))))].sort();
+}
+
 /** Alle Änderungen laufen nacheinander, damit keine auf einem alten Stand beruht. */
 let queue: Promise<unknown> = Promise.resolve();
-function inTurn<T>(work: () => Promise<T>): Promise<T> {
+export function inTurn<T>(work: () => Promise<T>): Promise<T> {
   const next = queue.then(work);
   queue = next.catch(() => undefined);
   return next;
