@@ -1,0 +1,808 @@
+/*
+ * Die Bibliothek der Erklärfilme trägt das Aussehen der Filme: Papier, Tinte, scharfe Ecken, harte Schatten.
+ * Grün steht nur auf dem Knopf, der den nächsten Schritt auslöst. Alles gilt nur unterhalb von .bibliothek.
+ */
+
+@font-face {
+  font-family: 'Bibliothek Titel';
+  src: url('/fonts/ZillaSlab-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Bibliothek Nummer';
+  src: url('/fonts/SpaceMono-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+
+.bibliothek {
+  --papier: #fffee5;
+  --tinte: #000;
+  --gruen: #00ff9c;
+  --weiss: #fff;
+  --rand: clamp(16px, 3vw, 40px);
+  --titel: 'Bibliothek Titel', Rockwell, serif;
+  --nummer: 'Bibliothek Nummer', Consolas, monospace;
+
+  min-height: 100vh;
+  background: var(--papier);
+  color: var(--tinte);
+  font: 16px/1.5 var(--schrift);
+}
+
+.bibliothek * {
+  min-width: 0;
+  border-radius: 0;
+}
+
+.bibliothek :is(h1, h2),
+.bibliothek .marke-b {
+  margin: 0;
+  font-family: var(--titel);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+
+.bibliothek h1 {
+  font-size: 34px;
+}
+
+.bibliothek h2 {
+  font-size: 26px;
+}
+
+.bibliothek p {
+  margin: 0;
+}
+
+.bibliothek a {
+  color: inherit;
+}
+
+.bibliothek small {
+  font-size: 14px;
+}
+
+.bibliothek mark {
+  padding: 0 0.12em;
+  background: var(--gruen);
+  color: inherit;
+}
+
+.bibliothek :is(button, input, textarea, .knopf-b) {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 2px solid var(--tinte);
+  background: var(--weiss);
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  accent-color: var(--tinte);
+}
+
+.bibliothek .knopf-b {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.bibliothek button {
+  cursor: pointer;
+}
+
+.bibliothek :is(button, .knopf-b):hover:not(:disabled) {
+  box-shadow: 4px 4px 0 0 var(--tinte);
+}
+
+.bibliothek button:disabled {
+  border-style: dashed;
+  opacity: 1;
+  cursor: default;
+}
+
+.bibliothek .tun {
+  background: var(--gruen);
+  font-weight: 600;
+}
+
+.bibliothek .tun:disabled {
+  background: var(--weiss);
+  font-weight: 400;
+}
+
+.bibliothek button[aria-pressed='true'] {
+  background: var(--tinte);
+  color: var(--weiss);
+}
+
+.bibliothek button.text {
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.bibliothek button.text:hover:not(:disabled) {
+  box-shadow: none;
+  text-decoration-thickness: 3px;
+}
+
+.bibliothek :focus-visible {
+  outline: 3px solid var(--tinte);
+  outline-offset: 3px;
+}
+
+.bibliothek textarea {
+  width: 100%;
+  min-height: 92px;
+  resize: vertical;
+}
+
+.bibliothek .mono {
+  font: 700 13px/1.4 var(--nummer);
+}
+
+.bibliothek .klein {
+  font-size: 14px;
+}
+
+.bibliothek .reihe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+.bibliothek .zwischen {
+  justify-content: space-between;
+}
+
+.bibliothek .gruppe {
+  display: flex;
+}
+
+.bibliothek .gruppe button + button {
+  margin-left: -2px;
+}
+
+.bibliothek .pfeile button {
+  width: 44px;
+  padding: 0;
+}
+
+.bibliothek .haken {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 44px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.bibliothek .haken input {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+}
+
+.bibliothek .feld-b {
+  display: grid;
+  gap: 6px;
+}
+
+.bibliothek .leer {
+  padding: 18px;
+  border: 2px dashed var(--tinte);
+}
+
+.bibliothek .befund {
+  padding: 12px;
+  border: 3px dashed var(--tinte);
+  overflow-wrap: anywhere;
+}
+
+.bibliothek main > .befund {
+  margin-bottom: 20px;
+}
+
+.bibliothek pre {
+  margin: 8px 0 0;
+  font: 14px/1.5 Consolas, monospace;
+  white-space: pre-wrap;
+}
+
+/* ---------- Rahmen ---------- */
+
+.bibliothek > header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  gap: 8px 28px;
+  align-items: stretch;
+  padding: 0 var(--rand);
+  border-bottom: 3px solid var(--tinte);
+  background: var(--papier);
+}
+
+.bibliothek .marke-b {
+  align-self: center;
+  font-size: 24px;
+  text-decoration: none;
+}
+
+.bibliothek nav {
+  display: flex;
+  flex: 1;
+  overflow-x: auto;
+}
+
+.bibliothek nav a {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 16px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.bibliothek nav a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 6px;
+}
+
+.bibliothek nav a:focus-visible {
+  outline-offset: -5px;
+}
+
+.bibliothek nav a[aria-current] {
+  background: var(--tinte);
+  color: var(--weiss);
+}
+
+.bibliothek nav a[aria-current]:focus-visible {
+  outline-color: var(--weiss);
+}
+
+.bibliothek nav .leise {
+  margin-left: auto;
+  font-weight: 400;
+}
+
+.bibliothek nav b {
+  min-width: 22px;
+  padding: 0 5px;
+  border: 1.5px solid var(--tinte);
+  background: var(--weiss);
+  color: var(--tinte);
+  font: 700 13px/22px var(--nummer);
+  text-align: center;
+}
+
+.bibliothek main {
+  max-width: 1640px;
+  margin: auto;
+  padding: 24px var(--rand) 96px;
+}
+
+.bibliothek .unten {
+  position: fixed;
+  right: var(--rand);
+  bottom: 16px;
+  left: var(--rand);
+  z-index: 9;
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.bibliothek .unten > * {
+  width: min(680px, 100%);
+  border: 3px solid var(--tinte);
+  background: var(--weiss);
+  pointer-events: auto;
+}
+
+.bibliothek .nachricht {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+}
+
+.bibliothek .nachricht p {
+  overflow-wrap: anywhere;
+}
+
+.bibliothek .nachricht-ok {
+  background: var(--tinte);
+  color: var(--weiss);
+}
+
+.bibliothek .auftragszeile {
+  padding: 10px 16px 14px;
+}
+
+.bibliothek progress {
+  display: block;
+  width: 100%;
+  height: 16px;
+  margin-top: 8px;
+  border: 2px solid var(--tinte);
+  background: var(--weiss);
+  accent-color: var(--tinte);
+  appearance: none;
+}
+
+.bibliothek progress::-webkit-progress-bar {
+  background: var(--weiss);
+}
+
+.bibliothek progress::-webkit-progress-value {
+  background: var(--tinte);
+}
+
+.bibliothek progress::-moz-progress-bar {
+  background: var(--tinte);
+}
+
+.bibliothek .ordner {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+  max-width: 640px;
+}
+
+.bibliothek .ordner .feld-b {
+  width: 100%;
+}
+
+/* ---------- Übersicht ---------- */
+
+.bibliothek .bild {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 2px solid var(--tinte);
+  background: var(--papier);
+}
+
+.bibliothek .bild img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bibliothek .tafel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding: 0 9%;
+  font: 700 19px/1.15 var(--titel);
+}
+
+.bibliothek .tafel > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.bibliothek .schild {
+  position: absolute;
+  bottom: 8px;
+  padding: 1px 7px;
+  border: 1.5px solid var(--tinte);
+  background: var(--weiss);
+  font-size: 13px;
+}
+
+.bibliothek .schild-offen {
+  left: 8px;
+}
+
+.bibliothek .schild-film {
+  right: 8px;
+  background: var(--tinte);
+  color: var(--weiss);
+}
+
+.bibliothek .weiter {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr) auto;
+  gap: 24px;
+  align-items: center;
+  margin-bottom: 12px;
+  padding-right: 24px;
+  border: 3px solid var(--tinte);
+  background: var(--weiss);
+}
+
+.bibliothek .weiter .bild {
+  border: 0;
+  border-right: 3px solid var(--tinte);
+}
+
+.bibliothek .weiter h1 {
+  margin-bottom: 6px;
+  font-size: 30px;
+}
+
+.bibliothek .such {
+  position: sticky;
+  top: 59px;
+  z-index: 4;
+  margin-bottom: 20px;
+  padding: 12px 0;
+  border-bottom: 2px solid var(--tinte);
+  background: var(--papier);
+}
+
+.bibliothek .such input[type='search'] {
+  flex: 1 1 240px;
+}
+
+.bibliothek .fehlende {
+  margin-bottom: 24px;
+}
+
+.bibliothek .serie {
+  margin-bottom: 32px;
+}
+
+.bibliothek .serie > .reihe {
+  min-height: 44px;
+  margin-bottom: 10px;
+}
+
+.bibliothek .regal {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  padding: 0 6px 8px 0;
+  scroll-snap-type: x proximity;
+}
+
+.bibliothek .regal .karte {
+  flex: 0 0 clamp(230px, 23vw, 330px);
+  scroll-snap-align: start;
+}
+
+.bibliothek .karte {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  text-decoration: none;
+}
+
+.bibliothek .karte:hover .bild {
+  box-shadow: 6px 6px 0 0 var(--tinte);
+}
+
+.bibliothek .karte:focus-visible {
+  outline-offset: -3px;
+}
+
+.bibliothek .karte p {
+  margin-top: 8px;
+  line-height: 1.35;
+}
+
+.bibliothek .wand .karte strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.bibliothek .treffer {
+  margin-bottom: 14px;
+}
+
+.bibliothek .wand {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+  gap: 20px 18px;
+}
+
+.bibliothek .mehr {
+  margin-top: 24px;
+}
+
+/* ---------- Folge ---------- */
+
+.bibliothek .zurueck {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
+
+.bibliothek .pult {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 24px;
+  align-items: start;
+  margin-top: 14px;
+}
+
+.bibliothek .buehne {
+  position: relative;
+  /* Bild, Leiste und Text passen zusammen auf einen Bildschirm. */
+  max-width: calc((100vh - 330px) * 16 / 9);
+  min-width: min(100%, 560px);
+  aspect-ratio: 16 / 9;
+  border: 3px solid var(--tinte);
+  background: var(--papier);
+  cursor: crosshair;
+}
+
+.bibliothek .buehne > :is(video, .bild) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.bibliothek .buehne > video[hidden] {
+  display: none;
+}
+
+.bibliothek .buehne .tafel {
+  font-size: clamp(22px, 3.4vw, 52px);
+}
+
+.bibliothek .stift {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  min-height: 0;
+  margin: -15px 0 0 -15px;
+  padding: 0;
+  border: 2px solid var(--weiss);
+  outline: 2px solid var(--tinte);
+  background: var(--tinte);
+  color: var(--weiss);
+  font: 700 14px/1 var(--nummer);
+}
+
+.bibliothek .stift-neu {
+  border-color: var(--tinte);
+  background: var(--gruen);
+  color: var(--tinte);
+  pointer-events: none;
+}
+
+.bibliothek .steuer {
+  margin: 12px 0;
+}
+
+.bibliothek .spiel {
+  min-width: 112px;
+  font-weight: 600;
+}
+
+.bibliothek .abnahme {
+  min-width: 132px;
+  margin-left: auto;
+}
+
+.bibliothek .zeitachse {
+  position: relative;
+  flex: 1 1 120px;
+  height: 18px;
+  border: 2px solid var(--tinte);
+  background: var(--weiss);
+  cursor: pointer;
+}
+
+.bibliothek .zeitachse span {
+  display: block;
+  height: 100%;
+  background: var(--tinte);
+}
+
+.bibliothek .szene-text {
+  display: grid;
+  gap: 8px;
+  max-width: 80ch;
+  margin-bottom: 14px;
+  font-size: 17px;
+}
+
+.bibliothek .szene-text h2 {
+  font-size: 21px;
+}
+
+.bibliothek .streifen {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 4px 4px 10px;
+}
+
+.bibliothek .streifen button {
+  flex: 0 0 148px;
+  padding: 0;
+  text-align: left;
+}
+
+.bibliothek .streifen .bild {
+  border: 0;
+  border-bottom: 1.5px solid var(--tinte);
+}
+
+.bibliothek .streifen .tafel {
+  font-size: 13px;
+}
+
+.bibliothek .streifen .mono {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 6px;
+}
+
+.bibliothek .streifen button[aria-current='true'] {
+  outline: 4px solid var(--tinte);
+}
+
+.bibliothek .streifen button[aria-current='true'] .mono {
+  background: var(--tinte);
+  color: var(--weiss);
+}
+
+.bibliothek .neben {
+  display: grid;
+  gap: 14px;
+}
+
+.bibliothek .neben > form {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 3px solid var(--tinte);
+  background: var(--weiss);
+}
+
+/* ---------- Anmerkungen ---------- */
+
+.bibliothek .anmerk {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 2px solid var(--tinte);
+  background: var(--weiss);
+}
+
+.bibliothek .anmerk .nr {
+  padding: 1px 7px;
+  background: var(--tinte);
+  color: var(--weiss);
+  font: 700 13px/1.4 var(--nummer);
+}
+
+.bibliothek .anmerk .wortlaut {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.bibliothek .anmerk-erledigt .wortlaut {
+  text-decoration: line-through;
+}
+
+.bibliothek .liste {
+  display: grid;
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.bibliothek .zeile-b {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  align-items: center;
+  border: 2px solid var(--tinte);
+  background: var(--weiss);
+}
+
+.bibliothek .zeile-b .bild {
+  border: 0;
+  border-right: 2px solid var(--tinte);
+}
+
+.bibliothek .zeile-b .anmerk {
+  border: 0;
+}
+
+@media (max-width: 1000px) {
+  .bibliothek .pult {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bibliothek .buehne {
+    max-width: none;
+  }
+
+  .bibliothek .weiter {
+    grid-template-columns: 170px minmax(0, 1fr);
+    gap: 12px 18px;
+    padding: 0 14px 14px 0;
+  }
+
+  .bibliothek .weiter .bild {
+    border-bottom: 3px solid var(--tinte);
+  }
+
+  .bibliothek .weiter .tun {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
+@media (max-width: 640px) {
+  .bibliothek > header {
+    display: block;
+    padding-top: 8px;
+  }
+
+  .bibliothek nav {
+    margin: 0 calc(-1 * var(--rand));
+  }
+
+  .bibliothek nav a {
+    gap: 5px;
+    min-height: 48px;
+    padding: 0 9px;
+    font-size: 15px;
+  }
+
+  .bibliothek :is(h1, .weiter h1) {
+    font-size: 27px;
+  }
+
+  .bibliothek .such {
+    position: static;
+  }
+
+  .bibliothek .regal .karte {
+    flex-basis: 76vw;
+  }
+
+  .bibliothek .weiter,
+  .bibliothek .zeile-b {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bibliothek .weiter {
+    padding: 0 0 16px;
+  }
+
+  .bibliothek .weiter > :not(:first-child) {
+    grid-column: 1;
+    margin: 0 16px;
+  }
+
+  .bibliothek .weiter .bild,
+  .bibliothek .zeile-b .bild {
+    border-right: 0;
+    border-bottom: 2px solid var(--tinte);
+  }
+}

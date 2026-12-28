@@ -15,6 +15,7 @@ import type {
 } from '../shared/api';
 import type {Design} from '../shared/design';
 import type {Edit} from '../shared/edit';
+import type {LibraryApproval, LibraryNoteChange, LibraryNotes, LibraryResponse, NewLibraryNote} from '../shared/library';
 
 /** Zugriff der Oberfläche auf den Server des Studios. Jede Antwort ist bereits geprüft, Fehler tragen die Meldung des Servers. */
 
@@ -130,6 +131,15 @@ export const api = {
   renderMontage: (slug: string, quality: 'entwurf' | 'final') => request<Started>('POST', montage(slug, '/render'), {quality}),
   checkMontageQuality: (slug: string, fileName: string) => request<Started>('POST', montage(slug, '/qc'), {fileName}),
   openMontageFolder: (slug: string, target: 'output' | 'entwuerfe' | 'projekt') => request<{opened: string}>('POST', montage(slug, '/open-folder'), {target}),
+
+  library: () => request<LibraryResponse>('GET', '/api/library'),
+  saveLibraryFolder: (folder: string) => request<LibraryResponse>('PUT', '/api/library/folder', {folder}),
+  /** `episode` null: alle Folgen. `again`: auch Bilder, die zum Stand der Szene passen. */
+  renderLibraryImages: (episode: string | null, again: boolean) => request<Started>('POST', '/api/library/images', {episode, again}),
+  addLibraryNote: (note: NewLibraryNote) => request<{notes: LibraryNotes}>('POST', '/api/library/notes', note),
+  changeLibraryNote: (number: number, change: LibraryNoteChange) => request<{notes: LibraryNotes}>('PATCH', `/api/library/notes/${number}`, change),
+  removeLibraryNote: (number: number) => request<{notes: LibraryNotes}>('DELETE', `/api/library/notes/${number}`),
+  approveScene: (approval: LibraryApproval) => request<{notes: LibraryNotes}>('PUT', '/api/library/approval', approval),
 
   jobs: () => request<{current: JobState | null; recent: JobState[]}>('GET', '/api/jobs'),
   job: (id: string) => request<Started>('GET', `/api/jobs/${id}`),

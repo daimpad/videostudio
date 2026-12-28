@@ -93,6 +93,10 @@ Was man dazu wissen sollte:
 - **Ein zweiter Start macht kein zweites Studio auf.** Läuft auf dem Port schon ein Studio mit demselben Datenordner, startet `start.bat` oder `studio ui` nichts, öffnet dessen Oberfläche im Browser und endet. Ein Studio mit einem anderen Datenordner (`VIDEOSTUDIO_ROOT`) gilt nicht als dasselbe und bekommt wie bisher einen freien Port. Starten zwei Aufrufe in denselben ersten Sekunden, bevor das erste Studio antwortet, laufen danach zwei.
 - **Erreichbar ist die Oberfläche nur von diesem Rechner** (`127.0.0.1`). Das Programm wartet auf keiner anderen Netzwerkadresse auf Verbindungen, ein Test prüft das. Anfragen mit fremder Host-Angabe und schreibende Anfragen von fremden Webseiten weist der Server ab.
 
+### Bibliothek der Erklärfilme
+
+Die Oberfläche hat einen zweiten Bereich: alle Serien, Folgen und Szenen der Erklärfilme mit Suche, Bild je Szene, Player, Anmerkungen am Bild und Abnahme je Szene. Der Ordner der Erklärfilme wird nur gelesen. Gibt es ihn (neben dem Studio als `erklaervideos` oder über `VIDEOSTUDIO_ERKLAERFILME`), beginnt das Studio dort. Zum Zeichnen der Szenenbilder braucht der Rechner Python mit den Paketen der Zeichenbibliothek, fehlende nennt die Oberfläche. Bedienung: [Bedienungsanleitung](docs/BEDIENUNGSANLEITUNG.md), Aufbau: [docs/ARCHITEKTUR.md](docs/ARCHITEKTUR.md), Abschnitt Bibliothek.
+
 ### Montagen in der Oberfläche
 
 Auf der Startseite steht unter den Projekten die Liste der Montagen, darunter „Neue Montage“. Eine Montage hat drei Schritte statt fünf. Die Vorschau rechts spielt die ganze Montage: Ausschnitte in ihrer Reihenfolge, Untertitel, Einblendungen, Effekte, Bilder, Musik und Geräusche. Die Leiste darunter zeigt die Ausschnitte, ein Klick springt hin.
@@ -583,6 +587,10 @@ analysis/<montage>/
                                  den sie nicht selbst geschrieben hat, fortlaufend nummeriert
   <montage>-v001.export.json, .props.json, .qc.json   wie bei einem Projekt, im Exportbericht steht der Block montage,
                                  mit Tongestaltung darin der Block sound
+analysis/bibliothek/
+  ordner.json           wo die Erklärfilme liegen, falls von Hand eingetragen
+  anmerkungen.json      Anmerkungen und Abnahmen zu den Szenen
+  bilder/<folge>/       ein Bild je Szene, dazu stand.json: zu welchem Stand der Szene es gehört
 analysis/gestaltung/
   design-v001.json      Stand von config/design.json vor jedem „Als Vorgabe für alle Videos speichern“
 input/

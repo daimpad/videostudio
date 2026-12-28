@@ -1,0 +1,118 @@
+import {useEffect, useState} from 'react';
+import {plainText} from '../../shared/library';
+import {EpisodeView} from './EpisodeView';
+import {LibraryHome} from './LibraryHome';
+import {NotesView} from './NotesView';
+import {LIBRARY_HASH, NOTES_HASH, type LibraryRoute} from './route';
+import {useLibrary, type LibraryState} from './useLibrary';
+import './library.css';
+
+/** Der Rahmen der Bibliothek: oben die Bereiche, darunter Übersicht, Folge oder Anmerkungen, unten der laufende Auftrag. */
+
+/** Fragt nach dem Ordner der Erklärfilme, wenn das Studio ihn nicht selbst gefunden hat. */
+function FolderForm({state}: {state: LibraryState}) {
+  const [folder, setFolder] = useState('');
+  return (
+    <form
+      className="ordner"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void state.saveFolder(folder);
+      }}
+    >
+      <h1>Wo liegen die Erklärfilme?</h1>
+      <p>Das Studio liest dort Serien, Folgen und Szenen. Es verändert in dem Ordner nichts.</p>
+      <label className="feld-b">
+        Ordner der Erklärfilme
+        <input value={folder} onChange={(event) => setFolder(event.target.value)} placeholder="C:\Filme\erklaervideos" required />
+      </label>
+      <button type="submit" className="tun">
+        Ordner übernehmen
+      </button>
+    </form>
+  );
+}
+
+function JobLine({state}: {state: LibraryState}) {
+  const {job} = state;
+  if (job === null || job.status !== 'laeuft') return null;
+  return (
+    <div className="auftragszeile" role="status">
+      <div className="reihe zwischen">
+        <strong>{job.label}</strong>
+        <span>{job.stage ?? 'Wird vorbereitet'}</span>
+      </div>
+      <progress max={100} value={job.percent ?? undefined} aria-label={`Fortschritt: ${job.label}`} />
+    </div>
+  );
+}
+
+export function LibraryApp({route}: {route: LibraryRoute}) {
+  const state = useLibrary();
+  const {library} = state;
+  const open = library?.notes.notes.filter((note) => note.doneAt === null).length ?? 0;
+  const episode = route.view === 'folge' ? (library?.episodes.find((entry) => entry.key === route.episode) ?? null) : null;
+  const page = route.view === 'folge' ? route.episode : route.view;
+
+  useEffect(() => {
+    document.title = episode !== null ? `${plainText(episode.title)} – VideoStudio` : `${route.view === 'anmerkungen' ? 'Anmerkungen' : 'Bibliothek'} – VideoStudio`;
+  }, [episode, route.view]);
+  useEffect(() => {
+    window.scrollTo({top: 0});
+  }, [page]);
+
+  let content;
+  if (library === null) content = <p>Die Bibliothek wird gelesen …</p>;
+  else if (library.folder === null) content = <FolderForm state={state} />;
+  else if (route.view === 'anmerkungen') content = <NotesView state={state} library={library} />;
+  else if (route.view === 'bibliothek') content = <LibraryHome state={state} library={library} />;
+  else if (episode !== null) content = <EpisodeView key={episode.key} state={state} library={library} episode={episode} sceneId={route.scene} />;
+  else {
+    content = (
+      <p className="leer">
+        Diese Folge gibt es nicht mehr. <a href={LIBRARY_HASH}>Zur Bibliothek</a>
+      </p>
+    );
+  }
+
+  return (
+    <div className="bibliothek">
+      <header>
+        <a className="marke-b" href={LIBRARY_HASH}>
+          VideoStudio
+        </a>
+        <nav aria-label="Bereiche">
+          <a href={LIBRARY_HASH} aria-current={route.view === 'anmerkungen' ? undefined : 'page'}>
+            Bibliothek
+          </a>
+          <a href={NOTES_HASH} aria-current={route.view === 'anmerkungen' ? 'page' : undefined}>
+            Anmerkungen {open > 0 && <b>{open}</b>}
+          </a>
+          <a className="leise" href="#/">
+            Videos und Montagen
+          </a>
+        </nav>
+      </header>
+      <main>
+        {state.missing.length > 0 && (
+          <div className="befund">
+            <p>Zum Zeichnen der Szenen fehlt auf diesem Rechner noch etwas. Diese Befehle richten es ein:</p>
+            <pre>{state.missing.join('\n')}</pre>
+          </div>
+        )}
+        {content}
+      </main>
+      <div className="unten">
+        {state.messages.map((message) => (
+          <div key={message.id} className={`nachricht nachricht-${message.kind}`} role={message.kind === 'fehler' ? 'alert' : 'status'}>
+            <p>{message.text}</p>
+            <button type="button" className="text" onClick={() => state.dismiss(message.id)}>
+              Schließen
+            </button>
+          </div>
+        ))}
+        <JobLine state={state} />
+      </div>
+    </div>
+  );
+}

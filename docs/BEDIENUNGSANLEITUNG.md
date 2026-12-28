@@ -1,6 +1,6 @@
 # VideoStudio: Bedienungsanleitung
 
-Diese Anleitung reicht, um mit dem VideoStudio Videos zu machen, ohne Befehle zu tippen: starten, ein Video in fünf Schritten fertigstellen, mehrere Clips zu einer Montage zusammensetzen, beenden. Alles Weitere (Kommandozeile, Dateiformate, Einstellungen, Messwerte) steht in der [README](../README.md).
+Diese Anleitung reicht, um mit dem VideoStudio Videos zu machen, ohne Befehle zu tippen: starten, ein Video in fünf Schritten fertigstellen, mehrere Clips zu einer Montage zusammensetzen, Erklärfilme ansehen und anmerken, beenden. Alles Weitere (Kommandozeile, Dateiformate, Einstellungen, Messwerte) steht in der [README](../README.md).
 
 Das Studio läuft vollständig auf dem eigenen Rechner. Es braucht kein Konto und keine Internetverbindung, und es ist nur von diesem Rechner aus erreichbar.
 
@@ -50,7 +50,8 @@ Den Tab im Browser kannst du jederzeit schließen, das beendet nichts. Verloren 
 
 ## 4. Die Oberfläche auf einen Blick
 
-- **Startseite:** die Projekte (je ein Video) und die Montagen (Zusammenschnitte aus mehreren Clips), dazu „Neues Video aufnehmen“ und „Neue Montage“.
+- **Zwei Bereiche:** „Bibliothek“ zeigt die Erklärfilme (Abschnitt 7), „Videos und Montagen“ alles Übrige. Gibt es auf dem Rechner einen Ordner mit Erklärfilmen, beginnt das Studio in der Bibliothek. Der Wechsel zwischen beiden verwirft nichts.
+- **Startseite der Videos und Montagen:** die Projekte (je ein Video) und die Montagen (Zusammenschnitte aus mehreren Clips), dazu „Neues Video aufnehmen“ und „Neue Montage“.
 - **Oben der Ablauf:** die Schritte mit ihrem Stand, daneben in einem Satz, was als Nächstes ansteht, und ein Knopf, der dorthin führt.
 - **Rechts die Vorschau:** Sie zeigt das Bild, das später gerendert wird, und folgt jeder Änderung sofort. Damit sie flüssig läuft, muss der Tab im Vordergrund sein.
 - **Unten die Leiste:** der laufende Auftrag mit Fortschritt. Es läuft immer nur ein Auftrag. Wer währenddessen einen zweiten startet, bekommt die Meldung „Es läuft bereits ein Auftrag“ und wartet, bis der erste fertig ist. Abbrechen lässt sich ein Auftrag nur durch Beenden des Programms.
@@ -98,7 +99,20 @@ Was man dazu wissen sollte:
 - **Nicht alles geht im Browser.** Bauchbinden, Texteinblendungen, Effekte, ein neues Standbild, der Bildausschnitt je Ausschnitt und der Schlagzeilen-Stil der Untertitel stehen von Hand in der Datei der Schnittliste. Die Oberfläche zeigt sie in der Vorschau und lässt sie unverändert. Wie das geht, steht in der README unter [Montage aus mehreren Clips](../README.md#montage-aus-mehreren-clips).
 - **Lautstärke:** Die Vorschau zeigt das Verhältnis der Tonspuren zueinander. Wie laut das Video insgesamt wird, zeigt erst der Export.
 
-## 7. Wo liegt was
+## 7. Die Bibliothek der Erklärfilme
+
+Die Bibliothek zeigt alle Serien, Folgen und Szenen aus dem Ordner der Erklärfilme, dazu die fertigen Filme. In diesem Ordner ändert sie nichts. Findet das Studio ihn nicht von selbst, fragt es einmal nach dem Pfad („Ordner übernehmen“).
+
+- **Finden:** Das Suchfeld durchsucht Titel, Serie und gesprochenen Text. „Folgen“ und „Szenen“ wechseln zwischen ganzen Folgen und einzelnen Szenen, „Mit Anmerkungen“ zeigt nur, was offen ist, „Geplante zeigen“ auch Folgen ohne Szenen. „Weiterarbeiten“ führt zur zuletzt geöffneten Szene.
+- **Bilder:** Solange es zu einer Szene kein Bild gibt, steht dort ihr Text. „Bilder dieser Folge berechnen“ zeichnet eine Folge, „Alle Bilder berechnen“ alle. Das geschieht auf dem eigenen Rechner und braucht je Folge ungefähr eine halbe bis eine Minute. Währenddessen kannst du weiterblättern. Ändert sich eine Szene, zählt ihr Bild wieder als fehlend.
+- **Ansehen:** Gibt es einen fertigen Film, spielt „Abspielen“ ihn ab der gewählten Szene, auch mit der Leertaste. Die Pfeiltasten gehen zur vorigen und nächsten Szene. „Film“ und „Szenenbild“ wechseln die Ansicht.
+- **Anmerken:** Ein Klick ins Bild merkt sich die Stelle, der Text kommt rechts dazu, „Anmerkung speichern“ hält beides fest. Ohne Klick gilt die Anmerkung der ganzen Szene.
+- **Abnehmen:** „Szene passt“ hält den Stand der Szene fest und geht zur nächsten. Ändert sich die Szene später, verfällt die Abnahme.
+- **Weitergeben:** Unter „Anmerkungen“ stehen alle zusammen. „Für die Bearbeitung kopieren“ legt die offenen als Text in die Zwischenablage, „Als Datei speichern“ lädt sie als Datei herunter. Mit „Erledigt“ verschwindet eine Anmerkung aus der Liste, „Erledigte zeigen“ holt sie zurück.
+
+Zum Zeichnen braucht der Rechner Python und den Ordner der Zeichenbibliothek neben dem Ordner der Erklärfilme. Fehlt etwas, nennt die Oberfläche die Befehle, die es einrichten.
+
+## 8. Wo liegt was
 
 Alle Daten liegen im Projektordner. Im Git-Repository steht nur das Programm: Videos, Projekte und Ergebnisse gibt es nur auf diesem Rechner. Wer sie sichern will, sichert diese Ordner selbst.
 
@@ -108,10 +122,11 @@ Alle Daten liegen im Projektordner. Im Git-Repository steht nur das Programm: Vi
 | `projects/<name>/` | ein Projekt oder eine Montage: Arbeitskopie, Transkript, Schnittplan oder Schnittliste, Gestaltung, Entwürfe unter `renders/`, bei einer Montage Ton und Bilder unter `material/` |
 | `analysis/<name>/` | Berichte zu Export und Prüfung, aufgehobene frühere Stände |
 | `input/` | Kopien der Videos, die im Browser hochgeladen wurden |
+| `analysis/bibliothek/` | Szenenbilder, Anmerkungen und Abnahmen der Bibliothek |
 | `config/design.json` | die Gestaltung, die für alle Videos gilt |
 | `assets/logos/` | hochgeladene Logos |
 
-## 8. Wenn etwas nicht klappt
+## 9. Wenn etwas nicht klappt
 
 | Was du siehst | Was los ist | Was hilft |
 |---|---|---|
@@ -123,11 +138,12 @@ Alle Daten liegen im Projektordner. Im Git-Repository steht nur das Programm: Vi
 | Der Export liefert das ganze Video statt des geschnittenen | Der Schnittplan ist nicht freigegeben oder passt nicht mehr zum Transkript | Im Schritt Schnitt entscheiden und freigeben, oder die Schnitte neu vorschlagen lassen |
 | Bei einer Montage ist „Fertiges Video exportieren“ gesperrt | Die Schnittliste ist nicht freigegeben, oder die Prüfung hat einen Fehler gefunden. Der Grund steht darüber | Im Schritt Schnittliste den Befund beim Ausschnitt lesen, beheben, freigeben |
 | Unter der Vorschau einer Montage steht, dass nicht gespeichert wird | Die Schnittliste wurde inzwischen an anderer Stelle geändert (zweites Fenster, von Hand) | Den Knopf „Änderungen verwerfen und die Datei neu laden“ benutzen |
+| In der Bibliothek steht „Das Bild ließ sich nicht berechnen“ | Diese Szene hat einen Fehler in ihrer Beschreibung | Der Grund steht dahinter. Nach der Korrektur die Bilder der Folge neu berechnen |
 | Die Vorschau ruckelt oder bleibt stehen | Der Tab liegt im Hintergrund, der Browser bremst ihn | Den Tab in den Vordergrund holen |
 | Die Prüfung eines fertigen Videos meldet einen Fehler | Format, Ton, Bild oder Untertitel weichen ab | Die Einzelheiten stehen beim Video. Erklärt sind die Prüfpunkte in der README unter [Qualitätsprüfung](../README.md#qualitätsprüfung) |
 | Nach einer Aktualisierung des Programms sieht die Oberfläche aus wie vorher | Seite und Programm laden Änderungen nicht von selbst nach | Das Studio beenden, neu starten und die Seite neu laden |
 
-## 9. Drei Regeln, auf die du dich verlassen kannst
+## 10. Drei Regeln, auf die du dich verlassen kannst
 
 - **Originale werden nie verändert.** Das Studio liest die Quelldatei nur und arbeitet mit einer Kopie.
 - **Geschnitten wird nur, was du freigegeben hast.** Schnitte sind Vorschläge in einem eigenen Plan, jeder wird einzeln entschieden, und der Schnitt entsteht erst beim Export.

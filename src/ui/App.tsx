@@ -3,6 +3,7 @@ import type {MontageBundle} from '../shared/api';
 import type {Montage} from '../shared/montage';
 import {Banner} from './controls';
 import {JobBar} from './JobBar';
+import {LIBRARY_HASH} from './library/route';
 import {Monitor, useMonitorState, type MonitorState} from './Monitor';
 import {MontageMonitor, useMontageMonitorState, type MontageMonitorState} from './MontageMonitor';
 import {MONTAGE_STEP_IDS, MONTAGE_STEP_LABELS, montageStepInfos, nextMontageStep, type MontageStepId} from './montageSteps';
@@ -111,7 +112,8 @@ function projectHead(studio: Studio): Head {
   };
 }
 
-export function App() {
+/** `active`: false, solange die Bibliothek zu sehen ist. Der Arbeitsstand bleibt dann erhalten, die Vorschau hält an. */
+export function App({active}: {active: boolean}) {
   const studio = useStudio();
   const {bundle, edit, montage, montageDraft} = studio;
   // Beide Vorschauen halten ihren Zustand, gezeigt wird die, zu der etwas geöffnet ist.
@@ -121,13 +123,15 @@ export function App() {
   const head = inMontage ? montageHead(studio, montage, montageMonitor) : projectHead(studio);
 
   useEffect(() => {
-    document.title = head.name === null ? 'VideoStudio' : `${head.name} – VideoStudio`;
-  }, [head.name]);
+    if (active) document.title = head.name === null ? 'VideoStudio' : `${head.name} – VideoStudio`;
+  }, [active, head.name]);
 
   // Ein anderer Schritt beginnt oben.
   useEffect(() => {
     window.scrollTo({top: 0});
   }, [studio.step, studio.montageStep, head.name]);
+
+  if (!active) return null;
 
   return (
     <MonitorContext.Provider value={monitor.control}>
@@ -135,6 +139,9 @@ export function App() {
         <div className="kopf-innen">
           <div className="kopf-zeile">
             <h1 className="marke">VideoStudio</h1>
+            <a className="textknopf" href={LIBRARY_HASH}>
+              Bibliothek der Erklärfilme
+            </a>
             {head.name !== null && (
               <p className="kopf-projekt">
                 <span>{head.name}</span>

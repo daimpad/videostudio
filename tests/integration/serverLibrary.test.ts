@@ -1,0 +1,81 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {afterAll, beforeAll, describe, expect, it} from 'vitest';
+import type {LibraryImagesRequest} from '../../src/services/library/images';
+import type {JobState} from '../../src/shared/api';
+import type {LibraryNotes, LibraryResponse} from '../../src/shared/library';
+import {EPISODE, writeFilm, writeLibraryFolder} from './libraryHelpers';
+import {startTestStudio, type TestStudio} from './serverHelpers';
+
+let studio: TestStudio;
+let folder: string;
+const requests: LibraryImagesRequest[] = [];
+
+beforeAll(async () => {
+  studio = await startTestStudio({
+    renderLibraryImages: async (request) => {
+      requests.push(request);
+      request.onProgress?.(1, 2, request.episodes[0]);
+      return {rendered: 2, failed: 0, missing: []};
+    },
+  });
+  folder = path.join(studio.root, 'filme');
+  await writeLibraryFolder(folder);
+  await writeFilm(studio.root, 'v001', {createdAt: '2026-12-01T10:00:00.000Z'});
+});
+afterAll(() => studio.close());
+
+describe('Bibliothek in der Schnittstelle', () => {
+  it('trägt den Ordner ein und liefert die Folgen', async () => {
+    const wrong = await studio.request('/api/library/folder', {method: 'PUT', json: {folder: path.join(folder, 'fehlt')}});
+    expect(wrong.status).toBe(400);
+    expect(((await wrong.json()) as {error: string}).error).toContain('gibt es nicht');
+    await studio.json('/api/library/folder', {method: 'PUT', json: {folder}});
+    const library = await studio.json<LibraryResponse>('/api/library');
+    expect(library.folder).toBe(folder);
+    expect(library.episodes.map((episode) => episode.key)).toEqual([EPISODE, 'fluss-bruecke/clips/clip-02']);
+  });
+
+  it('spielt den Film mit Sprüngen ab und gibt sonst nichts heraus', async () => {
+    const url = '/api/library/film/fluss/fluss-vorschau-v001.mp4';
+    const part = await studio.request(url, {headers: {Range: 'bytes=0-3'}});
+    expect([part.status, await part.text()]).toEqual([206, 'film']);
+    for (const other of ['fluss/fluss-vorschau-v009.mp4', 'fluss/..%2F..%2Fconfig%2Fstudio.json', '..%2Fconfig/studio.json']) {
+      expect((await studio.request(`/api/library/film/${other}`)).status).toBe(404);
+    }
+    expect((await studio.request(`/api/library/image?episode=${encodeURIComponent('../..')}&name=x`)).status).toBe(404);
+    expect((await studio.request(`/api/library/image?episode=${encodeURIComponent(EPISODE)}&name=s01a`)).status).toBe(404);
+  });
+
+  it('schreibt Anmerkungen, erledigt und löscht sie und gibt sie als Text heraus', async () => {
+    const add = (scene: string, text: string) => studio.json<{notes: LibraryNotes}>('/api/library/notes', {json: {episode: EPISODE, scene, point: {x: 20, y: 30}, text}});
+    await add('01b', 'Das Boot kommt zu früh.');
+    const {notes} = await add('01a', 'Mehr Wasser.');
+    expect(notes.notes.map((note) => note.number)).toEqual([1, 2]);
+    await studio.json('/api/library/notes/1', {method: 'PATCH', json: {done: true}});
+    const text = await (await studio.request('/api/library/anmerkungen.md')).text();
+    expect(text).toBe(`# Brückenbauen, Teil 1: Der Fluss.\nOrdner: ${EPISODE}\n\n- [2] Szene 01a, Stelle 20 % / 30 %: Mehr Wasser.\n`);
+    await studio.json('/api/library/notes/2', {method: 'DELETE'});
+    expect((await studio.request('/api/library/notes/2', {method: 'DELETE'})).status).toBe(404);
+    expect((await studio.request('/api/library/notes', {json: {episode: EPISODE, scene: '01a', point: null, text: ' '}})).status).toBe(400);
+  });
+
+  it('merkt sich eine Abnahme', async () => {
+    const {notes} = await studio.json<{notes: LibraryNotes}>('/api/library/approval', {method: 'PUT', json: {episode: EPISODE, scene: '01a', state: 'abc'}});
+    expect(notes.approvals).toEqual({[EPISODE]: {'01a': 'abc'}});
+  });
+
+  it('berechnet Bilder einer Folge oder aller Folgen als Auftrag', async () => {
+    const {job} = await studio.json<{job: JobState}>('/api/library/images', {json: {episode: EPISODE}});
+    expect(job).toMatchObject({kind: 'szenenbilder', label: 'Szenenbilder berechnen: Brückenbauen, Teil 1'});
+    expect((await studio.finished(job)).result).toEqual({rendered: 2, failed: 0, missing: []});
+    await studio.finished((await studio.json<{job: JobState}>('/api/library/images', {json: {episode: null, again: true}})).job);
+    expect(requests.map(({episodes, again}) => [episodes.length, again])).toEqual([[1, undefined], [2, true]]);
+    expect((await studio.request('/api/library/images', {json: {episode: 'weg'}})).status).toBe(404);
+  });
+
+  it('verändert den Ordner der Erklärfilme nicht', async () => {
+    const files = await fs.readdir(path.join(folder, ...EPISODE.split('/')), {recursive: true});
+    expect(files.sort()).toEqual(['szenen', path.join('szenen', 's01a.json'), path.join('szenen', 's01b.json'), 'szenenliste.tsv'].sort());
+  });
+});
