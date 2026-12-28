@@ -581,7 +581,7 @@ export interface ExplainerSceneRequest {
  * Eine Szene für sich, bereit zum Abspielen: ihre Angaben für die Komposition und ihr Ton, gemischt wie im Film. Kapitelkarte,
  * Übergang und Hintergrundmusik fehlen, sie gehören zum ganzen Film.
  */
-export async function prepareExplainerScene({config, sceneList, scene, sound, fileUrl}: ExplainerSceneRequest): Promise<{props: ExplainerProps; hasSound: boolean}> {
+export async function prepareExplainerScene({config, sceneList, scene, sound, fileUrl}: ExplainerSceneRequest): Promise<{props: ExplainerProps; hasSound: boolean; hasVoice: boolean}> {
   const sources = await readExplainerSources(sceneList, scene);
   const row = sources.scenes[0];
   if (row === undefined) throw new Error(`Die Szene ${scene} steht nicht in der Szenenliste.`);
@@ -590,12 +590,12 @@ export async function prepareExplainerScene({config, sceneList, scene, sound, fi
   const {props, voiceTracks, tracks} = await planExplainer(config, only, `Szene ${scene}`, await readFrameImages(only), await readClips(config, only), null, fileUrl);
   const all = [...voiceTracks, ...tracks];
   await fs.rm(sound, {force: true});
-  if (all.length === 0) return {props, hasSound: false};
+  if (all.length === 0) return {props, hasSound: false, hasVoice: false};
   await fs.mkdir(path.dirname(sound), {recursive: true});
   const partial = partialPath(sound);
   await mixSound(config.tools.ffmpeg, {base: null, durationSec: props.durationInFrames / EXPLAINER_FORMAT.fps, clipGains: [], tracks: all, output: partial, draft: true});
   await fs.rename(partial, sound);
-  return {props, hasSound: true};
+  return {props, hasSound: true, hasVoice: voiceTracks.length > 0};
 }
 
 /** Zulässige Abweichung der Länge der Musik vom Film. */

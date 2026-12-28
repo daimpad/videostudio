@@ -65,10 +65,10 @@ export async function prepareScenePlay({root, config, folder, episode, scene, si
     return `/api/library/card-image?${new URLSearchParams({episode, name: path.relative(path.join(folder, ...episode.split('/')), file).replaceAll('\\', '/')}).toString()}`;
   };
   const sound = path.join(work, 'abspielen', `${scene}.wav`);
-  const {props, hasSound} = await steps.prepare({config, sceneList, scene, sound, fileUrl: urlOf});
+  const {props, hasSound, hasVoice} = await steps.prepare({config, sceneList, scene, sound, fileUrl: urlOf});
   if (signal?.aborted) {
     await fs.rm(sound, {force: true});
     throw new Error(CANCELLED);
   }
-  return {episode, scene, props, sound: hasSound ? urlOf(sound) : null};
+  return {episode, scene, props, sound: hasSound ? urlOf(sound) : null, voice: hasVoice};
 }
