@@ -27,6 +27,7 @@ import {
 import {buildExplainerTimeline, explainerMusicSchema, type ExplainerTimeline, type TimelineTrack} from '../../shared/explainerTimeline';
 import {profileDesign, profileIssue, type ExplainerProfileMark} from '../../shared/explainerProfile';
 import type {ExportReport} from '../../shared/exportReport';
+import {isRecording} from '../../shared/library';
 import {slugify} from '../../shared/slug';
 import {toSrt, toWebVtt} from '../../shared/srt';
 import {CANCELLED, run} from '../exec';
@@ -165,11 +166,12 @@ const sha256Of = (data: string | Buffer) => createHash('sha256').update(data).di
 /** Liest Szenenliste, Sprechertexte und Szenendateien. Alle Dateien werden nur gelesen. Mit `only` zählt allein diese Szene. */
 export async function readExplainerSources(sceneList: string, only?: string): Promise<ExplainerSources> {
   const files: ExplainerSources['files'] = [];
-  const read = async (file: string) => {
+  const readBytes = async (file: string) => {
     const data = await fs.readFile(file);
     files.push({file, sizeBytes: data.length, sha256: sha256Of(data)});
-    return data.toString('utf8');
+    return data;
   };
+  const read = async (file: string) => (await readBytes(file)).toString('utf8');
   const tsv = await read(path.resolve(sceneList));
   const base = path.dirname(path.resolve(sceneList));
   const lines = tsv.replace(/^\uFEFF/, '').split(/\r?\n/);
@@ -179,7 +181,11 @@ export async function readExplainerSources(sceneList: string, only?: string): Pr
     for (const line of lines.slice(1)) {
       const file = (line.split('\t')[column] ?? '').trim();
       if (!file || texts.has(file)) continue;
-      texts.set(file, await read(sceneTextPath(base, file)).catch(() => null));
+      // Nennt die Spalte eine Aufnahme, zählt nur ihre Prüfsumme: Als Text gelesen käme sie je Szene einmal in die Angaben der
+      // Komposition, und ab etwa 256 MB bricht der Browser beim Laden ab („Target closed“).
+      const target = sceneTextPath(base, file);
+      const text = isRecording(file) ? readBytes(target).then(() => null) : read(target);
+      texts.set(file, await text.catch(() => null));
     }
   }
   const scenes = parseSceneList(tsv, (file) => texts.get(file) ?? null).filter((scene) => only === undefined || scene.id === only);
