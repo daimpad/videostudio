@@ -219,6 +219,8 @@ export const isApproved = (state: LibraryNotes, episode: string, scene: Pick<Lib
 // ---- Szenenliste lesen ----
 
 const CLIP_CARDS = ['intro', 'outro'];
+/** Die Spalte datei_vertonung nennt die Aufnahme oder die Textdatei der Szene. */
+export const isRecording = (file: string) => /\.(mp3|wav|m4a|flac)$/i.test(file);
 /** Verweise wie [E-024] oder [Q3, E-2] richten sich an die Redaktion und stehen im Weg, wenn man blättert. */
 const withoutReferences = (text: string) => text.replace(/\s*\[[A-Z][^\]]*\d[^\]]*\]/g, '').trim();
 
@@ -249,7 +251,7 @@ export function readLibraryRows(tsv: string): LibraryRow[] {
         note: card === '' ? withoutReferences(content) : '',
         source: file === '' ? null : file.replace(/^.*\//, '').replace(/\.json$/, ''),
         file: file === '' ? null : file,
-        recording: /\.(mp3|wav|m4a|flac)$/i.test(cell('datei_vertonung')) ? cell('datei_vertonung') : null,
+        recording: isRecording(cell('datei_vertonung')) ? cell('datei_vertonung') : null,
       },
     ];
   });
